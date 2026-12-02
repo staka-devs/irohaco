@@ -11,7 +11,7 @@ class IntegrityTest(unittest.TestCase):
     def setUp(self):
         self.db = sqlite3.connect(':memory:')
         self.db.executescript(SCHEMA)
-        self.db.execute("INSERT INTO storage_volumes VALUES ('vol','external_primary','ONLINE')")
+        self.db.execute("INSERT INTO storage_volumes(volume_id,provider_volume_name,state) VALUES ('vol','external_primary','ONLINE')")
         self.db.execute("INSERT INTO media_assets VALUES ('img','IMAGE',1,NULL)")
         self.db.execute("INSERT INTO media_assets VALUES ('copy','IMAGE',1,NULL)")
         self.db.execute("INSERT INTO media_revisions VALUES ('r1','img','digest','visual',1,100,100,NULL)")
@@ -56,7 +56,7 @@ class IntegrityTest(unittest.TestCase):
         self.db.execute("UPDATE metadata_conflicts SET resolution_code='KEEP_LOCAL',resolved_at=16 WHERE conflict_id='ok'")
 
     def test_auto_link_requires_source_continuity(self):
-        self.db.execute("INSERT INTO media_discoveries VALUES ('d','vol',10,'content://test',300,5,'UNRESOLVED')")
+        self.db.execute("INSERT INTO media_discoveries VALUES ('d','vol',10,'content://test',300,5,'UNRESOLVED',NULL)")
         self.db.execute("INSERT INTO identity_candidates VALUES ('d','img',0.98,'PENDING')")
         self.db.execute("INSERT INTO identity_candidate_signals VALUES ('d','img','CONTENT_SHA256','hash')")
         self.expect_integrity("INSERT INTO identity_resolutions VALUES ('d','LINK_EXISTING','img','HIGH_CONFIDENCE_POLICY',9)")
@@ -64,7 +64,7 @@ class IntegrityTest(unittest.TestCase):
         self.db.execute("INSERT INTO identity_resolutions VALUES ('d','LINK_EXISTING','img','HIGH_CONFIDENCE_POLICY',9)")
 
     def test_ambiguous_digest_not_auto_merge(self):
-        self.db.execute("INSERT INTO media_discoveries VALUES ('d','vol',10,'content://test',300,5,'UNRESOLVED')")
+        self.db.execute("INSERT INTO media_discoveries VALUES ('d','vol',10,'content://test',300,5,'UNRESOLVED',NULL)")
         self.db.execute("INSERT INTO identity_candidates VALUES ('d','img',0.99,'PENDING')")
         self.db.execute("INSERT INTO identity_candidates VALUES ('d','copy',0.99,'PENDING')")
         self.expect_integrity("INSERT INTO identity_resolutions VALUES ('d','LINK_EXISTING','copy','HIGH_CONFIDENCE_POLICY',9)")
@@ -110,7 +110,7 @@ class IntegrityTest(unittest.TestCase):
     def test_update_paths_cannot_bypass_conflict_and_identity_ownership(self):
         self.db.execute("INSERT INTO metadata_sync_baselines VALUES ('ov-desc','r1',1,10)")
         self.expect_integrity("UPDATE metadata_sync_baselines SET base_revision_id='rc' WHERE override_id='ov-desc'")
-        self.db.execute("INSERT INTO media_discoveries VALUES ('d','vol',10,'content://test',300,5,'UNRESOLVED')")
+        self.db.execute("INSERT INTO media_discoveries VALUES ('d','vol',10,'content://test',300,5,'UNRESOLVED',NULL)")
         self.db.execute("INSERT INTO identity_candidates VALUES ('d','img',0.99,'PENDING')")
         self.db.execute("INSERT INTO identity_resolutions VALUES ('d','LINK_EXISTING','img','USER',9)")
         self.expect_integrity("UPDATE identity_resolutions SET decided_by='HIGH_CONFIDENCE_POLICY' WHERE discovery_id='d'")

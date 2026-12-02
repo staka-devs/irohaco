@@ -7,7 +7,10 @@ PRAGMA foreign_keys = ON;
 CREATE TABLE storage_volumes (
   volume_id TEXT NOT NULL PRIMARY KEY,
   provider_volume_name TEXT NOT NULL UNIQUE,
-  state TEXT NOT NULL CHECK(state IN ('ONLINE','OFFLINE','INACCESSIBLE'))
+  state TEXT NOT NULL CHECK(state IN ('ONLINE','OFFLINE','INACCESSIBLE')),
+  -- A cloud account is one volume (ADR-0035); account_name is what the screen shows for it.
+  volume_kind TEXT NOT NULL DEFAULT 'DEVICE' CHECK(volume_kind IN ('DEVICE','PCLOUD','GOOGLE_DRIVE','DROPBOX','ONEDRIVE')),
+  account_name TEXT
 );
 
 -- table: media_assets
@@ -33,7 +36,11 @@ CREATE TABLE media_sources (
   observed_taken_at INTEGER,
   observed_duration_ms INTEGER CHECK(observed_duration_ms IS NULL OR observed_duration_ms >= 0),
   access_state TEXT NOT NULL CHECK(access_state IN ('AVAILABLE','OFFLINE','INACCESSIBLE','MISSING_CANDIDATE')),
-  UNIQUE(volume_id,media_store_id)
+  -- A cloud file's id in its service; a source has a MediaStore id or this, never both.
+  provider_item_id TEXT,
+  UNIQUE(volume_id,media_store_id),
+  UNIQUE(volume_id,provider_item_id),
+  CHECK(media_store_id IS NULL OR provider_item_id IS NULL)
 );
 
 -- index: ix_media_sources_asset
@@ -445,7 +452,9 @@ CREATE TABLE catalog_sync_state (
   volume_id TEXT NOT NULL PRIMARY KEY REFERENCES storage_volumes(volume_id) ON DELETE RESTRICT,
   media_store_version TEXT,
   last_generation INTEGER CHECK(last_generation IS NULL OR last_generation >= 0),
-  last_successful_sync_at INTEGER
+  last_successful_sync_at INTEGER,
+  -- Where a cloud service's delta API continues from (ADR-0035).
+  provider_cursor TEXT
 );
 
 -- trigger: ensure_video_segment
@@ -656,7 +665,8 @@ CREATE TABLE media_discoveries (
   observed_uri TEXT NOT NULL,
   observed_size_bytes INTEGER NOT NULL CHECK(observed_size_bytes >= 0),
   observed_at INTEGER NOT NULL,
-  discovery_state TEXT NOT NULL CHECK(discovery_state IN ('UNRESOLVED','RESOLVED','DISMISSED'))
+  discovery_state TEXT NOT NULL CHECK(discovery_state IN ('UNRESOLVED','RESOLVED','DISMISSED')),
+  provider_item_id TEXT
 );
 
 -- index: ix_discovery_volume

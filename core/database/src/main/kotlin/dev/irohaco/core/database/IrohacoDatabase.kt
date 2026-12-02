@@ -111,7 +111,7 @@ data class AlbumsEntity(
     @ColumnInfo(name = "album_id") val albumId: String,
     @ColumnInfo(name = "title") val title: String,
     @ColumnInfo(name = "album_kind") val albumKind: String,
-    @ColumnInfo(name = "parent_album_id") val parentAlbumId: String?,
+    @ColumnInfo(name = "parent_album_id") val parentAlbumId: String? = null,
 )
 
 @Entity(
@@ -128,8 +128,8 @@ data class AlbumsEntity(
 )
 data class AnnotationSubjectsEntity(
     @ColumnInfo(name = "subject_id") val subjectId: String,
-    @ColumnInfo(name = "asset_id") val assetId: String?,
-    @ColumnInfo(name = "segment_id") val segmentId: String?,
+    @ColumnInfo(name = "asset_id") val assetId: String? = null,
+    @ColumnInfo(name = "segment_id") val segmentId: String? = null,
 )
 
 @Entity(
@@ -196,9 +196,10 @@ data class BackupArchivesEntity(
 )
 data class CatalogSyncStateEntity(
     @ColumnInfo(name = "volume_id") val volumeId: String,
-    @ColumnInfo(name = "media_store_version") val mediaStoreVersion: String?,
-    @ColumnInfo(name = "last_generation") val lastGeneration: Long?,
-    @ColumnInfo(name = "last_successful_sync_at") val lastSuccessfulSyncAt: Long?,
+    @ColumnInfo(name = "media_store_version") val mediaStoreVersion: String? = null,
+    @ColumnInfo(name = "last_generation") val lastGeneration: Long? = null,
+    @ColumnInfo(name = "last_successful_sync_at") val lastSuccessfulSyncAt: Long? = null,
+    @ColumnInfo(name = "provider_cursor") val providerCursor: String? = null,
 )
 
 @Entity(
@@ -226,10 +227,10 @@ data class EmbeddingSpacesEntity(
     @ColumnInfo(name = "space_id") val spaceId: String,
     @ColumnInfo(name = "model_profile_id") val modelProfileId: String,
     @ColumnInfo(name = "dimension") val dimension: Long,
-    @ColumnInfo(name = "value_format", defaultValue = "'FLOAT32_LE'") val valueFormat: String,
+    @ColumnInfo(name = "value_format", defaultValue = "'FLOAT32_LE'") val valueFormat: String = "FLOAT32_LE",
     @ColumnInfo(name = "normalization") val normalization: String,
-    @ColumnInfo(name = "query_prefix") val queryPrefix: String?,
-    @ColumnInfo(name = "corpus_prefix") val corpusPrefix: String?,
+    @ColumnInfo(name = "query_prefix") val queryPrefix: String? = null,
+    @ColumnInfo(name = "corpus_prefix") val corpusPrefix: String? = null,
     @ColumnInfo(name = "preprocessing_signature") val preprocessingSignature: String,
     @ColumnInfo(name = "space_signature") val spaceSignature: String,
     @ColumnInfo(name = "lifecycle_state") val lifecycleState: String,
@@ -253,10 +254,10 @@ data class EmbeddingSpacesEntity(
 )
 data class EmbeddingTargetsEntity(
     @ColumnInfo(name = "target_id") val targetId: String,
-    @ColumnInfo(name = "asset_id") val assetId: String?,
-    @ColumnInfo(name = "frame_id") val frameId: String?,
-    @ColumnInfo(name = "annotation_id") val annotationId: String?,
-    @ColumnInfo(name = "ocr_id") val ocrId: String?,
+    @ColumnInfo(name = "asset_id") val assetId: String? = null,
+    @ColumnInfo(name = "frame_id") val frameId: String? = null,
+    @ColumnInfo(name = "annotation_id") val annotationId: String? = null,
+    @ColumnInfo(name = "ocr_id") val ocrId: String? = null,
 )
 
 @Entity(
@@ -302,7 +303,7 @@ data class IdentityCandidateSignalsEntity(
     @ColumnInfo(name = "discovery_id") val discoveryId: String,
     @ColumnInfo(name = "asset_id") val assetId: String,
     @ColumnInfo(name = "signal_code") val signalCode: String,
-    @ColumnInfo(name = "signal_digest") val signalDigest: String?,
+    @ColumnInfo(name = "signal_digest") val signalDigest: String? = null,
 )
 
 @Entity(
@@ -331,7 +332,7 @@ data class IdentityCandidatesEntity(
 data class IdentityResolutionsEntity(
     @ColumnInfo(name = "discovery_id") val discoveryId: String,
     @ColumnInfo(name = "resolution_kind") val resolutionKind: String,
-    @ColumnInfo(name = "selected_asset_id") val selectedAssetId: String?,
+    @ColumnInfo(name = "selected_asset_id") val selectedAssetId: String? = null,
     @ColumnInfo(name = "decided_by") val decidedBy: String,
     @ColumnInfo(name = "resolved_at") val resolvedAt: Long,
 )
@@ -386,11 +387,11 @@ data class LocationEvidenceEntity(
     @ColumnInfo(name = "asset_id") val assetId: String,
     @ColumnInfo(name = "evidence_source") val evidenceSource: String,
     @ColumnInfo(name = "evidence_status") val evidenceStatus: String,
-    @ColumnInfo(name = "latitude") val latitude: Double?,
-    @ColumnInfo(name = "longitude") val longitude: Double?,
-    @ColumnInfo(name = "place_text") val placeText: String?,
-    @ColumnInfo(name = "confidence") val confidence: Double?,
-    @ColumnInfo(name = "explanation", defaultValue = "''") val explanation: String,
+    @ColumnInfo(name = "latitude") val latitude: Double? = null,
+    @ColumnInfo(name = "longitude") val longitude: Double? = null,
+    @ColumnInfo(name = "place_text") val placeText: String? = null,
+    @ColumnInfo(name = "confidence") val confidence: Double? = null,
+    @ColumnInfo(name = "explanation", defaultValue = "''") val explanation: String = "",
 )
 
 @Entity(
@@ -419,8 +420,8 @@ data class LocationEvidenceSupportEntity(
 )
 data class MediaAccessEventsEntity(
     @ColumnInfo(name = "access_event_id") val accessEventId: String,
-    @ColumnInfo(name = "asset_id") val assetId: String?,
-    @ColumnInfo(name = "source_id") val sourceId: String?,
+    @ColumnInfo(name = "asset_id") val assetId: String? = null,
+    @ColumnInfo(name = "source_id") val sourceId: String? = null,
     @ColumnInfo(name = "access_event_code") val accessEventCode: String,
     @ColumnInfo(name = "observed_at") val observedAt: Long,
 )
@@ -433,7 +434,7 @@ data class MediaAssetsEntity(
     @ColumnInfo(name = "asset_id") val assetId: String,
     @ColumnInfo(name = "media_kind") val mediaKind: String,
     @ColumnInfo(name = "first_seen_at") val firstSeenAt: Long,
-    @ColumnInfo(name = "tombstoned_at") val tombstonedAt: Long?,
+    @ColumnInfo(name = "tombstoned_at") val tombstonedAt: Long? = null,
 )
 
 @Entity(
@@ -449,11 +450,12 @@ data class MediaAssetsEntity(
 data class MediaDiscoveriesEntity(
     @ColumnInfo(name = "discovery_id") val discoveryId: String,
     @ColumnInfo(name = "volume_id") val volumeId: String,
-    @ColumnInfo(name = "provider_media_store_id") val providerMediaStoreId: Long?,
+    @ColumnInfo(name = "provider_media_store_id") val providerMediaStoreId: Long? = null,
     @ColumnInfo(name = "observed_uri") val observedUri: String,
     @ColumnInfo(name = "observed_size_bytes") val observedSizeBytes: Long,
     @ColumnInfo(name = "observed_at") val observedAt: Long,
     @ColumnInfo(name = "discovery_state") val discoveryState: String,
+    @ColumnInfo(name = "provider_item_id") val providerItemId: String? = null,
 )
 
 @Entity(
@@ -465,7 +467,7 @@ data class MediaDiscoveriesEntity(
 )
 data class MediaRatingsEntity(
     @ColumnInfo(name = "asset_id") val assetId: String,
-    @ColumnInfo(name = "rating") val rating: Long?,
+    @ColumnInfo(name = "rating") val rating: Long? = null,
     @ColumnInfo(name = "is_favorite", defaultValue = "0") val isFavorite: Long,
 )
 
@@ -483,11 +485,11 @@ data class MediaRevisionsEntity(
     @ColumnInfo(name = "revision_id") val revisionId: String,
     @ColumnInfo(name = "asset_id") val assetId: String,
     @ColumnInfo(name = "file_digest") val fileDigest: String,
-    @ColumnInfo(name = "visual_digest") val visualDigest: String?,
+    @ColumnInfo(name = "visual_digest") val visualDigest: String? = null,
     @ColumnInfo(name = "observed_at") val observedAt: Long,
-    @ColumnInfo(name = "width_px") val widthPx: Long?,
-    @ColumnInfo(name = "height_px") val heightPx: Long?,
-    @ColumnInfo(name = "duration_ms") val durationMs: Long?,
+    @ColumnInfo(name = "width_px") val widthPx: Long? = null,
+    @ColumnInfo(name = "height_px") val heightPx: Long? = null,
+    @ColumnInfo(name = "duration_ms") val durationMs: Long? = null,
 )
 
 @Entity(
@@ -508,16 +510,17 @@ data class MediaSourcesEntity(
     @ColumnInfo(name = "source_id") val sourceId: String,
     @ColumnInfo(name = "asset_id") val assetId: String,
     @ColumnInfo(name = "volume_id") val volumeId: String,
-    @ColumnInfo(name = "media_store_id") val mediaStoreId: Long?,
+    @ColumnInfo(name = "media_store_id") val mediaStoreId: Long? = null,
     @ColumnInfo(name = "content_uri") val contentUri: String,
     @ColumnInfo(name = "display_name") val displayName: String,
-    @ColumnInfo(name = "relative_path") val relativePath: String?,
+    @ColumnInfo(name = "relative_path") val relativePath: String? = null,
     @ColumnInfo(name = "mime_type") val mimeType: String,
     @ColumnInfo(name = "file_size_bytes") val fileSizeBytes: Long,
-    @ColumnInfo(name = "observed_modified_at") val observedModifiedAt: Long?,
-    @ColumnInfo(name = "observed_taken_at") val observedTakenAt: Long?,
-    @ColumnInfo(name = "observed_duration_ms") val observedDurationMs: Long?,
+    @ColumnInfo(name = "observed_modified_at") val observedModifiedAt: Long? = null,
+    @ColumnInfo(name = "observed_taken_at") val observedTakenAt: Long? = null,
+    @ColumnInfo(name = "observed_duration_ms") val observedDurationMs: Long? = null,
     @ColumnInfo(name = "access_state") val accessState: String,
+    @ColumnInfo(name = "provider_item_id") val providerItemId: String? = null,
 )
 
 @Entity(
@@ -555,8 +558,8 @@ data class MetadataConflictsEntity(
     @ColumnInfo(name = "remote_revision_id") val remoteRevisionId: String,
     @ColumnInfo(name = "observed_local_revision_no") val observedLocalRevisionNo: Long,
     @ColumnInfo(name = "detected_at") val detectedAt: Long,
-    @ColumnInfo(name = "resolution_code") val resolutionCode: String?,
-    @ColumnInfo(name = "resolved_at") val resolvedAt: Long?,
+    @ColumnInfo(name = "resolution_code") val resolutionCode: String? = null,
+    @ColumnInfo(name = "resolved_at") val resolvedAt: Long? = null,
 )
 
 @Entity(
@@ -571,10 +574,10 @@ data class MetadataObservationsEntity(
     @ColumnInfo(name = "namespace") val namespace: String,
     @ColumnInfo(name = "tag_name") val tagName: String,
     @ColumnInfo(name = "occurrence", defaultValue = "0") val occurrence: Long,
-    @ColumnInfo(name = "text_value") val textValue: String?,
-    @ColumnInfo(name = "int_value") val intValue: Long?,
-    @ColumnInfo(name = "real_value") val realValue: Double?,
-    @ColumnInfo(name = "blob_value") val blobValue: ByteArray?,
+    @ColumnInfo(name = "text_value") val textValue: String? = null,
+    @ColumnInfo(name = "int_value") val intValue: Long? = null,
+    @ColumnInfo(name = "real_value") val realValue: Double? = null,
+    @ColumnInfo(name = "blob_value") val blobValue: ByteArray? = null,
 )
 
 @Entity(
@@ -604,10 +607,10 @@ data class MetadataOverrideSetsEntity(
 data class MetadataOverrideValuesEntity(
     @ColumnInfo(name = "override_id") val overrideId: String,
     @ColumnInfo(name = "occurrence") val occurrence: Long,
-    @ColumnInfo(name = "text_value") val textValue: String?,
-    @ColumnInfo(name = "int_value") val intValue: Long?,
-    @ColumnInfo(name = "real_value") val realValue: Double?,
-    @ColumnInfo(name = "blob_value") val blobValue: ByteArray?,
+    @ColumnInfo(name = "text_value") val textValue: String? = null,
+    @ColumnInfo(name = "int_value") val intValue: Long? = null,
+    @ColumnInfo(name = "real_value") val realValue: Double? = null,
+    @ColumnInfo(name = "blob_value") val blobValue: ByteArray? = null,
 )
 
 @Entity(
@@ -651,10 +654,10 @@ data class MetadataWriteOperationItemsEntity(
 data class MetadataWriteOperationsEntity(
     @ColumnInfo(name = "operation_id") val operationId: String,
     @ColumnInfo(name = "asset_id") val assetId: String,
-    @ColumnInfo(name = "before_revision_id") val beforeRevisionId: String?,
-    @ColumnInfo(name = "after_revision_id") val afterRevisionId: String?,
+    @ColumnInfo(name = "before_revision_id") val beforeRevisionId: String? = null,
+    @ColumnInfo(name = "after_revision_id") val afterRevisionId: String? = null,
     @ColumnInfo(name = "operation_state") val operationState: String,
-    @ColumnInfo(name = "backup_artifact_ref") val backupArtifactRef: String?,
+    @ColumnInfo(name = "backup_artifact_ref") val backupArtifactRef: String? = null,
     @ColumnInfo(name = "requested_at") val requestedAt: Long,
 )
 
@@ -681,9 +684,9 @@ data class ModelProfilesEntity(
     @ColumnInfo(name = "model_profile_id") val modelProfileId: String,
     @ColumnInfo(name = "connection_id") val connectionId: String,
     @ColumnInfo(name = "provider_model_id") val providerModelId: String,
-    @ColumnInfo(name = "artifact_revision") val artifactRevision: String?,
+    @ColumnInfo(name = "artifact_revision") val artifactRevision: String? = null,
     @ColumnInfo(name = "display_name") val displayName: String,
-    @ColumnInfo(name = "embedding_dimension") val embeddingDimension: Long?,
+    @ColumnInfo(name = "embedding_dimension") val embeddingDimension: Long? = null,
 )
 
 @Entity(
@@ -700,8 +703,8 @@ data class ModelProfilesEntity(
 )
 data class OcrObservationsEntity(
     @ColumnInfo(name = "ocr_id") val ocrId: String,
-    @ColumnInfo(name = "asset_id") val assetId: String?,
-    @ColumnInfo(name = "frame_id") val frameId: String?,
+    @ColumnInfo(name = "asset_id") val assetId: String? = null,
+    @ColumnInfo(name = "frame_id") val frameId: String? = null,
     @ColumnInfo(name = "text") val text: String,
     @ColumnInfo(name = "engine_revision") val engineRevision: String,
 )
@@ -713,8 +716,8 @@ data class OcrObservationsEntity(
 data class ProviderConnectionsEntity(
     @ColumnInfo(name = "connection_id") val connectionId: String,
     @ColumnInfo(name = "protocol") val protocol: String,
-    @ColumnInfo(name = "base_url") val baseUrl: String?,
-    @ColumnInfo(name = "credential_ref") val credentialRef: String?,
+    @ColumnInfo(name = "base_url") val baseUrl: String? = null,
+    @ColumnInfo(name = "credential_ref") val credentialRef: String? = null,
 )
 
 @Entity(
@@ -731,7 +734,7 @@ data class ProviderConnectionsEntity(
 data class RestoreAssetBindingsEntity(
     @ColumnInfo(name = "restore_id") val restoreId: String,
     @ColumnInfo(name = "exported_asset_id") val exportedAssetId: String,
-    @ColumnInfo(name = "local_asset_id") val localAssetId: String?,
+    @ColumnInfo(name = "local_asset_id") val localAssetId: String? = null,
     @ColumnInfo(name = "match_decision") val matchDecision: String,
 )
 
@@ -747,7 +750,7 @@ data class RestoreSessionsEntity(
     @ColumnInfo(name = "backup_id") val backupId: String,
     @ColumnInfo(name = "restore_state") val restoreState: String,
     @ColumnInfo(name = "started_at") val startedAt: Long,
-    @ColumnInfo(name = "completed_at") val completedAt: Long?,
+    @ColumnInfo(name = "completed_at") val completedAt: Long? = null,
 )
 
 @Entity(
@@ -829,12 +832,12 @@ data class SearchProfilesEntity(
 )
 data class SearchRuleNodesEntity(
     @ColumnInfo(name = "rule_node_id") val ruleNodeId: String,
-    @ColumnInfo(name = "parent_node_id") val parentNodeId: String?,
+    @ColumnInfo(name = "parent_node_id") val parentNodeId: String? = null,
     @ColumnInfo(name = "sibling_order") val siblingOrder: Long,
     @ColumnInfo(name = "node_kind") val nodeKind: String,
-    @ColumnInfo(name = "field_code") val fieldCode: String?,
-    @ColumnInfo(name = "comparator") val comparator: String?,
-    @ColumnInfo(name = "scalar_value") val scalarValue: String?,
+    @ColumnInfo(name = "field_code") val fieldCode: String? = null,
+    @ColumnInfo(name = "comparator") val comparator: String? = null,
+    @ColumnInfo(name = "scalar_value") val scalarValue: String? = null,
 )
 
 @Entity(
@@ -861,7 +864,7 @@ data class SemanticAnnotationRevisionsEntity(
     @ColumnInfo(name = "annotation_id") val annotationId: String,
     @ColumnInfo(name = "revision_no") val revisionNo: Long,
     @ColumnInfo(name = "author") val author: String,
-    @ColumnInfo(name = "model_profile_id") val modelProfileId: String?,
+    @ColumnInfo(name = "model_profile_id") val modelProfileId: String? = null,
     @ColumnInfo(name = "text") val text: String,
     @ColumnInfo(name = "modified_at") val modifiedAt: Long,
 )
@@ -906,6 +909,8 @@ data class StorageVolumesEntity(
     @ColumnInfo(name = "volume_id") val volumeId: String,
     @ColumnInfo(name = "provider_volume_name") val providerVolumeName: String,
     @ColumnInfo(name = "state") val state: String,
+    @ColumnInfo(name = "volume_kind", defaultValue = "'DEVICE'") val volumeKind: String = "DEVICE",
+    @ColumnInfo(name = "account_name") val accountName: String? = null,
 )
 
 @Entity(
@@ -921,7 +926,7 @@ data class StorageVolumesEntity(
 data class TagsEntity(
     @ColumnInfo(name = "tag_id") val tagId: String,
     @ColumnInfo(name = "name") val name: String,
-    @ColumnInfo(name = "parent_tag_id") val parentTagId: String?,
+    @ColumnInfo(name = "parent_tag_id") val parentTagId: String? = null,
 )
 
 @Entity(

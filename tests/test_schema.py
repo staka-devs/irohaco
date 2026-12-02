@@ -13,7 +13,7 @@ class SchemaTest(unittest.TestCase):
         self.db = sqlite3.connect(':memory:')
         self.db.executescript(DDL.read_text(encoding='utf-8'))
         self.db.execute('PRAGMA foreign_keys=ON')
-        self.db.execute("INSERT INTO storage_volumes VALUES ('vol1','external_primary','ONLINE')")
+        self.db.execute("INSERT INTO storage_volumes(volume_id,provider_volume_name,state) VALUES ('vol1','external_primary','ONLINE')")
         self.db.execute("INSERT INTO media_assets VALUES ('a1','IMAGE',100,NULL)")
         self.db.execute("INSERT INTO media_assets VALUES ('vid1','VIDEO',100,NULL)")
         self.db.execute("INSERT INTO media_revisions VALUES ('ar1','a1','sha-file','sha-visual',100,256,256,NULL)")
@@ -34,6 +34,20 @@ class SchemaTest(unittest.TestCase):
         tables = [r[0] for r in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")]
         nullable = [f'{t}.{c[1]}' for t in tables for c in self.db.execute(f"PRAGMA table_info('{t}')") if c[5] and not c[3]]
         self.assertEqual(nullable, [])
+
+    def test_cloud_source_is_found_by_its_item_id_in_its_volume(self):
+        self.db.execute("INSERT INTO storage_volumes(volume_id,provider_volume_name,state,volume_kind,account_name) "
+                        "VALUES ('cloud','pcloud:1','ONLINE','PCLOUD','me')")
+        src = ("INSERT INTO media_sources(source_id,asset_id,volume_id,media_store_id,provider_item_id,content_uri,display_name,"
+               "mime_type,file_size_bytes,access_state) VALUES (?,'a1','cloud',?,?,'irohaco-cloud://cloud/x','x.jpg','image/jpeg',1,'AVAILABLE')")
+        self.db.execute(src, ('s1', None, 'f1'))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(src, ('s2', None, 'f1'))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(src, ('s3', 7, 'f2'))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("UPDATE storage_volumes SET volume_kind='ICLOUD' WHERE volume_id='cloud'")
+        self.assertEqual(self.db.execute("SELECT volume_kind FROM storage_volumes WHERE volume_id='vol1'").fetchone(), ('DEVICE',))
 
     def test_reject_orphan_media_tag(self):
         with self.assertRaises(sqlite3.IntegrityError):
