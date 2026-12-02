@@ -1,6 +1,7 @@
 @file:OptIn(ExperimentalRoborazziApi::class)
 
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import java.util.Properties
 
 
 plugins {
@@ -20,6 +21,13 @@ aboutLibraries {
     }
 }
 
+// Each cloud service's OAuth client ID, from local.properties so it stays out of the repository (ADR-0035).
+// A service without one is left out of the app; docs/android/CLOUD_APP_REGISTRATION.md says how to get them.
+val localProperties = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.reader()?.use { load(it) }
+}
+fun cloudClientId(name: String) = "\"" + localProperties.getProperty("irohaco.cloud.$name.clientId", "") + "\""
+
 android {
     namespace = "dev.irohaco"
     compileSdk = 37
@@ -30,6 +38,10 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "PCLOUD_CLIENT_ID", cloudClientId("pcloud"))
+        buildConfigField("String", "GOOGLE_DRIVE_CLIENT_ID", cloudClientId("googleDrive"))
+        buildConfigField("String", "DROPBOX_CLIENT_ID", cloudClientId("dropbox"))
+        buildConfigField("String", "ONEDRIVE_CLIENT_ID", cloudClientId("onedrive"))
     }
     buildTypes {
         // For judging speed on a device: Compose runs several times slower in a debuggable build (M1-34).
@@ -43,6 +55,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     // Lists the app under the system's per-app language settings (values = en, values-ja = ja).
     androidResources {
@@ -99,6 +112,8 @@ dependencies {
     implementation(project(":infrastructure:local-ai"))
     implementation(project(":infrastructure:remote-ai"))
     implementation(project(":infrastructure:backup"))
+    implementation(project(":infrastructure:cloud"))
+    implementation(libs.androidx.browser)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.coil.compose)

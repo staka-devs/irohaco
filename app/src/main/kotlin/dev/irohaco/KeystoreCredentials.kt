@@ -3,6 +3,7 @@ package dev.irohaco
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import dev.irohaco.core.contracts.CloudTokenStore
 import dev.irohaco.core.contracts.CredentialStore
 import java.io.File
 import java.security.KeyStore
@@ -13,18 +14,24 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * API keys encrypted with an AES key that never leaves the Android Keystore, one file each under
- * noBackupFilesDir (API-008, ARCHITECTURE §9.2). The file holds the IV and then the ciphertext.
+ * API keys, and the tokens of cloud accounts under their volume id, encrypted with an AES key that never leaves
+ * the Android Keystore, one file each under noBackupFilesDir (API-008, ARCHITECTURE §9.2, ADR-0035). The file
+ * holds the IV and then the ciphertext.
  */
-class KeystoreCredentials(context: Context, private val alias: String = "irohaco-api-keys") : CredentialStore {
-    private val dir = File(context.noBackupFilesDir, "credentials")
+class KeystoreCredentials(
+    context: Context,
+    private val alias: String = "irohaco-api-keys",
+    folder: String = "credentials",
+) : CredentialStore, CloudTokenStore {
+    private val dir = File(context.noBackupFilesDir, folder)
 
-    override fun save(secret: String): String {
+    override fun save(secret: String): String = UUID.randomUUID().toString().also { put(it, secret) }
+
+    override fun put(ref: String, secret: String) {
+        val target = requireNotNull(file(ref)) { "Not a reference this store makes" }
         val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key()) }
-        val ref = UUID.randomUUID().toString()
         dir.mkdirs()
-        File(dir, ref).writeBytes(cipher.iv + cipher.doFinal(secret.toByteArray()))
-        return ref
+        target.writeBytes(cipher.iv + cipher.doFinal(secret.toByteArray()))
     }
 
     override fun read(ref: String): String? {
@@ -37,7 +44,7 @@ class KeystoreCredentials(context: Context, private val alias: String = "irohaco
         file(ref)?.delete()
     }
 
-    // A reference is only ever a UUID this class made; anything else could name a file outside the folder.
+    // A reference is only ever a UUID (a volume id is one too); anything else could name a file outside the folder.
     private fun file(ref: String) = runCatching { UUID.fromString(ref) }.getOrNull()?.let { File(dir, it.toString()) }
 
     private fun key(): SecretKey {

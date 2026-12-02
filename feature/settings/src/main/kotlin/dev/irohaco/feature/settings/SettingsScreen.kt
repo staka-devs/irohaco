@@ -94,6 +94,8 @@ fun SettingsScreen(
     onOpenLocationHistory: () -> Unit = {},
     /** The license list the app build recorded (ADR-0033), as JSON. */
     licenses: suspend () -> String = { "" },
+    /** The cloud accounts on the library page (ADR-0035). */
+    cloudAccounts: @Composable () -> Unit = {},
 ) {
     val libraries by produceState(emptyList<LibraryLicense>()) { value = withContext(Dispatchers.IO) { parseLicenses(licenses()) } }
     val themeColor by viewModel.themeColor.collectAsStateWithLifecycle()
@@ -213,6 +215,7 @@ fun SettingsScreen(
         about = { AboutSettings(libraries) },
         library = {
             LibrarySettings(excludedFolders, viewModel::showFolder)
+            cloudAccounts()
             BackupSettings(
                 state = exportState,
                 target = exportTarget,

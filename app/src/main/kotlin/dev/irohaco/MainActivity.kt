@@ -20,6 +20,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.EnterTransition
 import android.content.ContentUris
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
@@ -52,6 +53,9 @@ import dev.irohaco.core.designsystem.theme.SchemeContrast
 import dev.irohaco.core.domain.ThemeColor
 import dev.irohaco.core.domain.ThemeContrast
 import dev.irohaco.feature.settings.SettingsScreen
+import dev.irohaco.feature.settings.CloudAccountsSection
+import dev.irohaco.feature.settings.CloudAccountsViewModel
+import androidx.browser.customtabs.CustomTabsIntent
 import dev.irohaco.feature.settings.SettingsViewModel
 import dev.irohaco.feature.timeline.TimelineScreen
 import dev.irohaco.feature.timeline.TimelineViewModel
@@ -279,6 +283,11 @@ class MainActivity : ComponentActivity() {
                 onBack,
                 onOpenLocationHistory = { open(Route.locationHistory(emptyList())) },
                 licenses = { resources.openRawResource(R.raw.aboutlibraries).bufferedReader().use { it.readText() } },
+                cloudAccounts = {
+                    CloudAccountsSection(viewModel { CloudAccountsViewModel(container.cloudAccounts) }) { url ->
+                        CustomTabsIntent.Builder().build().launchUrl(this@MainActivity, Uri.parse(url))
+                    }
+                },
             )
             route == Route.IDENTITY -> IdentityScreen(viewModel { IdentityViewModel(container.reconcileIdentity) }, onBack)
             route == Route.TRASH -> TrashScreen(viewModel { TrashViewModel(container.browseTrash, container::syncCatalog) }, onBack)

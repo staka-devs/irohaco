@@ -39,6 +39,20 @@
                 <data android:mimeType="video/*" />
             </intent-filter>
         </activity>
+        <!-- The cloud sign-in's redirect (ADR-0035); the state check in CloudAccounts drops one the app did not ask for. -->
+        <activity
+            android:name=".CloudSignInActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="dev.irohaco" />
+            </intent-filter>
+        </activity>
         <service
             android:name=".IndexingService"
             android:exported="false"
