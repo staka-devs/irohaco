@@ -44,6 +44,10 @@ android {
     buildFeatures {
         compose = true
     }
+    // Lists the app under the system's per-app language settings (values = en, values-ja = ja).
+    androidResources {
+        generateLocaleConfig = true
+    }
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
