@@ -35,7 +35,7 @@ class RoomBackupStoreTest {
 
     @Test
     fun `user data comes with the files it points at, found again by name, size and time`() = runTest {
-        sql("INSERT INTO storage_volumes VALUES ('v', 'external_primary', 'ONLINE')")
+        sql("INSERT INTO storage_volumes(volume_id, provider_volume_name, state) VALUES ('v', 'external_primary', 'ONLINE')")
         file("tagged", "pier.jpg")
         file("untouched", "other.jpg")
         sql(

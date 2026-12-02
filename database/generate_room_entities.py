@@ -74,7 +74,9 @@ def entity(db, table):
         if default is not None:
             info.append(f'defaultValue = {kstr(default)}')
         nullable = '' if (notnull or pk) else '?'
-        fields.append(f'    @ColumnInfo({", ".join(info)}) val {camel(name)}: {KOTLIN_TYPES[typ]}{nullable},')
+        # Kotlin defaults let columns added at the end leave existing constructor calls as they are.
+        initial = ' = null' if nullable else (f' = {kstr(default[1:-1])}' if default and default.startswith("'") else '')
+        fields.append(f'    @ColumnInfo({", ".join(info)}) val {camel(name)}: {KOTLIN_TYPES[typ]}{nullable}{initial},')
 
     return (
         f'@Entity(\n    ' + ',\n    '.join(args) + ',\n)\n'

@@ -71,7 +71,7 @@ class RoomRestoreStoreTest {
     )
 
     private fun setUpPhone() {
-        sql("INSERT INTO storage_volumes VALUES ('v', 'external_primary', 'ONLINE')")
+        sql("INSERT INTO storage_volumes(volume_id, provider_volume_name, state) VALUES ('v', 'external_primary', 'ONLINE')")
         file("new-pier", "pier.jpg")
         file("twin-a", "twin.jpg")
         file("twin-b", "twin.jpg")

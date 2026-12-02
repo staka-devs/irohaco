@@ -142,7 +142,8 @@ erDiagram
 | 関係 | 候補キーと識別子 | 主な関数従属性 | 3NFにするための分け方 |
 |---|---|---|---|
 | `media_assets` | `asset_id` | `asset_id → media_kind, first_seen_at, tombstoned_at` | 物理ファイルの情報は持たない |
-| `media_sources` | `source_id`、非NULLの`(volume_id,media_store_id)` | `source_id → asset_id, uri, name, mime, observed_taken_at, access_state,...` | ボリューム名は`storage_volumes`に持つ。`observed_taken_at`はMediaStoreの`DATE_TAKEN`、`observed_duration_ms`は動画の`DURATION`で、どちらもソースを観測した値である |
+| `media_sources` | `source_id`、非NULLの`(volume_id,media_store_id)` | `source_id → asset_id, uri, name, mime, observed_taken_at, access_state,...` | ボリューム名は`storage_volumes`に持つ。`observed_taken_at`はMediaStoreの`DATE_TAKEN`、`observed_duration_ms`は動画の`DURATION`で、どちらもソースを観測した値である。クラウドのファイルは`media_store_id`の代わりに`provider_item_id`を持ち、非NULLの`(volume_id,provider_item_id)`で見分ける（ADR-0035） |
+| `storage_volumes` | `volume_id`、`provider_volume_name` | `volume_id → provider_volume_name, state, volume_kind, account_name` | クラウドの1つのアカウントを1つのボリュームにする。同期の続きの位置は`catalog_sync_state.provider_cursor`に持つ |
 | `media_revisions` | `revision_id` | `revision_id → asset_id, file_digest, visual_digest, dimensions,...` | 現在のrevisionを指すポインタは別の関係にする |
 | `video_segments` | `segment_id` | `segment_id → revision_id, extraction_profile_id, start_ms, end_ms` | `asset_id`を持たない |
 | `sampled_frames` | `frame_id` | `frame_id → segment_id, timestamp_ms, frame_digest` | `asset_id`と`revision_id`を持たない |
@@ -168,7 +169,7 @@ erDiagram
 | `metadata_conflicts` | `conflict_id`, `(override_id,base_revision_id,remote_revision_id,observed_local_revision_no)` | キー → detected_at,resolution_code,resolved_at | asset IDの列を重複して持たない |
 | `metadata_write_operations` | `operation_id` | キー → asset_id,before/after_revision_id,operation_state,backup_artifact_ref,requested_at | revisionは複合FKで同じassetのものを参照する |
 | `metadata_write_operation_items` | `(operation_id,override_id)` | キー → written_local_revision_no | 書き込んだ内容を値の複製ではなく参照で記録する |
-| `media_discoveries` | `discovery_id` | キー → volume,provider_media_store_id,uri,size,observed_at,state | Assetが決まる前の観測の記録 |
+| `media_discoveries` | `discovery_id` | キー → volume,provider_media_store_id,provider_item_id,uri,size,observed_at,state | Assetが決まる前の観測の記録 |
 | `identity_candidates` | `(discovery_id,asset_id)` | キー → confidence,candidate_state | 根拠の種類は別の関係にする |
 | `identity_candidate_signals` | `(discovery_id,asset_id,signal_code)` | キー → signal_digest | 複数の根拠を行として記録する |
 | `identity_resolutions` | `discovery_id` | キー → resolution_kind,selected_asset_id,decided_by,resolved_at | ハッシュの一致だけでは決めない |
