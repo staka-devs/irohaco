@@ -139,11 +139,16 @@
     <plurals name="settings_index_pending">
         <item quantity="other">未インデックスまたは変更あり: %1$d件</item>
     </plurals>
+    <plurals name="settings_index_unreadable">
+        <item quantity="other">空のファイルや SVG など、読み込めない画像 %1$d件は対象外です</item>
+    </plurals>
     <string name="settings_index_preparing">インデックスの対象を準備中</string>
     <string name="settings_index_start_failed">インデックスを開始できませんでした</string>
     <string name="settings_index_dismiss">閉じる</string>
     <string name="settings_index_auto">新しい写真を自動でインデックス</string>
     <string name="settings_index_auto_summary">アプリを開いた際に、自動で追加・変更された写真を探してインデックスします。最初のインデックス後に有効化されます。</string>
+    <string name="settings_index_charging_only">充電中のみ</string>
+    <string name="settings_index_charging_only_summary">充電していないときは、充電中にアプリを開くまで待ちます。</string>
     <string name="settings_location_history">位置情報の履歴</string>
     <string name="settings_location_history_open">Google マップのタイムラインから場所を付ける</string>
     <string name="settings_location_history_summary">書き出した Timeline.json を、端末の中だけで読みます</string>

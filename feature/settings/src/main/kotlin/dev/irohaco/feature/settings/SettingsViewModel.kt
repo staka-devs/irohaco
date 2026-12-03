@@ -115,10 +115,23 @@ class SettingsViewModel(
         viewModelScope.launch { indexSettings?.setAutoIndex(enabled) }
     }
 
+    /** The automatic index waits for the charger. */
+    val chargingOnly: StateFlow<Boolean> = (indexSettings?.chargingOnly ?: flowOf(false))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun setChargingOnly(enabled: Boolean) {
+        viewModelScope.launch { indexSettings?.setChargingOnly(enabled) }
+    }
+
     /** Files and memos the index lacks or has at an older revision; counted again whenever a job changes state. */
     val pendingCount: StateFlow<Int?> = indexing.map { it?.progress?.state }.distinctUntilChanged()
         .map { planMediaIndex?.pendingCount() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Images no index takes (empty files, vector images), so the user knows why they are not found. */
+    val unreadableCount: StateFlow<Int> = indexing.map { it?.progress?.state }.distinctUntilChanged()
+        .map { planMediaIndex?.unreadableCount() ?: 0 }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     /** The model file changed: the old index is STALE and none of the new one exists yet (ADR-0003). */
     val needsRebuild: StateFlow<Boolean> = spaces
