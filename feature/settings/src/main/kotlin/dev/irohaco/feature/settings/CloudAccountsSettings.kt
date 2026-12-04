@@ -47,6 +47,11 @@ class CloudAccountsViewModel(private val cloud: CloudAccounts) : ViewModel() {
     /** The sign-in page to open in the browser. */
     fun connect(service: CloudService): String = cloud.begin(service)
 
+    /** Finishes Google ドライブ's sign-in on the system's own screen; [accessToken] is as in [CloudAccounts.finishWithToken]. */
+    fun finishGoogle(accessToken: suspend () -> String?) {
+        viewModelScope.launch { cloud.finishWithToken(CloudService.GOOGLE_DRIVE, accessToken) }
+    }
+
     fun disconnect(volumeId: String) {
         viewModelScope.launch { cloud.disconnect(volumeId) }
     }
@@ -54,16 +59,19 @@ class CloudAccountsViewModel(private val cloud: CloudAccounts) : ViewModel() {
     fun dismissSignIn() = cloud.dismissSignIn()
 }
 
-/** The cloud accounts on the library page; [onOpenPage] opens a sign-in page in Custom Tabs (ADR-0035). */
+/**
+ * The cloud accounts on the library page; [onOpenPage] opens a sign-in page in Custom Tabs, and [onAuthorizeGoogle]
+ * starts Google ドライブ's sign-in on the system's own screen (ADR-0035).
+ */
 @Composable
-fun CloudAccountsSection(viewModel: CloudAccountsViewModel, onOpenPage: (String) -> Unit) {
+fun CloudAccountsSection(viewModel: CloudAccountsViewModel, onOpenPage: (String) -> Unit, onAuthorizeGoogle: () -> Unit) {
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val signIn by viewModel.signIn.collectAsStateWithLifecycle()
     CloudAccountsSettings(
         accounts = accounts,
         services = viewModel.services,
         signIn = signIn,
-        onConnect = { onOpenPage(viewModel.connect(it)) },
+        onConnect = { if (it == CloudService.GOOGLE_DRIVE) onAuthorizeGoogle() else onOpenPage(viewModel.connect(it)) },
         onDisconnect = viewModel::disconnect,
         onDismissSignIn = viewModel::dismissSignIn,
     )

@@ -39,7 +39,6 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "PCLOUD_CLIENT_ID", cloudClientId("pcloud"))
-        buildConfigField("String", "GOOGLE_DRIVE_CLIENT_ID", cloudClientId("googleDrive"))
         buildConfigField("String", "DROPBOX_CLIENT_ID", cloudClientId("dropbox"))
         buildConfigField("String", "ONEDRIVE_CLIENT_ID", cloudClientId("onedrive"))
     }
@@ -114,6 +113,7 @@ dependencies {
     implementation(project(":infrastructure:backup"))
     implementation(project(":infrastructure:cloud"))
     implementation(libs.androidx.browser)
+    implementation(libs.play.services.auth)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.coil.compose)

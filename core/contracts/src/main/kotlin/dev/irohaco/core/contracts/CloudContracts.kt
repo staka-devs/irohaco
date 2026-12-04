@@ -35,13 +35,13 @@ class CloudRevokedException : Exception("The service revoked the app's access")
 
 /** The OAuth exchange with each service (ADR-0035). */
 interface CloudAuthenticator {
-    /** The services this build has a client ID for. */
+    /** The services this build can sign in to. */
     val services: Set<CloudService>
 
-    /** The sign-in page to open; [codeChallenge] is the S256 PKCE challenge, which a service without PKCE ignores. */
+    /** The sign-in page to open; [codeChallenge] is the S256 PKCE challenge, which a service without PKCE ignores. Google ドライブ has no page: it signs in on the system's own screen. */
     fun authorizationUrl(service: CloudService, state: String, codeChallenge: String): String
 
-    /** Finishes a sign-in from the redirect's parameters, from its query and fragment both. */
+    /** Finishes a sign-in from the redirect's parameters, from its query and fragment both; for Google ドライブ, `access_token` is the token the system's screen gave. */
     suspend fun finish(service: CloudService, redirect: Map<String, String>, codeVerifier: String): CloudGrant
 
     /** An access token from the stored [token], refreshed when it has run out; throws [CloudRevokedException]. */

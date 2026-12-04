@@ -14,21 +14,31 @@ import java.net.URLEncoder
 /**
  * Signs in to each service with the authorization code and PKCE, through the browser and back to the app's scheme
  * (ADR-0035). pCloud has no PKCE and needs a client secret for its code, so it uses its token flow, whose token
- * does not run out. A service whose client ID is blank in this build is left out.
+ * does not run out. Google ドライブ signs in through Play services instead ([googleTokens]), which also hands out
+ * its fresh access tokens. A service whose client ID is blank in this build, or Google ドライブ without
+ * [googleTokens], is left out.
  *
- * The stored token is JSON: `access`, `refresh`, `expires` (epoch ms, 0 for never) and, for pCloud, `host`.
+ * The stored token is JSON: `access`, `refresh`, `expires` (epoch ms, 0 for never), for pCloud `host`, and for
+ * Google ドライブ `account`, the address Play services is asked about.
  */
 class OAuthCloudAuthenticator(
     clientIds: Map<CloudService, String>,
+    private val googleTokens: GoogleTokens? = null,
     private val http: CloudHttp = UrlConnectionHttp,
     private val now: () -> Long = System::currentTimeMillis,
 ) : CloudAuthenticator {
-    private val clientIds = clientIds.filterValues { it.isNotBlank() }
+    /** An access token to Google ドライブ for [account]; throws [CloudRevokedException] when the user took the access back. */
+    fun interface GoogleTokens {
+        suspend fun accessToken(account: String): String
+    }
 
-    override val services: Set<CloudService> = this.clientIds.keys
+    private val clientIds = clientIds.filterValues { it.isNotBlank() } - CloudService.GOOGLE_DRIVE
+
+    override val services: Set<CloudService> = this.clientIds.keys + listOfNotNull(CloudService.GOOGLE_DRIVE.takeIf { googleTokens != null })
 
     override fun authorizationUrl(service: CloudService, state: String, codeChallenge: String): String {
         val params = when (service) {
+            CloudService.GOOGLE_DRIVE -> throw IllegalArgumentException("Google ドライブ signs in through Play services")
             CloudService.PCLOUD -> mapOf("response_type" to "token")
             else -> mapOf(
                 "response_type" to "code",
@@ -37,15 +47,20 @@ class OAuthCloudAuthenticator(
                 "scope" to SCOPES.getValue(service),
             ) + EXTRA_AUTH_PARAMS[service].orEmpty()
         }
-        return AUTH_URLS.getValue(service) + "?" + form(params + mapOf("client_id" to clientId(service), "redirect_uri" to redirectUri(service), "state" to state))
+        return AUTH_URLS.getValue(service) + "?" + form(params + mapOf("client_id" to clientId(service), "redirect_uri" to REDIRECT_URI, "state" to state))
     }
 
     override suspend fun finish(service: CloudService, redirect: Map<String, String>, codeVerifier: String): CloudGrant = withContext(Dispatchers.IO) {
         if (service == CloudService.PCLOUD) return@withContext finishPcloud(redirect)
+        if (service == CloudService.GOOGLE_DRIVE) {
+            val access = redirect["access_token"] ?: throw IOException("No token from Play services")
+            val (key, name) = account(service, access, JSONObject())
+            return@withContext CloudGrant(key, name, googleToken(access, name).toString())
+        }
         val code = redirect["code"] ?: throw IOException("No code in the redirect")
         val response = tokenRequest(
             service,
-            mapOf("grant_type" to "authorization_code", "code" to code, "code_verifier" to codeVerifier, "redirect_uri" to redirectUri(service)),
+            mapOf("grant_type" to "authorization_code", "code" to code, "code_verifier" to codeVerifier, "redirect_uri" to REDIRECT_URI),
         )
         val access = response.getString("access_token")
         val token = tokenJson(access, response.optString("refresh_token"), response)
@@ -58,6 +73,12 @@ class OAuthCloudAuthenticator(
         val expires = stored.optLong("expires")
         val host = stored.optString("host").ifEmpty { null }
         if (expires == 0L || now() < expires - EARLY_MS) return@withContext CloudAccess(stored.getString("access"), token, host)
+        if (service == CloudService.GOOGLE_DRIVE) {
+            val google = googleTokens ?: throw IOException("No Play services in this build")
+            val account = stored.getString("account")
+            val access = google.accessToken(account)
+            return@withContext CloudAccess(access, googleToken(access, account).toString())
+        }
         val refresh = stored.optString("refresh").ifEmpty { throw CloudRevokedException() }
         val response = tokenRequest(service, mapOf("grant_type" to "refresh_token", "refresh_token" to refresh))
         val access = response.getString("access_token")
@@ -85,6 +106,10 @@ class OAuthCloudAuthenticator(
         if (error == "invalid_grant") throw CloudRevokedException()
         throw IOException("Token request failed: ${response.status} $error")
     }
+
+    // shortcut: Play services does not say how long its token lasts, so it is kept for well under Google's hour; ask again on a 401 if one still runs out.
+    private fun googleToken(access: String, account: String) =
+        JSONObject().put("access", access).put("expires", now() + GOOGLE_TOKEN_MS).put("account", account)
 
     private fun tokenJson(access: String, refresh: String, response: JSONObject): JSONObject {
         val expiresIn = response.optLong("expires_in")
@@ -120,25 +145,22 @@ class OAuthCloudAuthenticator(
     }
 
     companion object {
-        /** Google takes only the package name as the scheme of an Android client; the others take this form too. */
-        fun redirectUri(service: CloudService) = if (service == CloudService.GOOGLE_DRIVE) "dev.irohaco:/oauth2redirect" else "dev.irohaco://oauth2redirect"
+        private const val REDIRECT_URI = "dev.irohaco://oauth2redirect"
 
         private const val EARLY_MS = 60_000L
+        private const val GOOGLE_TOKEN_MS = 30 * 60_000L
         private val PCLOUD_HOSTS = setOf("api.pcloud.com", "eapi.pcloud.com")
 
         private val AUTH_URLS = mapOf(
             CloudService.PCLOUD to "https://my.pcloud.com/oauth2/authorize",
-            CloudService.GOOGLE_DRIVE to "https://accounts.google.com/o/oauth2/v2/auth",
             CloudService.DROPBOX to "https://www.dropbox.com/oauth2/authorize",
             CloudService.ONEDRIVE to "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
         )
         private val TOKEN_URLS = mapOf(
-            CloudService.GOOGLE_DRIVE to "https://oauth2.googleapis.com/token",
             CloudService.DROPBOX to "https://api.dropboxapi.com/oauth2/token",
             CloudService.ONEDRIVE to "https://login.microsoftonline.com/common/oauth2/v2.0/token",
         )
         private val SCOPES = mapOf(
-            CloudService.GOOGLE_DRIVE to "https://www.googleapis.com/auth/drive.readonly",
             CloudService.DROPBOX to "account_info.read files.metadata.read files.content.read",
             CloudService.ONEDRIVE to "Files.Read offline_access",
         )

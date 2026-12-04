@@ -24,6 +24,9 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SharedTransitionLayout
@@ -284,9 +287,25 @@ class MainActivity : ComponentActivity() {
                 onOpenLocationHistory = { open(Route.locationHistory(emptyList())) },
                 licenses = { resources.openRawResource(R.raw.aboutlibraries).bufferedReader().use { it.readText() } },
                 cloudAccounts = {
-                    CloudAccountsSection(viewModel { CloudAccountsViewModel(container.cloudAccounts) }) { url ->
-                        CustomTabsIntent.Builder().build().launchUrl(this@MainActivity, Uri.parse(url))
+                    val cloud = viewModel { CloudAccountsViewModel(container.cloudAccounts) }
+                    val googleConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+                        cloud.finishGoogle { GoogleDriveAuthorization.tokenFrom(this@MainActivity, result.resultCode, result.data) }
                     }
+                    CloudAccountsSection(
+                        cloud,
+                        onOpenPage = { url -> CustomTabsIntent.Builder().build().launchUrl(this@MainActivity, Uri.parse(url)) },
+                        onAuthorizeGoogle = {
+                            lifecycleScope.launch {
+                                val answer = runCatching { GoogleDriveAuthorization.authorize(this@MainActivity) }
+                                val consent = answer.getOrNull()?.takeIf { it.hasResolution() }?.pendingIntent
+                                if (consent != null) {
+                                    googleConsent.launch(IntentSenderRequest.Builder(consent).build())
+                                } else {
+                                    cloud.finishGoogle { answer.getOrThrow().accessToken }
+                                }
+                            }
+                        },
+                    )
                 },
             )
             route == Route.IDENTITY -> IdentityScreen(viewModel { IdentityViewModel(container.reconcileIdentity) }, onBack)

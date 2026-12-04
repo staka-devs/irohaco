@@ -18,14 +18,32 @@ class OAuthCloudAuthenticatorTest {
     private var replies: (String) -> CloudHttp.Response = { CloudHttp.Response(500, "") }
     private val http = CloudHttp { _, url, _, form -> requests += url to form; replies(url) }
     private var clock = 1_000_000L
+    private val googleAsked = mutableListOf<String>()
     private val auth = OAuthCloudAuthenticator(
-        mapOf(CloudService.DROPBOX to "app-key", CloudService.PCLOUD to "pc-id", CloudService.ONEDRIVE to "ms-id", CloudService.GOOGLE_DRIVE to ""),
+        mapOf(CloudService.DROPBOX to "app-key", CloudService.PCLOUD to "pc-id", CloudService.ONEDRIVE to "ms-id"),
+        { account -> googleAsked += account; "g-new" },
         http,
     ) { clock }
 
     @Test
-    fun `a service without a client ID is left out`() {
-        assertEquals(setOf(CloudService.DROPBOX, CloudService.PCLOUD, CloudService.ONEDRIVE), auth.services)
+    fun `a service without a client ID is left out, and Google ドライブ needs Play services`() {
+        assertEquals(CloudService.entries.toSet(), auth.services)
+        assertEquals(setOf(CloudService.DROPBOX), OAuthCloudAuthenticator(mapOf(CloudService.DROPBOX to "k", CloudService.ONEDRIVE to "", CloudService.GOOGLE_DRIVE to "id"), null, http).services)
+    }
+
+    @Test
+    fun `Google ドライブ keeps the token Play services gave and asks it again for the account once it runs out`() = runTest {
+        replies = { CloudHttp.Response(200, """{"user":{"emailAddress":"me@example.com","permissionId":"p1"}}""") }
+
+        val grant = auth.finish(CloudService.GOOGLE_DRIVE, mapOf("access_token" to "g1"), "")
+
+        assertEquals("p1", grant.accountKey)
+        assertEquals("g1", auth.access(CloudService.GOOGLE_DRIVE, grant.token).accessToken)
+        clock += 3_600_000
+        val access = auth.access(CloudService.GOOGLE_DRIVE, grant.token)
+        assertEquals("g-new", access.accessToken)
+        assertEquals(listOf("me@example.com"), googleAsked)
+        assertEquals("me@example.com", JSONObject(access.token).getString("account"))
     }
 
     @Test

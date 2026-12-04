@@ -60,6 +60,17 @@ class CloudAccountsTest {
     }
 
     @Test
+    fun `a sign-in on the system's own screen connects from its token`() = runTest {
+        assertEquals(CloudSignIn.CANCELLED, accounts.finishWithToken(CloudService.GOOGLE_DRIVE) { null })
+        assertEquals(CloudSignIn.FAILED, accounts.finishWithToken(CloudService.GOOGLE_DRIVE) { error("no Play services") })
+        assertEquals(emptyList(), store.list.value)
+
+        assertEquals(CloudSignIn.CONNECTED, accounts.finishWithToken(CloudService.GOOGLE_DRIVE) { "t" })
+        assertEquals(CloudService.GOOGLE_DRIVE, store.list.value.single().service)
+        assertEquals("tokens-for-t", tokens.map["v1"])
+    }
+
+    @Test
     fun `the token in a fragment is read too`() {
         assertEquals(
             mapOf("access_token" to "a b", "state" to "s", "hostname" to "eapi.pcloud.com"),
@@ -110,7 +121,7 @@ class CloudAccountsTest {
 
         override suspend fun finish(service: CloudService, redirect: Map<String, String>, codeVerifier: String): CloudGrant {
             verifier = codeVerifier
-            return CloudGrant("account-1", "me@example.com", "tokens-for-${redirect["code"]}")
+            return CloudGrant("account-1", "me@example.com", "tokens-for-${redirect["code"] ?: redirect["access_token"]}")
         }
 
         override suspend fun access(service: CloudService, token: String): CloudAccess {
