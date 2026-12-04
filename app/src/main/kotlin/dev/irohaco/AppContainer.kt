@@ -148,17 +148,20 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
     private val modelParameters by lazy { DataStoreModelParameters(settingsStore) }
     private val modelsDev by lazy { ModelsDev() }
     private val credentials by lazy { KeystoreCredentials(appContext) }
-    /** Cloud accounts (ADR-0035); a service without a client ID in local.properties is left out. */
+    /**
+     * Cloud accounts (ADR-0035); a service without a client ID in local.properties is left out, and so is Google
+     * ドライブ on a device without Play services.
+     */
     val cloudAccounts by lazy {
         CloudAccounts(
             RoomCloudAccountStore(database),
             OAuthCloudAuthenticator(
                 mapOf(
                     CloudService.PCLOUD to BuildConfig.PCLOUD_CLIENT_ID,
-                    CloudService.GOOGLE_DRIVE to BuildConfig.GOOGLE_DRIVE_CLIENT_ID,
                     CloudService.DROPBOX to BuildConfig.DROPBOX_CLIENT_ID,
                     CloudService.ONEDRIVE to BuildConfig.ONEDRIVE_CLIENT_ID,
                 ),
+                GoogleDriveAuthorization.tokens(appContext).takeIf { GoogleDriveAuthorization.available(appContext) },
             ),
             KeystoreCredentials(appContext, folder = "cloud-tokens"),
             { UUID.randomUUID().toString() },

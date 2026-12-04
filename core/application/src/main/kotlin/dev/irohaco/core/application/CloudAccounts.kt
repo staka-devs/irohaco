@@ -59,15 +59,28 @@ class CloudAccounts(
         // A redirect this app did not ask for, or a second delivery of one, connects nothing.
         if (started == null || params["state"] != started.state) return CloudSignIn.FAILED.also { signIn.value = it }
         pending = null
-        val result = when {
-            params["error"] == "access_denied" -> CloudSignIn.CANCELLED
-            params.containsKey("error") -> CloudSignIn.FAILED
-            else -> runCatching {
-                val grant = auth.finish(started.service, params, started.verifier)
-                val volumeId = store.connect(started.service, grant.accountKey, grant.name, newId())
-                tokens.put(volumeId, grant.token)
-            }.fold({ CloudSignIn.CONNECTED }, { CloudSignIn.FAILED })
+        return when {
+            params["error"] == "access_denied" -> CloudSignIn.CANCELLED.also { signIn.value = it }
+            params.containsKey("error") -> CloudSignIn.FAILED.also { signIn.value = it }
+            else -> connect(started.service, params, started.verifier)
         }
+    }
+
+    /**
+     * Finishes a sign-in done on the system's own screen instead of a page (Google ドライブ, ADR-0035), from the
+     * access token it gives; [accessToken] gives null when the user turned it down, and throws when it failed.
+     */
+    suspend fun finishWithToken(service: CloudService, accessToken: suspend () -> String?): CloudSignIn {
+        val token = runCatching { accessToken() }.getOrElse { return CloudSignIn.FAILED.also { signIn.value = it } }
+        return if (token == null) CloudSignIn.CANCELLED.also { signIn.value = it } else connect(service, mapOf("access_token" to token), "")
+    }
+
+    private suspend fun connect(service: CloudService, params: Map<String, String>, verifier: String): CloudSignIn {
+        val result = runCatching {
+            val grant = auth.finish(service, params, verifier)
+            val volumeId = store.connect(service, grant.accountKey, grant.name, newId())
+            tokens.put(volumeId, grant.token)
+        }.fold({ CloudSignIn.CONNECTED }, { CloudSignIn.FAILED })
         signIn.value = result
         return result
     }

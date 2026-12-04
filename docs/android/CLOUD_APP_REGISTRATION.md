@@ -1,20 +1,19 @@
 # クラウドのサービスへのアプリ登録（実装ガイド）
 
-クラウドの写真を一覧するには（ADR-0035）、サービスごとにアプリを登録し、クライアント ID をビルドに渡す。クライアント ID はリポジトリに入れず、各自の `local.properties` に書く。クライアント ID がないサービスは、アプリの「アカウントを追加」に出ない。
+クラウドの写真を一覧するには（ADR-0035）、サービスごとにアプリを登録し、クライアント ID をビルドに渡す。クライアント ID はリポジトリに入れず、各自の `local.properties` に書く。クライアント ID がないサービスは、アプリの「アカウントを追加」に出ない。Google ドライブはクライアント ID を書かず、Play 開発者サービスのある端末で出る。
 
 ```properties
 # local.properties
 irohaco.cloud.pcloud.clientId=...
-irohaco.cloud.googleDrive.clientId=...
 irohaco.cloud.dropbox.clientId=...
 irohaco.cloud.onedrive.clientId=...
 ```
 
-ログインのあとにブラウザが戻る先（リダイレクト URI）は次のとおりである。アプリの `CloudSignInActivity` が `dev.irohaco` のスキームを受け取る。
+ログインのあとにブラウザが戻る先（リダイレクト URI）は次のとおりである。Google ドライブはブラウザを使わず、Play 開発者サービスの Authorization API でつなぐ。アプリの `CloudSignInActivity` が `dev.irohaco` のスキームを受け取る。
 
 | サービス | リダイレクト URI | 求める権限 |
 |---|---|---|
-| Google ドライブ | `dev.irohaco:/oauth2redirect` | `https://www.googleapis.com/auth/drive.readonly` |
+| Google ドライブ | なし（Play 開発者サービスでつなぐ） | `https://www.googleapis.com/auth/drive.readonly` |
 | Dropbox | `dev.irohaco://oauth2redirect` | `account_info.read`、`files.metadata.read`、`files.content.read` |
 | OneDrive | `dev.irohaco://oauth2redirect` | `Files.Read`、`offline_access` |
 | pCloud | `dev.irohaco://oauth2redirect` | 分けられない（すべての操作） |
@@ -23,9 +22,7 @@ irohaco.cloud.onedrive.clientId=...
 
 1. Google Cloud コンソールでプロジェクトを作り、Google Drive API を有効にする。
 2. OAuth の同意画面を作り、スコープに `drive.readonly` を加える。公開の状態がテストのあいだは、使う人のアカウントをテストユーザーに登録する。
-3. 認証情報で、種類が Android の OAuth クライアント ID を作る。パッケージ名は `dev.irohaco`、SHA-1 は署名に使う証明書のものを入れる。デバッグのビルドと配布のビルドで証明書が違うときは、それぞれに作る。
-4. 作ったクライアントの詳細設定で、カスタム URI スキームを有効にする。新しく作った Android のクライアントでは、初期状態で無効になっている。
-5. クライアント ID を `irohaco.cloud.googleDrive.clientId` に書く。
+3. 認証情報で、種類が Android の OAuth クライアント ID を作る。パッケージ名は `dev.irohaco`、SHA-1 は署名に使う証明書のものを入れる。デバッグのビルドと配布のビルドで証明書が違うときは、それぞれに作る。Play 開発者サービスがパッケージ名と証明書でアプリを見分けるため、クライアント ID は `local.properties` に書かない。
 
 `drive.readonly` は制限付きのスコープなので、一般に公開するには Google の審査を受ける。
 
