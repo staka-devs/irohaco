@@ -1,0 +1,56 @@
+package dev.irohaco.core.contracts
+
+import kotlinx.coroutines.flow.Flow
+
+/** A cloud storage whose photos the app reads and never changes (ADR-0035); the name is storage_volumes.volume_kind. */
+enum class CloudService { PCLOUD, GOOGLE_DRIVE, DROPBOX, ONEDRIVE }
+
+/** storage_volumes.state. */
+enum class VolumeState { ONLINE, OFFLINE, INACCESSIBLE }
+
+/** One connected account, which is one storage volume (ADR-0035). */
+data class CloudAccount(val volumeId: String, val service: CloudService, val name: String, val state: VolumeState)
+
+interface CloudAccountStore {
+    fun accounts(): Flow<List<CloudAccount>>
+
+    /**
+     * Adds the account the service knows as [accountKey], or brings it back ONLINE when it was connected before, so
+     * its photos and notes come back with it. Returns its volume id; [newVolumeId] is used only for a new account.
+     */
+    suspend fun connect(service: CloudService, accountKey: String, name: String, newVolumeId: String): String
+
+    /** The volume and its sources become INACCESSIBLE; their rows and notes stay (ADR-0035). */
+    suspend fun markInaccessible(volumeId: String)
+}
+
+/** What a finished sign-in gives: who the account is, and the tokens to keep, in the authenticator's own form. */
+class CloudGrant(val accountKey: String, val name: String, val token: String)
+
+/** A usable access token, and the stored tokens to keep after it (a refresh can replace the refresh token). */
+class CloudAccess(val accessToken: String, val token: String, val apiHost: String? = null)
+
+/** The service no longer accepts the stored tokens, such as after the user revoked the app's access. */
+class CloudRevokedException : Exception("The service revoked the app's access")
+
+/** The OAuth exchange with each service (ADR-0035). */
+interface CloudAuthenticator {
+    /** The services this build has a client ID for. */
+    val services: Set<CloudService>
+
+    /** The sign-in page to open; [codeChallenge] is the S256 PKCE challenge, which a service without PKCE ignores. */
+    fun authorizationUrl(service: CloudService, state: String, codeChallenge: String): String
+
+    /** Finishes a sign-in from the redirect's parameters, from its query and fragment both. */
+    suspend fun finish(service: CloudService, redirect: Map<String, String>, codeVerifier: String): CloudGrant
+
+    /** An access token from the stored [token], refreshed when it has run out; throws [CloudRevokedException]. */
+    suspend fun access(service: CloudService, token: String): CloudAccess
+}
+
+/** The tokens of each account, kept encrypted and out of backups (ADR-0035, ARCHITECTURE §9.2). */
+interface CloudTokenStore {
+    fun put(ref: String, secret: String)
+    fun read(ref: String): String?
+    fun delete(ref: String)
+}

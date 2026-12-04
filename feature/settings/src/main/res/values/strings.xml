@@ -250,4 +250,24 @@
     <string name="settings_restore_failed">Could not restore</string>
     <string name="settings_restore_unreadable">The passphrase is wrong, or the file is not an intact backup. Nothing was read from it.</string>
     <string name="settings_restore_rolled_back">Nothing was changed. Try again.</string>
+    <string name="settings_cloud">Cloud accounts</string>
+    <string name="settings_cloud_unavailable">This build has no cloud services set up.</string>
+    <string name="settings_cloud_add">Add an account</string>
+    <string name="settings_cloud_add_body">Sign in on the page that opens. Irohaco only reads your photos; it never changes, moves or deletes them.</string>
+    <string name="settings_cloud_sign_in">Sign in</string>
+    <string name="settings_cloud_pcloud_note">pCloud asks for full access, but Irohaco only reads.</string>
+    <string name="settings_cloud_pcloud">pCloud</string>
+    <string name="settings_cloud_google_drive">Google Drive</string>
+    <string name="settings_cloud_dropbox">Dropbox</string>
+    <string name="settings_cloud_onedrive">OneDrive</string>
+    <string name="settings_cloud_state_online">Connected</string>
+    <string name="settings_cloud_state_offline">Offline</string>
+    <string name="settings_cloud_state_inaccessible">Not connected. Connect again to see its photos.</string>
+    <string name="settings_cloud_disconnect">Disconnect</string>
+    <string name="settings_cloud_reconnect">Connect again</string>
+    <string name="settings_cloud_disconnect_title">Disconnect this account?</string>
+    <string name="settings_cloud_disconnect_body">Irohaco forgets its sign-in and stops showing its photos. Your notes on them stay, and come back when you connect again.</string>
+    <string name="settings_cloud_connected">Account connected</string>
+    <string name="settings_cloud_cancelled">Sign-in cancelled</string>
+    <string name="settings_cloud_failed">Could not connect the account. Try again.</string>
 </resources>

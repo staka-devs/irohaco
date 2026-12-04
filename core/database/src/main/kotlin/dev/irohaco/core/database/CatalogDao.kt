@@ -4,13 +4,15 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface CatalogDao {
     @Query(
         """SELECT v.volume_id AS volumeId, v.provider_volume_name AS providerVolumeName,
                   s.media_store_version AS mediaStoreVersion, s.last_generation AS lastGeneration
-           FROM storage_volumes v LEFT JOIN catalog_sync_state s ON s.volume_id = v.volume_id""",
+           FROM storage_volumes v LEFT JOIN catalog_sync_state s ON s.volume_id = v.volume_id
+           WHERE v.volume_kind = 'DEVICE'""",
     )
     suspend fun volumes(): List<VolumeRow>
 
@@ -69,7 +71,24 @@ interface CatalogDao {
     @Insert suspend fun insertAccessEvents(events: List<MediaAccessEventsEntity>)
 
     @Upsert suspend fun upsertSyncStates(states: List<CatalogSyncStateEntity>)
+
+    @Query(
+        """SELECT volume_id AS volumeId, volume_kind AS volumeKind, account_name AS accountName, state
+           FROM storage_volumes WHERE volume_kind != 'DEVICE' ORDER BY account_name, volume_id""",
+    )
+    fun cloudVolumes(): Flow<List<CloudVolumeRow>>
+
+    @Query("SELECT volume_id FROM storage_volumes WHERE provider_volume_name = :providerVolumeName")
+    suspend fun volumeIdOf(providerVolumeName: String): String?
+
+    @Query("UPDATE storage_volumes SET state = 'ONLINE', account_name = :accountName WHERE volume_id = :volumeId")
+    suspend fun reconnect(volumeId: String, accountName: String)
+
+    @Query("SELECT source_id FROM media_sources WHERE volume_id = :volumeId AND access_state != 'INACCESSIBLE'")
+    suspend fun accessibleSources(volumeId: String): List<String>
 }
+
+data class CloudVolumeRow(val volumeId: String, val volumeKind: String, val accountName: String?, val state: String)
 
 data class VolumeRow(val volumeId: String, val providerVolumeName: String, val mediaStoreVersion: String?, val lastGeneration: Long?)
 

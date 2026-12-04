@@ -63,6 +63,10 @@ import dev.irohaco.core.database.IrohacoDatabase
 import dev.irohaco.core.database.IrohacoDatabaseFactory
 import dev.irohaco.core.database.RoomAnnotationStore
 import dev.irohaco.core.database.RoomCatalogStore
+import dev.irohaco.core.database.RoomCloudAccountStore
+import dev.irohaco.core.application.CloudAccounts
+import dev.irohaco.core.contracts.CloudService
+import dev.irohaco.infrastructure.cloud.OAuthCloudAuthenticator
 import dev.irohaco.core.database.RoomCollectionsStore
 import dev.irohaco.core.database.RoomEgressGrantStore
 import dev.irohaco.infrastructure.remote.ModelsDev
@@ -144,6 +148,22 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
     private val modelParameters by lazy { DataStoreModelParameters(settingsStore) }
     private val modelsDev by lazy { ModelsDev() }
     private val credentials by lazy { KeystoreCredentials(appContext) }
+    /** Cloud accounts (ADR-0035); a service without a client ID in local.properties is left out. */
+    val cloudAccounts by lazy {
+        CloudAccounts(
+            RoomCloudAccountStore(database),
+            OAuthCloudAuthenticator(
+                mapOf(
+                    CloudService.PCLOUD to BuildConfig.PCLOUD_CLIENT_ID,
+                    CloudService.GOOGLE_DRIVE to BuildConfig.GOOGLE_DRIVE_CLIENT_ID,
+                    CloudService.DROPBOX to BuildConfig.DROPBOX_CLIENT_ID,
+                    CloudService.ONEDRIVE to BuildConfig.ONEDRIVE_CLIENT_ID,
+                ),
+            ),
+            KeystoreCredentials(appContext, folder = "cloud-tokens"),
+            { UUID.randomUUID().toString() },
+        )
+    }
     val manageEgress by lazy {
         ManageEgress(egressStore, egressStore, credentials, { UUID.randomUUID().toString() }, egressStore, RemoteCapabilityProbe(), connectionNames, modelParameters, modelsDev, ServiceModelLister(modelsDev))
     }
