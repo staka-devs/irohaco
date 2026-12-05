@@ -98,11 +98,11 @@ class SyncMediaCatalog(
         val since = if (versionChanged) 0L else volume.lastGeneration ?: 0L
         val changed = source.changedSince(name, since)
         val visible = source.visibleIds(name)
-        val unseen = visible - attached.keys - changed.map { it.mediaStoreId }.toSet()
+        val unseen = visible - attached.keys - changed.mapNotNull { it.mediaStoreId }.toSet()
         val entries = changed + if (unseen.isEmpty()) emptyList() else source.entries(name, unseen)
 
         for (entry in entries) {
-            val existing = attached[entry.mediaStoreId]
+            val existing = entry.mediaStoreId?.let(attached::get)
             if (existing != null) {
                 result.refreshed[existing.sourceId] = entry
             } else {

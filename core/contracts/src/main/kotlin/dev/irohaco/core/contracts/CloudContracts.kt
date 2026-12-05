@@ -48,6 +48,30 @@ interface CloudAuthenticator {
     suspend fun access(service: CloudService, token: String): CloudAccess
 }
 
+/** A photo in a cloud account, as the service lists it; [folder] is its folder's path, when the service gives one. */
+data class CloudFile(
+    val id: String,
+    val name: String,
+    val folder: String?,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val modifiedAtMs: Long?,
+    val takenAtMs: Long?,
+)
+
+/** Lists and reads each service's photos (ADR-0035); a call that cannot reach the service throws an IOException. */
+interface CloudLibrary {
+    /** The services this can list. */
+    val services: Set<CloudService>
+
+    suspend fun photos(service: CloudService, access: CloudAccess): List<CloudFile>
+
+    /** The service's own small copy, about [sidePx] on its longer side. */
+    suspend fun thumbnail(service: CloudService, access: CloudAccess, id: String, sidePx: Int): ByteArray
+
+    suspend fun original(service: CloudService, access: CloudAccess, id: String): ByteArray
+}
+
 /** The tokens of each account, kept encrypted and out of backups (ADR-0035, ARCHITECTURE §9.2). */
 interface CloudTokenStore {
     fun put(ref: String, secret: String)

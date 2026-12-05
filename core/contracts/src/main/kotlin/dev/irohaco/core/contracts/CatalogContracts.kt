@@ -5,9 +5,9 @@ import dev.irohaco.core.domain.MediaKind
 import dev.irohaco.core.domain.MediaLibraryAccess
 import kotlinx.coroutines.flow.Flow
 
-/** One MediaStore row as it is now (ARCHITECTURE §6.1). */
+/** One MediaStore row as it is now (ARCHITECTURE §6.1), or one cloud file, which has [providerItemId] instead of a MediaStore id (ADR-0035). */
 data class MediaStoreEntry(
-    val mediaStoreId: Long,
+    val mediaStoreId: Long?,
     val kind: MediaKind,
     val contentUri: String,
     val displayName: String,
@@ -18,6 +18,7 @@ data class MediaStoreEntry(
     val takenAtMs: Long?,
     /** A video's length; null for photos and when MediaStore does not know it. */
     val durationMs: Long? = null,
+    val providerItemId: String? = null,
 )
 
 /** Reads MediaStore. Every call reflects only what the app may read at that moment. */
@@ -59,6 +60,7 @@ data class KnownSource(
     val mediaStoreId: Long?,
     val kind: MediaKind,
     val availability: AssetAvailability,
+    val providerItemId: String? = null,
 )
 
 data class NewCatalogAsset(

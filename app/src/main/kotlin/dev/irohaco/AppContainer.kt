@@ -65,7 +65,11 @@ import dev.irohaco.core.database.RoomAnnotationStore
 import dev.irohaco.core.database.RoomCatalogStore
 import dev.irohaco.core.database.RoomCloudAccountStore
 import dev.irohaco.core.application.CloudAccounts
+import dev.irohaco.core.application.CloudIndexImageReader
+import dev.irohaco.core.application.CloudMedia
+import dev.irohaco.core.application.SyncCloudCatalog
 import dev.irohaco.core.contracts.CloudService
+import dev.irohaco.infrastructure.cloud.HttpCloudLibrary
 import dev.irohaco.infrastructure.cloud.OAuthCloudAuthenticator
 import dev.irohaco.core.database.RoomCollectionsStore
 import dev.irohaco.core.database.RoomEgressGrantStore
@@ -167,6 +171,17 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
             { UUID.randomUUID().toString() },
         )
     }
+    private val cloudLibrary by lazy { HttpCloudLibrary() }
+
+    /** Brings the connected accounts' photos into the catalog with the device's (ADR-0035). */
+    val syncCloudCatalog by lazy {
+        SyncCloudCatalog(cloudAccounts, cloudLibrary, RoomCatalogStore(database), { UUID.randomUUID().toString() }, System::currentTimeMillis)
+    }
+
+    /** Small copies and originals of cloud photos, for the screens and the index. */
+    val cloudMedia by lazy { CloudMedia(cloudAccounts, cloudLibrary, System::currentTimeMillis) }
+    private val indexImages by lazy { CloudIndexImageReader(AndroidIndexImageReader(appContext), cloudMedia) }
+
     val manageEgress by lazy {
         ManageEgress(egressStore, egressStore, credentials, { UUID.randomUUID().toString() }, egressStore, RemoteCapabilityProbe(), connectionNames, modelParameters, modelsDev, ServiceModelLister(modelsDev))
     }
@@ -373,7 +388,7 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
             store = RoomIndexJobStore(database),
             processor = EmbedMediaItem(
                 mediaIndexStore,
-                AndroidIndexImageReader(appContext),
+                indexImages,
                 MlKitTextRecognizer(),
                 textIndexStore,
                 embedText = { text -> aiResourceManager.withEmbedding(AiPriority.BACKGROUND_INDEX) { it.embedText(text) } },
@@ -394,7 +409,7 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
             installed = manageModels::installed,
             settings = DataStoreAiSettings(settingsStore),
             runtime = AnswerService.Runtime(appContext),
-            images = AndroidIndexImageReader(appContext),
+            images = indexImages,
             io = Dispatchers.IO,
             scope = scope,
             // shortcut: the GPU check ran the embedding model, not the answer model; probe the answer model
@@ -423,8 +438,9 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
         try {
             withContext(Dispatchers.IO) {
                 val changed = syncMediaCatalog()
+                val cloudChanged = syncCloudCatalog()
                 RoomIdentityStore(database).findCandidates()
-                indexChanges(changed)
+                indexChanges(changed || cloudChanged)
             }
         } catch (e: CancellationException) {
             throw e
