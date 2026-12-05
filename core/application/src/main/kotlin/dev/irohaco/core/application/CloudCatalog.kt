@@ -8,11 +8,16 @@ import dev.irohaco.core.contracts.CloudFile
 import dev.irohaco.core.contracts.CloudLibrary
 import dev.irohaco.core.contracts.CloudRevokedException
 import dev.irohaco.core.contracts.IndexImageReader
+import dev.irohaco.core.contracts.LibrarySettings
 import dev.irohaco.core.contracts.MediaStoreEntry
 import dev.irohaco.core.contracts.NewCatalogAsset
+import dev.irohaco.core.contracts.TimelineQuery
 import dev.irohaco.core.contracts.VolumeState
 import dev.irohaco.core.domain.AssetAvailability
 import dev.irohaco.core.domain.MediaKind
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -32,6 +37,19 @@ object CloudUri {
         val itemId = rest.substringAfter('/', "")
         return if (volumeId.isEmpty() || itemId.isEmpty()) null else volumeId to itemId
     }
+}
+
+/** The places the Photos tab and the search show (ADR-0035): this device and each connected account, chosen in a side sheet. */
+class ShownSources(private val settings: LibrarySettings, accounts: CloudAccounts) {
+    val accounts: Flow<List<CloudAccount>> = accounts.accounts()
+
+    /** The hidden places that are still connected; never all of them, so a removed account cannot leave the tab empty. */
+    val hidden: Flow<Set<String>> = combine(settings.hiddenSources, this.accounts) { hidden, list ->
+        val all = list.mapTo(mutableSetOf(TimelineQuery.DEVICE)) { it.volumeId }
+        (hidden intersect all).takeIf { it != all } ?: emptySet()
+    }.distinctUntilChanged()
+
+    suspend fun setHidden(hidden: Set<String>) = settings.setHiddenSources(hidden)
 }
 
 /**

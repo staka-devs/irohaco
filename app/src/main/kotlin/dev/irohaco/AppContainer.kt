@@ -67,6 +67,7 @@ import dev.irohaco.core.database.RoomCloudAccountStore
 import dev.irohaco.core.application.CloudAccounts
 import dev.irohaco.core.application.CloudIndexImageReader
 import dev.irohaco.core.application.CloudMedia
+import dev.irohaco.core.application.ShownSources
 import dev.irohaco.core.application.SyncCloudCatalog
 import dev.irohaco.core.contracts.CloudService
 import dev.irohaco.infrastructure.cloud.HttpCloudLibrary
@@ -352,10 +353,16 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
     val searchText by lazy { SearchText(textIndexStore) }
 
     /** The search screen: by meaning and by text, fused by rank (M2-09). */
-    val searchMedia by lazy { SearchMedia(searchByMeaning, searchText, RoomTimelineReader(database), AndroidMediaAccessCheck(appContext, libraryAccess), SearchPlaces(locationStore), ::hiddenMedia) }
+    val searchMedia by lazy { SearchMedia(searchByMeaning, searchText, RoomTimelineReader(database), AndroidMediaAccessCheck(appContext, libraryAccess), SearchPlaces(locationStore), ::hiddenFromSearch) }
 
     /** Files in the folders hidden from the timeline; search and the map leave them out too (GAL-002). */
     private suspend fun hiddenMedia(): Set<String> = RoomTimelineReader(database).onlyIn(browseLibrary.excludedFolders().first())
+
+    /** Search also leaves out the places unchecked in the Photos tab's side sheet (ADR-0035). */
+    private suspend fun hiddenFromSearch(): Set<String> = hiddenMedia() + RoomTimelineReader(database).onlyFromHidden(shownSources.hidden.first())
+
+    /** This device and the connected accounts, as the Photos tab's side sheet shows or hides them (ADR-0035). */
+    val shownSources by lazy { ShownSources(DataStoreLibrarySettings(settingsStore), cloudAccounts) }
 
     private val vectorSearchStore by lazy { RoomVectorSearchStore(database) }
 

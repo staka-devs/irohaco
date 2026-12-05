@@ -61,6 +61,8 @@ data class TimelineQuery(
     val folder: FolderRef? = null,
     /** Folders the user hid from the timeline. */
     val excludedFolders: Set<FolderRef> = emptySet(),
+    /** Places the user unchecked in the Photos tab's side sheet (ADR-0035): [DEVICE] and the volume ids of cloud accounts. */
+    val hiddenSources: Set<String> = emptySet(),
     val favoritesOnly: Boolean = false,
     /** Only items that carry every one of these tags. */
     val tagIds: Set<String> = emptySet(),
@@ -91,6 +93,11 @@ data class TimelineQuery(
 
     /** The same order, with every filter the user can set in the sheet taken off. */
     fun unfiltered() = copy(kind = null, favoritesOnly = false, tagIds = emptySet(), takenFromMs = null, takenUntilMs = null, minRating = null, located = null, place = null, area = null)
+
+    companion object {
+        /** The device's own photos, from MediaStore, in [hiddenSources]. */
+        const val DEVICE = "device"
+    }
 }
 
 /**

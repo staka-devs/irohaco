@@ -12,11 +12,18 @@ import dev.irohaco.core.contracts.CloudGrant
 import dev.irohaco.core.contracts.CloudLibrary
 import dev.irohaco.core.contracts.CloudService
 import dev.irohaco.core.contracts.CloudTokenStore
+import dev.irohaco.core.contracts.FolderRef
 import dev.irohaco.core.contracts.KnownSource
+import dev.irohaco.core.contracts.LibraryLayout
+import dev.irohaco.core.contracts.LibrarySettings
+import dev.irohaco.core.contracts.TimelineQuery
 import dev.irohaco.core.contracts.VolumeState
 import dev.irohaco.core.domain.AssetAvailability
 import dev.irohaco.core.domain.MediaKind
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import java.io.IOException
 import kotlin.test.Test
@@ -79,6 +86,27 @@ class CloudCatalogTest {
         assertEquals("thumb a 1024", reader.read("irohaco-cloud://v1/a").decodeToString())
         assertEquals("device", reader.read("content://media/external/images/media/1").decodeToString())
         assertNull(CloudUri.parse("irohaco-cloud://v1"))
+    }
+
+    @Test
+    fun `a hidden place no longer connected drops out, and hiding every place shows them all`() = runTest {
+        val stored = MutableStateFlow(setOf("v1", "gone"))
+        val shown = ShownSources(Settings(stored), accounts)
+
+        assertEquals(setOf("v1"), shown.hidden.first())
+        stored.value = setOf("v1", TimelineQuery.DEVICE)
+        assertEquals(emptySet(), shown.hidden.first())
+    }
+
+    private class Settings(private val stored: MutableStateFlow<Set<String>>) : LibrarySettings {
+        override val excludedFolders = emptyFlow<Set<FolderRef>>()
+        override suspend fun setExcluded(folder: FolderRef, excluded: Boolean) = Unit
+        override val pinnedFolders = emptyFlow<List<FolderRef>>()
+        override suspend fun setPinnedFolders(folders: List<FolderRef>) = Unit
+        override val libraryLayout = emptyFlow<LibraryLayout>()
+        override suspend fun setLibraryLayout(layout: LibraryLayout) = Unit
+        override val hiddenSources: Flow<Set<String>> = stored
+        override suspend fun setHiddenSources(sources: Set<String>) { stored.value = sources }
     }
 
     private fun file(id: String) = CloudFile(id, "$id.jpg", "/Photos", "image/jpeg", 10, modifiedAtMs = 5, takenAtMs = null)

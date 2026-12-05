@@ -22,7 +22,7 @@ sealed interface MediaList {
     data class Area(val bounds: GeoBounds) : MediaList
 
     fun query(timeline: TimelineQuery): TimelineQuery {
-        val base = timeline.copy(excludedFolders = emptySet())
+        val base = timeline.copy(excludedFolders = emptySet(), hiddenSources = emptySet())
         return when (this) {
             is Folder -> base.copy(folder = folder)
             is Album -> base.copy(albumId = albumId)

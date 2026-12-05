@@ -10,6 +10,8 @@ import dev.irohaco.core.application.GetLibraryAccess
 import dev.irohaco.core.application.GetTimelinePage
 import dev.irohaco.core.application.MarkMedia
 import dev.irohaco.core.application.ManageCollections
+import dev.irohaco.core.application.ShownSources
+import dev.irohaco.core.contracts.CloudAccount
 import dev.irohaco.core.contracts.Album
 import dev.irohaco.core.contracts.DateGrouping
 import dev.irohaco.core.contracts.TimelineSettings
@@ -57,7 +59,17 @@ class TimelineViewModel(
     private val zone: ZoneId = ZoneId.systemDefault(),
     /** The places photos were taken at, with their numbers of files, for the place filter. */
     val placeCounts: suspend (includeInferred: Boolean) -> Map<String, Int> = { emptyMap() },
+    /** This device and the connected accounts, which the side sheet shows or hides (ADR-0035). */
+    private val sources: ShownSources? = null,
 ) : ViewModel() {
+    /** The connected accounts, listed in the side sheet under this device. */
+    val accounts: StateFlow<List<CloudAccount>> = (sources?.accounts ?: flowOf(emptyList()))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun setHiddenSources(hidden: Set<String>) {
+        viewModelScope.launch { sources?.setHidden(hidden) }
+    }
+
     private var source: TimelineCellPagingSource? = null
 
     private val _layout = MutableStateFlow<CellLayout?>(null)
@@ -166,6 +178,19 @@ class TimelineViewModel(
     fun clearSelection() {
         _selection.value = emptyMap()
         _selectedGroups.value = emptySet()
+    }
+
+    // After the selection exists, as a new choice of places clears it.
+    init {
+        viewModelScope.launch {
+            sources?.hidden?.collect { hidden ->
+                if (hidden == getPage.query.value.hiddenSources) return@collect
+                getPage.query.update { it.copy(hiddenSources = hidden) }
+                reload()
+                _scrollToTop.trySend(Unit)
+                clearSelection()
+            }
+        }
     }
 
     /** Selects every item of the group starting on [start], loaded or not; again, unselects them. */

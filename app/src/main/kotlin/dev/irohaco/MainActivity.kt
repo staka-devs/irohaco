@@ -234,6 +234,7 @@ class MainActivity : ComponentActivity() {
                             container.prepareShare,
                             container.sharingSettings,
                             placeCounts = { container.searchMedia.placeCounts(includeInferred = it) },
+                            sources = container.shownSources,
                         )
                     },
                     onOpenMedia = { onOpenMedia(it, null) },

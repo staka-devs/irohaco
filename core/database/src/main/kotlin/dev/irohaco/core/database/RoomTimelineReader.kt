@@ -31,6 +31,18 @@ class RoomTimelineReader(private val db: IrohacoDatabase) : TimelineReader, Medi
         }
     }
 
+    /** Files none of whose places the user left checked in the Photos tab's side sheet, which search leaves out too (ADR-0035). */
+    suspend fun onlyFromHidden(sources: Set<String>): Set<String> {
+        if (sources.isEmpty()) return emptySet()
+        return withContext(Dispatchers.IO) {
+            db.openHelper.readableDatabase.query(
+                """SELECT DISTINCT a.asset_id FROM media_assets a JOIN media_sources s0 ON s0.asset_id = a.asset_id AND s0.access_state = 'AVAILABLE'
+                     WHERE NOT EXISTS (SELECT 1 FROM media_sources s WHERE s.asset_id = a.asset_id AND s.access_state = 'AVAILABLE'${shown(sources)})""",
+                shownArgs(sources),
+            ).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
+        }
+    }
+
     // A file in two places has two sources; the result keeps one row per asset.
     override suspend fun items(assetIds: List<String>, tagIds: Set<String>): List<TimelineItem> = assetIds.distinct().chunked(MAX_ARGS).flatMap { ids ->
         db.timelineDao().page(
@@ -152,6 +164,15 @@ class RoomTimelineReader(private val db: IrohacoDatabase) : TimelineReader, Medi
         // The volume root has a null relative path in MediaStore; FolderRef calls it "".
         const val PATH = "COALESCE(s.relative_path, '')"
 
+        /** Leaves out the sources in the hidden places: the device's are the ones without a service's id. */
+        fun shown(hidden: Set<String>): String = buildString {
+            if (TimelineQuery.DEVICE in hidden) append(" AND s.provider_item_id IS NOT NULL")
+            val accounts = hidden - TimelineQuery.DEVICE
+            if (accounts.isNotEmpty()) append(" AND s.volume_id NOT IN (${accounts.joinToString { "?" }})")
+        }
+
+        fun shownArgs(hidden: Set<String>): Array<Any> = (hidden - TimelineQuery.DEVICE).toTypedArray()
+
         /** An album joins its items for their order; the album id is the only placeholder here. */
         fun from(query: TimelineQuery): String =
             FROM + if (query.albumId != null) " JOIN album_items ai ON ai.asset_id = a.asset_id AND ai.album_id = ?" else ""
@@ -167,6 +188,7 @@ class RoomTimelineReader(private val db: IrohacoDatabase) : TimelineReader, Medi
             append(HAS_TAG.repeat(query.tagIds.size))
             if (query.folder != null) append(" AND s.volume_id = ? AND $PATH = ?")
             repeat(query.excludedFolders.size) { append(" AND NOT (s.volume_id = ? AND $PATH = ?)") }
+            append(shown(query.hiddenSources))
             if (query.area != null) {
                 append(
                     " AND EXISTS (SELECT 1 FROM location_evidence le WHERE le.asset_id = a.asset_id AND $places" +
@@ -196,6 +218,7 @@ class RoomTimelineReader(private val db: IrohacoDatabase) : TimelineReader, Medi
             addAll(query.tagIds)
             query.folder?.let { add(it.volumeId); add(it.relativePath) }
             query.excludedFolders.forEach { add(it.volumeId); add(it.relativePath) }
+            addAll(shownArgs(query.hiddenSources))
             query.area?.let { add(it.south); add(it.north); add(it.west); add(it.east) }
             query.takenFromMs?.let { add(it) }
             query.takenUntilMs?.let { add(it) }

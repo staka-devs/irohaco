@@ -465,4 +465,13 @@
     <string name="viewer_action_zoom_out">Back to full view</string>
     <string name="details_remove_tag_title">Take off the tag “%1$s”?</string>
     <string name="details_remove_tag_confirm">Take off</string>
+    <string name="timeline_sources_title">Shown places</string>
+    <string name="timeline_sources_open">Choose places to show</string>
+    <string name="timeline_sources_all">All</string>
+    <string name="timeline_sources_device">This device</string>
+    <string name="timeline_sources_add">Add an account</string>
+    <string name="timeline_sources_google_drive">Google Drive</string>
+    <string name="timeline_sources_dropbox">Dropbox</string>
+    <string name="timeline_sources_onedrive">OneDrive</string>
+    <string name="timeline_sources_pcloud">pCloud</string>
 </resources>

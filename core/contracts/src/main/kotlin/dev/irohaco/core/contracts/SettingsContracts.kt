@@ -29,6 +29,11 @@ interface LibrarySettings {
     val libraryLayout: Flow<LibraryLayout>
 
     suspend fun setLibraryLayout(layout: LibraryLayout)
+
+    /** Places hidden from the Photos tab and the search (ADR-0035): [TimelineQuery.DEVICE] and cloud accounts' volume ids. */
+    val hiddenSources: Flow<Set<String>>
+
+    suspend fun setHiddenSources(sources: Set<String>)
 }
 
 /** The library as a folder tree, or as cards of the top-level folders. */

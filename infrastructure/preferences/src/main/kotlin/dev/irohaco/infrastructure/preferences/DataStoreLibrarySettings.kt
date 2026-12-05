@@ -40,10 +40,17 @@ class DataStoreLibrarySettings(private val store: DataStore<Preferences>) : Libr
         store.edit { it[LAYOUT] = layout.name }
     }
 
+    override val hiddenSources: Flow<Set<String>> = store.data.map { it[HIDDEN_SOURCES].orEmpty() }.distinctUntilChanged()
+
+    override suspend fun setHiddenSources(sources: Set<String>) {
+        store.edit { it[HIDDEN_SOURCES] = sources }
+    }
+
     internal companion object {
         val EXCLUDED = stringSetPreferencesKey("excluded_folders")
         val PINNED = stringPreferencesKey("pinned_folders")
         val LAYOUT = stringPreferencesKey("library_layout")
+        val HIDDEN_SOURCES = stringSetPreferencesKey("hidden_sources")
         private const val LIST_SEP = '\u0001'
 
         // A NUL cannot appear in a volume id or a path, so it separates the two safely.

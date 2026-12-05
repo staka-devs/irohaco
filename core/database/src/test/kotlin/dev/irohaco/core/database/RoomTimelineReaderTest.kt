@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.irohaco.core.contracts.CatalogChanges
 import dev.irohaco.core.contracts.CatalogVolume
+import dev.irohaco.core.contracts.CloudService
 import dev.irohaco.core.contracts.FolderRef
 import dev.irohaco.core.contracts.MediaStoreEntry
 import dev.irohaco.core.contracts.NewCatalogAsset
@@ -180,6 +181,34 @@ class RoomTimelineReaderTest {
         assertEquals(setOf("hidden", "root"), reader.onlyIn(setOf(FolderRef("v1", "Private/"), FolderRef("v1", ""))))
         assertEquals(setOf("hidden", "shown", "copied"), reader.onlyIn(setOf(FolderRef("v1", "Private/"), FolderRef("v1", "DCIM/"))))
         assertEquals(emptySet(), reader.onlyIn(emptySet()))
+    }
+
+    @Test
+    fun `unchecked places leave the timeline, and search leaves out a file only when every copy is in one`() = runTest {
+        RoomCatalogStore(db).apply(
+            CatalogChanges(
+                observedAtMs = 1,
+                newVolumes = listOf(CatalogVolume("v1", "external_primary", null, null)),
+                newAssets = listOf(asset("phone", id = 1, taken = 2, modified = 1), asset("both", id = 2, taken = 1, modified = 1)),
+            ),
+        )
+        RoomCloudAccountStore(db).connect(CloudService.DROPBOX, "dbid", "me", "c1")
+        val sql = db.openHelper.writableDatabase
+        sql.execSQL("INSERT INTO media_assets(asset_id, media_kind, first_seen_at) VALUES ('cloud', 'IMAGE', 3)")
+        listOf("cloud" to "f1", "both" to "f2").forEach { (asset, item) ->
+            sql.execSQL(
+                """INSERT INTO media_sources(source_id, asset_id, volume_id, provider_item_id, content_uri, display_name, mime_type, file_size_bytes, access_state)
+                   VALUES ('c-$item', '$asset', 'c1', '$item', 'irohaco-cloud://c1/$item', '$item.jpg', 'image/jpeg', 1, 'AVAILABLE')""",
+            )
+        }
+        suspend fun shown(vararg hidden: String) = reader.page(TimelineQuery(hiddenSources = hidden.toSet()), 0, 10).map { it.assetId }.toSet()
+
+        assertEquals(setOf("phone", "both", "cloud"), shown())
+        assertEquals(setOf("both", "cloud"), shown(TimelineQuery.DEVICE))
+        assertEquals(setOf("phone", "both"), shown("c1"))
+        assertEquals(setOf("cloud"), reader.onlyFromHidden(setOf("c1")))
+        assertEquals(setOf("phone"), reader.onlyFromHidden(setOf(TimelineQuery.DEVICE)))
+        assertEquals(emptySet(), reader.onlyFromHidden(emptySet()))
     }
 
     private val newest = TimelineQuery()
