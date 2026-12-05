@@ -161,8 +161,8 @@ class OAuthCloudAuthenticator(
             CloudService.ONEDRIVE to "https://login.microsoftonline.com/common/oauth2/v2.0/token",
         )
         private val SCOPES = mapOf(
-            CloudService.DROPBOX to "account_info.read files.metadata.read files.content.read",
-            CloudService.ONEDRIVE to "Files.Read offline_access",
+            CloudService.DROPBOX to "account_info.read files.metadata.read files.content.read files.content.write",
+            CloudService.ONEDRIVE to "Files.ReadWrite offline_access",
         )
         private val EXTRA_AUTH_PARAMS = mapOf(
             CloudService.DROPBOX to mapOf("token_access_type" to "offline"),

@@ -91,7 +91,7 @@ class OAuthCloudAuthenticatorTest {
 
         assertEquals("new", access.accessToken)
         assertEquals("rt2", JSONObject(access.token).getString("refresh"))
-        assertEquals("Files.Read offline_access", requests.single().second?.get("scope"))
+        assertEquals("Files.ReadWrite offline_access", requests.single().second?.get("scope"))
     }
 
     @Test
