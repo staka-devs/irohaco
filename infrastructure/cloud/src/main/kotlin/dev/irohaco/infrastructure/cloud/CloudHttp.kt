@@ -7,7 +7,7 @@ import java.net.URL
 fun interface CloudHttp {
     class Response(val status: Int, val body: String)
 
-    /** [form] is sent as application/x-www-form-urlencoded; a POST without it has an empty body. */
+    /** [form] is sent as application/x-www-form-urlencoded; a POST without it sends JSON null. */
     fun request(method: String, url: String, headers: Map<String, String>, form: Map<String, String>?): Response
 }
 
@@ -23,9 +23,10 @@ internal object UrlConnectionHttp : CloudHttp {
             headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
             if (method == "POST") {
                 connection.doOutput = true
-                val body = form?.let(OAuthCloudAuthenticator::form).orEmpty().toByteArray()
-                if (form != null) connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-                connection.outputStream.use { it.write(body) }
+                // Android sends a form's Content-Type with any body, which Dropbox's argument-less calls refuse; they take JSON null.
+                val body = form?.let(OAuthCloudAuthenticator::form) ?: "null"
+                connection.setRequestProperty("Content-Type", if (form != null) "application/x-www-form-urlencoded" else "application/json")
+                connection.outputStream.use { it.write(body.toByteArray()) }
             }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
