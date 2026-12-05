@@ -156,12 +156,6 @@ private fun AddCloudAccountDialog(services: Set<CloudService>, onDismiss: () -> 
                 CloudService.entries.filter { it in services }.forEach { service ->
                     ListItem(
                         leadingContent = { RadioButton(selected = service == chosen, onClick = null) },
-                        // pCloud cannot be asked for less than full access, so the user hears that the app only reads.
-                        supportingContent = if (service == CloudService.PCLOUD) {
-                            { Text(stringResource(R.string.settings_cloud_pcloud_note)) }
-                        } else {
-                            null
-                        },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         modifier = Modifier.selectable(selected = service == chosen, role = Role.RadioButton) { chosen = service },
                     ) { Text(stringResource(service.label())) }

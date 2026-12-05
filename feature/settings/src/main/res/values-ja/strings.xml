@@ -252,7 +252,6 @@
     <string name="settings_cloud_add">アカウントを追加</string>
     <string name="settings_cloud_add_body">サービスの画面でログインしてください。Irohaco は写真を読むだけで、変更、移動、削除はしません。</string>
     <string name="settings_cloud_sign_in">ログイン</string>
-    <string name="settings_cloud_pcloud_note">pCloud ではすべての操作の許可を求められますが、Irohaco は読むだけです。</string>
     <string name="settings_cloud_pcloud">pCloud</string>
     <string name="settings_cloud_google_drive">Google ドライブ</string>
     <string name="settings_cloud_dropbox">Dropbox</string>

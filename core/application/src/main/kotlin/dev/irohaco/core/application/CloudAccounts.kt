@@ -21,7 +21,8 @@ enum class CloudSignIn { CONNECTED, CANCELLED, FAILED }
 
 /**
  * Connects and disconnects cloud accounts with OAuth 2.0 and PKCE (ADR-0035). Connecting an account is the user's
- * permission to talk to that service; only tokens and list and read requests are sent to it.
+ * permission to talk to that service; only tokens, list and read requests, the changes the user asks for and files
+ * with metadata written back are sent to it.
  */
 class CloudAccounts(
     private val store: CloudAccountStore,

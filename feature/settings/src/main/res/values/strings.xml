@@ -255,7 +255,6 @@
     <string name="settings_cloud_add">Add an account</string>
     <string name="settings_cloud_add_body">Sign in on the page that opens. Irohaco only reads your photos; it never changes, moves or deletes them.</string>
     <string name="settings_cloud_sign_in">Sign in</string>
-    <string name="settings_cloud_pcloud_note">pCloud asks for full access, but Irohaco only reads.</string>
     <string name="settings_cloud_pcloud">pCloud</string>
     <string name="settings_cloud_google_drive">Google Drive</string>
     <string name="settings_cloud_dropbox">Dropbox</string>

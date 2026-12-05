@@ -25,7 +25,7 @@ internal object GoogleDriveAuthorization {
     /** Play services' answer: a token, or the consent screen to show first when [AuthorizationResult.hasResolution]. */
     suspend fun authorize(context: Context, account: String? = null): AuthorizationResult {
         val request = AuthorizationRequest.builder()
-            .setRequestedScopes(listOf(Scope("https://www.googleapis.com/auth/drive.readonly")))
+            .setRequestedScopes(listOf(Scope("https://www.googleapis.com/auth/drive")))
             .apply { if (account != null) setAccount(Account(account, "com.google")) }
             .build()
         return Identity.getAuthorizationClient(context).authorize(request).await()

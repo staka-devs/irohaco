@@ -2,7 +2,7 @@ package dev.irohaco.core.contracts
 
 import kotlinx.coroutines.flow.Flow
 
-/** A cloud storage whose photos the app reads and never changes (ADR-0035); the name is storage_volumes.volume_kind. */
+/** A cloud storage whose photos the app lists, reads and changes only when the user asks (ADR-0035); the name is storage_volumes.volume_kind. */
 enum class CloudService { PCLOUD, GOOGLE_DRIVE, DROPBOX, ONEDRIVE }
 
 /** storage_volumes.state. */
