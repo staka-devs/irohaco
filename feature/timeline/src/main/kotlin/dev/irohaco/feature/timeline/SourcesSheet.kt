@@ -55,26 +55,28 @@ internal fun SourcesSheet(
             // Unchecking "All" keeps this device, since one place always stays.
             ListItem(
                 headlineContent = { Text(stringResource(R.string.timeline_sources_all)) },
-                leadingContent = { TriStateCheckbox(all, onClick = null) },
+                leadingContent = { Icon(painterResource(IrohacoIcons.Photo), null) },
+                trailingContent = { TriStateCheckbox(all, onClick = null) },
                 modifier = Modifier.triStateToggleable(all, enabled = places.size > 1, role = Role.Checkbox) {
                     onHidden(if (all == ToggleableState.On) places.toSet() - TimelineQuery.DEVICE else emptySet())
                 },
             )
             HorizontalDivider()
             @Composable
-            fun Place(id: String, name: String, service: String?) {
+            fun Place(id: String, icon: Int, name: String, service: String?) {
                 val checked = id !in hidden
                 ListItem(
                     headlineContent = { Text(name) },
                     supportingContent = service?.let { { Text(it) } },
-                    leadingContent = { Checkbox(checked, onCheckedChange = null, enabled = !checked || shown > 1) },
+                    leadingContent = { Icon(painterResource(icon), null) },
+                    trailingContent = { Checkbox(checked, onCheckedChange = null, enabled = !checked || shown > 1) },
                     modifier = Modifier.toggleable(checked, enabled = !checked || shown > 1, role = Role.Checkbox) {
                         onHidden(if (it) hidden - id else hidden + id)
                     },
                 )
             }
-            Place(TimelineQuery.DEVICE, stringResource(R.string.timeline_sources_device), null)
-            accounts.forEach { Place(it.volumeId, it.name, stringResource(it.service.label())) }
+            Place(TimelineQuery.DEVICE, IrohacoIcons.Smartphone, stringResource(R.string.timeline_sources_device), null)
+            accounts.forEach { Place(it.volumeId, IrohacoIcons.Cloud, it.name, stringResource(it.service.label())) }
             HorizontalDivider()
             ListItem(
                 headlineContent = { Text(stringResource(R.string.timeline_sources_add)) },

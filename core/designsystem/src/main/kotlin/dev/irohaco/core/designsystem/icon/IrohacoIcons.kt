@@ -61,6 +61,8 @@ object IrohacoIcons {
     @DrawableRes val PushPinFilled = R.drawable.ic_push_pin_filled
     @DrawableRes val Close = R.drawable.ic_close
     @DrawableRes val Menu = R.drawable.ic_menu
+    @DrawableRes val Smartphone = R.drawable.ic_smartphone
+    @DrawableRes val Cloud = R.drawable.ic_cloud
     @DrawableRes val Download = R.drawable.ic_download
     @DrawableRes val Pause = R.drawable.ic_pause
     @DrawableRes val Tune = R.drawable.ic_tune
