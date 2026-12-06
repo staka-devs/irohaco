@@ -463,4 +463,5 @@
     <string name="timeline_sources_dropbox">Dropbox</string>
     <string name="timeline_sources_onedrive">OneDrive</string>
     <string name="timeline_sources_pcloud">pCloud</string>
+    <string name="timeline_cloud_unsupported">クラウドの写真は、まだここで変更や削除ができません</string>
 </resources>

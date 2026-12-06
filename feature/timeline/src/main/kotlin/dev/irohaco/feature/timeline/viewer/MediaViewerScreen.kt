@@ -118,6 +118,7 @@ import dev.irohaco.feature.timeline.R
 import dev.irohaco.feature.timeline.TagDialog
 import dev.irohaco.feature.timeline.rememberShareAction
 import dev.irohaco.feature.timeline.shareIntent
+import dev.irohaco.feature.timeline.inCloud
 import dev.irohaco.feature.timeline.trashRequest
 import dev.irohaco.feature.timeline.writeRequest
 import kotlinx.coroutines.flow.flowOf
@@ -229,7 +230,12 @@ fun MediaViewerScreen(viewModel: ViewerViewModel, onBack: () -> Unit, onFindSimi
         if (result.resultCode == Activity.RESULT_OK) afterGrant?.invoke() else scope.launch { snackbar.showSnackbar(deniedMessage) }
         afterGrant = null
     }
+    val cloudMessage = stringResource(R.string.timeline_cloud_unsupported)
     fun withWriteGrant(item: TimelineItem, action: () -> Unit) {
+        if (item.inCloud()) {
+            scope.launch { snackbar.showSnackbar(cloudMessage) }
+            return
+        }
         afterGrant = action
         grant.launch(writeRequest(context, listOf(Uri.parse(item.contentUri))))
     }
@@ -330,7 +336,11 @@ fun MediaViewerScreen(viewModel: ViewerViewModel, onBack: () -> Unit, onFindSimi
                 onFindSimilar = { onFindSimilar(it.assetId) },
                 onAsk = if (viewModel.canAsk) { item -> askingAbout = item; viewModel.openAsk() } else null,
                 onShowOnMap = { (location as? Detail.Value<GeoPoint>)?.value?.let { context.startActivity(mapIntent(it)) } },
-                onTrash = { item ->
+                onTrash = onTrash@{ item ->
+                    if (item.inCloud()) {
+                        scope.launch { snackbar.showSnackbar(cloudMessage) }
+                        return@onTrash
+                    }
                     trashedUri = Uri.parse(item.contentUri)
                     trash.launch(trashRequest(context, listOf(Uri.parse(item.contentUri)), trashed = true))
                 },

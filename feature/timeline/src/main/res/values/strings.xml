@@ -474,4 +474,5 @@
     <string name="timeline_sources_dropbox">Dropbox</string>
     <string name="timeline_sources_onedrive">OneDrive</string>
     <string name="timeline_sources_pcloud">pCloud</string>
+    <string name="timeline_cloud_unsupported">Changing or deleting cloud photos is not available here yet</string>
 </resources>
