@@ -365,6 +365,7 @@ class MainActivity : ComponentActivity() {
                             container.browseMap, container.manageAnnotations, container.editMetadata, container.writeMetadataToFile,
                             container.askLibrary, container.locationHistory, container.prepareShare, container.sharingSettings,
                             trashCloud = container::trashCloud,
+                            accounts = container.shownSources.accounts,
                         )
                     },
                     onBack,

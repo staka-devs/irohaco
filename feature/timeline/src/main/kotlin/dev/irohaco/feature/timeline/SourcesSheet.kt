@@ -87,7 +87,7 @@ internal fun SourcesSheet(
     }
 }
 
-private fun CloudService.label() = when (this) {
+internal fun CloudService.label() = when (this) {
     CloudService.GOOGLE_DRIVE -> R.string.timeline_sources_google_drive
     CloudService.DROPBOX -> R.string.timeline_sources_dropbox
     CloudService.ONEDRIVE -> R.string.timeline_sources_onedrive

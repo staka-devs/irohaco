@@ -445,6 +445,10 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
     suspend fun trashCloud(contentUris: List<String>) {
         try {
             cloudMedia.trash(contentUris)
+        } catch (e: Exception) {
+            // The message is the service's answer, such as a missing scope; it holds no token or file name.
+            if (e !is CancellationException) Log.w("Irohaco", "Cloud trash failed: ${e.javaClass.name}: ${e.message}")
+            throw e
         } finally {
             withContext(NonCancellable) { syncCloudCatalog(force = true) }
         }

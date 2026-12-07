@@ -258,11 +258,11 @@
     <string name="settings_cloud_onedrive">OneDrive</string>
     <string name="settings_cloud_state_online">接続中</string>
     <string name="settings_cloud_state_offline">オフライン</string>
-    <string name="settings_cloud_state_inaccessible">接続していません。写真を見るには、つなぎ直してください。</string>
+    <string name="settings_cloud_state_inaccessible">接続していません。写真を見るには、再接続してください。</string>
     <string name="settings_cloud_disconnect">接続を解除</string>
-    <string name="settings_cloud_reconnect">つなぎ直す</string>
+    <string name="settings_cloud_reconnect">再接続</string>
     <string name="settings_cloud_disconnect_title">このアカウントの接続を解除しますか？</string>
-    <string name="settings_cloud_disconnect_body">ログインの情報を消し、写真を表示しなくなります。写真に付けたメモは残り、つなぎ直すと戻ります。</string>
+    <string name="settings_cloud_disconnect_body">ログインの情報を消し、写真を表示しなくなります。写真に付けたメモは残り、再接続すると戻ります。</string>
     <string name="settings_cloud_connected">アカウントをつなぎました</string>
     <string name="settings_cloud_cancelled">ログインを取りやめました</string>
     <string name="settings_cloud_failed">アカウントをつなげませんでした。もう一度試してください。</string>

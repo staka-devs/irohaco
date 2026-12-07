@@ -259,8 +259,9 @@ fun MediaViewerScreen(viewModel: ViewerViewModel, onBack: () -> Unit, onFindSimi
     LaunchedEffect(viewModel) { viewModel.fileOutcomes.collect { snackbar.showSnackbar(resources.getString(it.message)) } }
     LaunchedEffect(viewModel) { viewModel.cloudTrashed.collect { snackbar.showSnackbar(it.message(resources)) } }
     var cloudTrash by remember { mutableStateOf<TimelineItem?>(null) }
+    val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     cloudTrash?.let { item ->
-        CloudTrashDialog(1, onDismiss = { cloudTrash = null }) {
+        CloudTrashDialog(listOf(item), accounts, onDismiss = { cloudTrash = null }) {
             cloudTrash = null
             viewModel.trashCloud(item)
         }

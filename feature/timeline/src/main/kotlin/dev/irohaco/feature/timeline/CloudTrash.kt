@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.irohaco.core.application.CloudUri
+import dev.irohaco.core.contracts.CloudAccount
 import dev.irohaco.core.contracts.TimelineItem
 import kotlinx.coroutines.CancellationException
 
@@ -31,15 +32,18 @@ internal suspend fun trashInCloud(trash: suspend (List<String>) -> Unit, items: 
 }
 
 internal fun CloudTrashed.message(resources: Resources): String =
-    if (done) resources.getQuantityString(R.plurals.timeline_cloud_trashed, count, count) else resources.getString(R.string.timeline_cloud_trash_failed)
+    if (done) resources.getQuantityString(R.plurals.timeline_trashed, count, count) else resources.getString(R.string.timeline_cloud_trash_failed)
 
-/** No system dialog asks before a cloud photo goes, so this one does. */
+/** No system dialog asks before a cloud photo goes, so this one does, naming the services whose trash keeps them. */
 @Composable
-internal fun CloudTrashDialog(count: Int, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+internal fun CloudTrashDialog(items: List<TimelineItem>, accounts: List<CloudAccount>, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val cloud = items.filter { it.inCloud() }
+    val volumes = cloud.mapNotNull { CloudUri.parse(it.contentUri)?.first }.toSet()
+    val services = accounts.filter { it.volumeId in volumes }.map { it.service }.distinct().map { stringResource(it.label()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(pluralStringResource(R.plurals.timeline_cloud_trash_confirm, count, count)) },
-        text = { Text(stringResource(R.string.timeline_cloud_trash_note)) },
+        title = { Text(pluralStringResource(R.plurals.timeline_cloud_trash_confirm, cloud.size, cloud.size)) },
+        text = { Text(stringResource(R.string.timeline_cloud_trash_note, services.joinToString(" / "))) },
         confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.timeline_cloud_trash_action)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.timeline_cancel)) } },
     )

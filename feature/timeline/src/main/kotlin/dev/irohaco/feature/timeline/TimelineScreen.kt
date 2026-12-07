@@ -245,7 +245,7 @@ fun TimelineScreen(
     LaunchedEffect(viewModel) { viewModel.cloudTrashed.collect { snackbar.showSnackbar(it.message(resources)) } }
     var cloudTrash by remember { mutableStateOf<List<TimelineItem>>(emptyList()) }
     if (cloudTrash.isNotEmpty()) {
-        CloudTrashDialog(cloudTrash.count { it.inCloud() }, onDismiss = { cloudTrash = emptyList() }) {
+        CloudTrashDialog(cloudTrash, accounts, onDismiss = { cloudTrash = emptyList() }) {
             val (cloud, device) = cloudTrash.partition { it.inCloud() }
             cloudTrash = emptyList()
             viewModel.trashCloud(cloud, keepSelection = device.isNotEmpty())
