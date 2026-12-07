@@ -82,6 +82,13 @@ import dev.irohaco.core.application.SearchResults
 import dev.irohaco.core.application.SpaceChoice
 import dev.irohaco.core.application.QueryReader
 import dev.irohaco.core.application.ReadQuery
+import dev.irohaco.core.application.ShownSources
+import dev.irohaco.core.contracts.CloudAccount
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.rememberCoroutineScope
 import dev.irohaco.core.contracts.EmbeddingSpace
 import dev.irohaco.core.contracts.SpaceState
 import dev.irohaco.core.contracts.Tag
@@ -96,6 +103,7 @@ import dev.irohaco.core.designsystem.theme.IrohacoTheme
 import dev.irohaco.core.designsystem.tokens.IrohacoSpacing
 import dev.irohaco.core.domain.MediaKind
 import dev.irohaco.feature.timeline.R
+import dev.irohaco.feature.timeline.SourcesSheet
 import dev.irohaco.feature.timeline.TagFilterChips
 import dev.irohaco.feature.timeline.badgeIcon
 import dev.irohaco.feature.timeline.formatDuration
@@ -104,6 +112,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -152,6 +161,8 @@ class SearchViewModel(
     private val askLibrary: AskLibrary? = null,
     /** Opened from a chat: searched at once with the conditions the chat read, which can then be changed. */
     initial: ReadQuery? = null,
+    /** This device and the connected accounts, shared with the Photos tab's side sheet (ADR-0035). */
+    private val sources: ShownSources? = null,
 ) : ViewModel() {
     val canAsk = askLibrary != null && similarTo == null
 
@@ -191,6 +202,21 @@ class SearchViewModel(
                 )
             }
         }
+    }
+
+    val accounts: StateFlow<List<CloudAccount>> = (sources?.accounts ?: flowOf(emptyList()))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val hiddenSources: StateFlow<Set<String>> = (sources?.hidden ?: flowOf(emptySet()))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    fun setHiddenSources(hidden: Set<String>) {
+        viewModelScope.launch { sources?.setHidden(hidden) }
+    }
+
+    init {
+        // The search reads the hidden places when it runs, so a change searches again.
+        viewModelScope.launch { sources?.hidden?.drop(1)?.collect { change { it } } }
     }
 
     /** Capture times from [fromMs] until [untilMs] (exclusive); nulls clear the range. */
@@ -280,10 +306,15 @@ fun SearchScreen(
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val spaces by viewModel.spaces.collectAsStateWithLifecycle()
     val tags by viewModel.tags.collectAsStateWithLifecycle()
+    val accounts by viewModel.accounts.collectAsStateWithLifecycle()
+    val hidden by viewModel.hiddenSources.collectAsStateWithLifecycle()
     SearchContent(
         ui = ui,
         spaces = spaces,
         tags = tags,
+        accounts = accounts,
+        hiddenSources = hidden,
+        onHiddenSources = viewModel::setHiddenSources,
         onDates = viewModel::showDates,
         onTags = viewModel::showTags,
         onToggleInferredPlaces = viewModel::toggleInferredPlaces,
@@ -333,6 +364,57 @@ internal fun SearchContent(
     onAsk: (() -> Unit)? = null,
     onOpenAsk: (() -> Unit)? = null,
     onBackToChat: (() -> Unit)? = null,
+    accounts: List<CloudAccount> = emptyList(),
+    hiddenSources: Set<String> = emptySet(),
+    onHiddenSources: (Set<String>) -> Unit = {},
+) {
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val drawerScope = rememberCoroutineScope()
+    BackHandler(enabled = drawer.isOpen) { drawerScope.launch { drawer.close() } }
+    // Opens only from the menu button, so a sideways swipe on the chips still scrolls them.
+    ModalNavigationDrawer(
+        drawerContent = {
+            SourcesSheet(accounts, hiddenSources, onHiddenSources) {
+                drawerScope.launch { drawer.close() }
+                onOpenSettings()
+            }
+        },
+        drawerState = drawer,
+        gesturesEnabled = drawer.isOpen,
+    ) {
+        SearchPage(
+            ui, spaces, onSearch, onToggleMeaning, onToggleText, onToggleMemo, onKind, onToggleCompare, onSpace, onOpen, onOpenSettings, tags,
+            onDates, onTags, onToggleInferredPlaces, onPlace, placeCounts, onBack, onAsk, onOpenAsk, onBackToChat,
+            onOpenSources = { drawerScope.launch { drawer.open() } },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SearchPage(
+    ui: SearchUi,
+    spaces: List<SpaceChoice>,
+    onSearch: (String) -> Unit,
+    onToggleMeaning: () -> Unit,
+    onToggleText: () -> Unit,
+    onToggleMemo: () -> Unit,
+    onKind: (MediaKind?) -> Unit,
+    onToggleCompare: () -> Unit,
+    onSpace: (EmbeddingSpace) -> Unit,
+    onOpen: (SearchHit) -> Unit,
+    onOpenSettings: () -> Unit,
+    tags: List<Tag>,
+    onDates: (Long?, Long?) -> Unit,
+    onTags: (Set<String>) -> Unit,
+    onToggleInferredPlaces: () -> Unit,
+    onPlace: (PlaceChoice) -> Unit,
+    placeCounts: suspend () -> Map<String, Int>,
+    onBack: (() -> Unit)?,
+    onAsk: (() -> Unit)?,
+    onOpenAsk: (() -> Unit)?,
+    onBackToChat: (() -> Unit)?,
+    onOpenSources: () -> Unit,
 ) {
     val text = rememberTextFieldState(ui.query)
     var tuning by rememberSaveable { mutableStateOf(false) }
@@ -362,7 +444,7 @@ internal fun SearchContent(
                         if (onBackToChat != null) {
                             IconButton(onClick = onBackToChat) { Icon(painterResource(IrohacoIcons.ArrowBack), stringResource(R.string.search_back_to_chat)) }
                         } else {
-                            Icon(painterResource(IrohacoIcons.Search), null)
+                            IconButton(onClick = onOpenSources) { Icon(painterResource(IrohacoIcons.Menu), stringResource(R.string.timeline_sources_open)) }
                         }
                     },
                     trailingIcon = {

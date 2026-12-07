@@ -249,7 +249,7 @@ class MainActivity : ComponentActivity() {
                     onOpenSettings = onOpenSettings,
                 )
                 TopLevelDestination.LIBRARY -> LibraryScreen(
-                    viewModel { LibraryViewModel(container.browseLibrary, reconcile = container.reconcileIdentity) },
+                    viewModel { LibraryViewModel(container.browseLibrary, reconcile = container.reconcileIdentity, sources = container.shownSources) },
                     folderViewModel = { folder ->
                         viewModel(key = "folder:${Route.list(MediaList.Folder(folder))}") {
                             FolderViewModel(container.getTimelinePage, container.browseLibrary, folder)
@@ -263,7 +263,7 @@ class MainActivity : ComponentActivity() {
                     onOpenLocationHistory = { onOpenLocationHistory(emptyList()) },
                 )
                 TopLevelDestination.SEARCH -> SearchScreen(
-                    viewModel { SearchViewModel(container.searchMedia, container.manageCollections, askLibrary = container.askLibrary) },
+                    viewModel { SearchViewModel(container.searchMedia, container.manageCollections, askLibrary = container.askLibrary, sources = container.shownSources) },
                     onOpenMedia = { onOpenMedia(it, null) },
                     onPlayAt = onPlayAt,
                     onOpenSettings = onOpenSettings,
@@ -330,7 +330,7 @@ class MainActivity : ComponentActivity() {
             )
             Route.isPhotosFor(route) -> SearchScreen(
                 viewModel(key = route) {
-                    SearchViewModel(container.searchMedia, container.manageCollections, initial = Route.parsePhotosFor(route))
+                    SearchViewModel(container.searchMedia, container.manageCollections, initial = Route.parsePhotosFor(route), sources = container.shownSources)
                 },
                 onOpenMedia = { open(Route.viewer(it)) },
                 onPlayAt = { assetId, ms -> open(Route.playVideoAt(assetId, ms)) },

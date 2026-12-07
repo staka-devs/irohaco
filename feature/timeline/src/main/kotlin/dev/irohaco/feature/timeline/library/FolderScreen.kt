@@ -40,6 +40,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import dev.irohaco.core.application.BrowseLibrary
 import dev.irohaco.core.application.GetTimelinePage
 import dev.irohaco.core.contracts.FolderRef
+import dev.irohaco.core.contracts.LibraryFolder
 import dev.irohaco.core.contracts.TimelineItem
 import dev.irohaco.core.contracts.TimelineLabel
 import dev.irohaco.core.contracts.TimelineQuery
@@ -74,9 +75,9 @@ class FolderViewModel(private val getPage: GetTimelinePage, private val browse: 
 
     private val volumeFolders = browse.folders().map { all -> all.filter { it.folder.volumeId == folder.volumeId } }
 
-    /** Null while unknown; the volume name and whether its card is out. */
-    val volume: StateFlow<Pair<String, Boolean>?> = volumeFolders
-        .map { folders -> folders.firstOrNull()?.let { it.volumeName to it.offline } }
+    /** Null while unknown; a folder of the volume, for its name and whether its card is out. */
+    val volume: StateFlow<LibraryFolder?> = volumeFolders
+        .map { folders -> folders.firstOrNull() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The subfolders, listed before the photos and videos (GAL-011). */
@@ -118,8 +119,9 @@ internal fun FolderPane(
     val pinned by viewModel.pinned.collectAsStateWithLifecycle()
     FolderContent(
         folder = viewModel.folder,
-        volumeName = volume?.first,
-        offline = volume?.second == true,
+        volumeName = volume?.volumeName,
+        accountName = volume?.accountName,
+        offline = volume?.offline == true,
         children = children,
         items = viewModel.items.collectAsLazyPagingItems(),
         excluded = excluded,
@@ -150,8 +152,9 @@ internal fun FolderContent(
     onExclude: (Boolean) -> Unit,
     onPin: (Boolean) -> Unit,
     labelAt: suspend (Int) -> TimelineLabel? = { null },
+    accountName: String? = null,
 ) {
-    val rootLabel = volumeName?.let { volumeLabel(it) }.orEmpty()
+    val rootLabel = volumeName?.let { volumeLabel(it, accountName) }.orEmpty()
     val crumbs = breadcrumbs(folder.relativePath)
     // The bar slides away while scrolling down and comes back on any scroll up (DESIGN §3, M1-27).
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()

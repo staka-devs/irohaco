@@ -132,6 +132,8 @@ data class LibraryFolder(
     val itemCount: Int,
     /** The newest item of the folder, for the card in the library's grid view. */
     val coverUri: String? = null,
+    /** The cloud account the folder is in (ADR-0035); null on this device. */
+    val accountName: String? = null,
 )
 
 interface LibraryReader {
