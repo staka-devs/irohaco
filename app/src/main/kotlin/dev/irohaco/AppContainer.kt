@@ -123,6 +123,7 @@ import dev.irohaco.infrastructure.preferences.DataStoreTimelineSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -439,6 +440,15 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
     }
 
     val reconcileIdentity by lazy { ReconcileIdentity(RoomIdentityStore(database), ::syncCatalog, System::currentTimeMillis) }
+
+    /** Moves cloud photos to their services' trash, then lists the accounts again so they leave the grid (ADR-0035). */
+    suspend fun trashCloud(contentUris: List<String>) {
+        try {
+            cloudMedia.trash(contentUris)
+        } finally {
+            withContext(NonCancellable) { syncCloudCatalog(force = true) }
+        }
+    }
 
     /** Runs on resume and after the app changes files itself; new files are then matched against missing ones. */
     suspend fun syncCatalog() {

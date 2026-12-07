@@ -124,6 +124,10 @@ class CloudCatalogTest {
         override suspend fun thumbnail(service: CloudService, access: CloudAccess, id: String, sidePx: Int) = "thumb $id $sidePx".toByteArray()
 
         override suspend fun original(service: CloudService, access: CloudAccess, id: String) = "original $id".toByteArray()
+
+        override suspend fun trash(service: CloudService, access: CloudAccess, id: String) {
+            files = files.filter { it.id != id }
+        }
     }
 
     private class FakeCatalog : CatalogStore {

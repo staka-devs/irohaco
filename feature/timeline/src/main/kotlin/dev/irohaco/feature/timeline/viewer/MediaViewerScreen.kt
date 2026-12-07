@@ -118,7 +118,9 @@ import dev.irohaco.feature.timeline.R
 import dev.irohaco.feature.timeline.TagDialog
 import dev.irohaco.feature.timeline.rememberShareAction
 import dev.irohaco.feature.timeline.shareIntent
+import dev.irohaco.feature.timeline.CloudTrashDialog
 import dev.irohaco.feature.timeline.inCloud
+import dev.irohaco.feature.timeline.message
 import dev.irohaco.feature.timeline.trashRequest
 import dev.irohaco.feature.timeline.writeRequest
 import kotlinx.coroutines.flow.flowOf
@@ -255,6 +257,14 @@ fun MediaViewerScreen(viewModel: ViewerViewModel, onBack: () -> Unit, onFindSimi
     }
     val resources = LocalResources.current
     LaunchedEffect(viewModel) { viewModel.fileOutcomes.collect { snackbar.showSnackbar(resources.getString(it.message)) } }
+    LaunchedEffect(viewModel) { viewModel.cloudTrashed.collect { snackbar.showSnackbar(it.message(resources)) } }
+    var cloudTrash by remember { mutableStateOf<TimelineItem?>(null) }
+    cloudTrash?.let { item ->
+        CloudTrashDialog(1, onDismiss = { cloudTrash = null }) {
+            cloudTrash = null
+            viewModel.trashCloud(item)
+        }
+    }
     val restore = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { }
     val trash = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
@@ -338,7 +348,7 @@ fun MediaViewerScreen(viewModel: ViewerViewModel, onBack: () -> Unit, onFindSimi
                 onShowOnMap = { (location as? Detail.Value<GeoPoint>)?.value?.let { context.startActivity(mapIntent(it)) } },
                 onTrash = onTrash@{ item ->
                     if (item.inCloud()) {
-                        scope.launch { snackbar.showSnackbar(cloudMessage) }
+                        cloudTrash = item
                         return@onTrash
                     }
                     trashedUri = Uri.parse(item.contentUri)

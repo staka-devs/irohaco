@@ -70,6 +70,9 @@ interface CloudLibrary {
     suspend fun thumbnail(service: CloudService, access: CloudAccess, id: String, sidePx: Int): ByteArray
 
     suspend fun original(service: CloudService, access: CloudAccess, id: String): ByteArray
+
+    /** Moves the file to the service's own trash, from which the user can restore it there. */
+    suspend fun trash(service: CloudService, access: CloudAccess, id: String)
 }
 
 /** The tokens of each account, kept encrypted and out of backups (ADR-0035, ARCHITECTURE §9.2). */

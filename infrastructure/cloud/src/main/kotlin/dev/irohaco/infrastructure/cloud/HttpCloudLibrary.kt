@@ -16,7 +16,7 @@ import java.time.format.DateTimeFormatter
 
 /**
  * Lists and reads photos over each service's REST API (ADR-0035), with the same `HttpURLConnection` and `org.json` as
- * the sign-in. Only list and read requests are sent.
+ * the sign-in. Besides listing and reading, it only moves files to the service's trash.
  */
 class HttpCloudLibrary(
     private val transport: CloudTransport = UrlConnectionHttp,
@@ -56,6 +56,20 @@ class HttpCloudLibrary(
             CloudService.DROPBOX -> content("download", JSONObject().put("path", id), access)
             else -> throw IllegalArgumentException("$service is not listed yet")
         }
+    }
+
+    override suspend fun trash(service: CloudService, access: CloudAccess, id: String) = withContext(Dispatchers.IO) {
+        when (service) {
+            // HttpURLConnection has no PATCH, so it goes as a POST that Google's APIs read as PATCH.
+            CloudService.GOOGLE_DRIVE -> transport.send(
+                "POST", "$DRIVE/files/${id.encoded()}",
+                bearer(access) + mapOf("X-HTTP-Method-Override" to "PATCH", "Content-Type" to "application/json"),
+                JSONObject().put("trashed", true).toString().toByteArray(),
+            ).checked("trash")
+            CloudService.DROPBOX -> rpc("files/delete_v2", JSONObject().put("path", id), access)
+            else -> throw IllegalArgumentException("$service is not listed yet")
+        }
+        Unit
     }
 
     private fun drivePhotos(access: CloudAccess): List<CloudFile> {

@@ -124,7 +124,7 @@ class SyncCloudCatalog(
     }
 }
 
-/** Reads a cloud file's small copy and original by its content URI, for the screens and the index (ADR-0035). */
+/** Reads a cloud file's small copy and original by its content URI, for the screens and the index, and trashes it (ADR-0035). */
 class CloudMedia(private val accounts: CloudAccounts, private val library: CloudLibrary, private val now: () -> Long) {
     private class Held(val account: CloudAccount, val access: CloudAccess, val atMs: Long)
 
@@ -139,7 +139,12 @@ class CloudMedia(private val accounts: CloudAccounts, private val library: Cloud
         library.original(account.service, access, id)
     }
 
-    private suspend fun read(contentUri: String, block: suspend (CloudAccount, CloudAccess, String) -> ByteArray): ByteArray {
+    /** Moves each file to its service's trash, stopping at the first that fails; the caller lists the accounts again. */
+    suspend fun trash(contentUris: List<String>) = contentUris.forEach { uri ->
+        read(uri) { account, access, id -> library.trash(account.service, access, id) }
+    }
+
+    private suspend fun <T> read(contentUri: String, block: suspend (CloudAccount, CloudAccess, String) -> T): T {
         val (volumeId, itemId) = CloudUri.parse(contentUri) ?: throw IllegalArgumentException("Not a cloud file: $contentUri")
         val cached = held[volumeId]?.takeIf { it.atMs > now() - HOLD_MS }
         val current = cached ?: run {

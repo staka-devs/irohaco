@@ -235,6 +235,7 @@ class MainActivity : ComponentActivity() {
                             container.sharingSettings,
                             placeCounts = { container.searchMedia.placeCounts(includeInferred = it) },
                             sources = container.shownSources,
+                            trashCloud = container::trashCloud,
                         )
                     },
                     onOpenMedia = { onOpenMedia(it, null) },
@@ -363,6 +364,7 @@ class MainActivity : ComponentActivity() {
                             container.markMedia, container.manageCollections, container.mediaFormatProbe,
                             container.browseMap, container.manageAnnotations, container.editMetadata, container.writeMetadataToFile,
                             container.askLibrary, container.locationHistory, container.prepareShare, container.sharingSettings,
+                            trashCloud = container::trashCloud,
                         )
                     },
                     onBack,

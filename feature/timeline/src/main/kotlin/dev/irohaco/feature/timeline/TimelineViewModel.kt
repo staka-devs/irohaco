@@ -61,6 +61,8 @@ class TimelineViewModel(
     val placeCounts: suspend (includeInferred: Boolean) -> Map<String, Int> = { emptyMap() },
     /** This device and the connected accounts, which the side sheet shows or hides (ADR-0035). */
     private val sources: ShownSources? = null,
+    /** Moves cloud photos to their services' trash and lists the accounts again (ADR-0035). */
+    private val trashCloud: suspend (List<String>) -> Unit = {},
 ) : ViewModel() {
     /** The connected accounts, listed in the side sheet under this device. */
     val accounts: StateFlow<List<CloudAccount>> = (sources?.accounts ?: flowOf(emptyList()))
@@ -243,6 +245,18 @@ class TimelineViewModel(
             onLibraryChanged()
             if (result == FileOperationResult.DONE) clearSelection()
             _outcomes.send(Outcome(operation, result, count))
+        }
+    }
+
+    private val _cloudTrashed = Channel<CloudTrashed>(Channel.BUFFERED)
+    val cloudTrashed: Flow<CloudTrashed> = _cloudTrashed.receiveAsFlow()
+
+    /** [keepSelection] while the device's photos of the selection still wait for the system's dialog. */
+    fun trashCloud(items: List<TimelineItem>, keepSelection: Boolean) {
+        viewModelScope.launch {
+            val result = trashInCloud(trashCloud, items)
+            if (result.done && !keepSelection) clearSelection()
+            _cloudTrashed.send(result)
         }
     }
 

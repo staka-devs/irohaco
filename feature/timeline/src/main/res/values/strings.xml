@@ -474,5 +474,16 @@
     <string name="timeline_sources_dropbox">Dropbox</string>
     <string name="timeline_sources_onedrive">OneDrive</string>
     <string name="timeline_sources_pcloud">pCloud</string>
-    <string name="timeline_cloud_unsupported">Changing or deleting cloud photos is not available here yet</string>
+    <string name="timeline_cloud_unsupported">Moving or changing cloud photos is not available here yet</string>
+    <plurals name="timeline_cloud_trash_confirm">
+        <item quantity="one">Move this cloud photo to its service&#8217;s trash?</item>
+        <item quantity="other">Move %d cloud photos to their services&#8217; trash?</item>
+    </plurals>
+    <string name="timeline_cloud_trash_note">You can restore them from the trash in Google Drive or Dropbox.</string>
+    <string name="timeline_cloud_trash_action">Move to trash</string>
+    <plurals name="timeline_cloud_trashed">
+        <item quantity="one">Moved %d to the cloud trash</item>
+        <item quantity="other">Moved %d to the cloud trash</item>
+    </plurals>
+    <string name="timeline_cloud_trash_failed">Could not move to the cloud trash. If this keeps happening, reconnect the account in Settings.</string>
 </resources>

@@ -85,4 +85,21 @@ class HttpCloudLibraryTest {
         reply("""{"error":"expired"}""", status = 401)
         assertFailsWith<IOException> { library.original(CloudService.DROPBOX, access, "id:1") }
     }
+
+    @Test
+    fun `trashing sends the file to each service's trash, and a refused request is an IOException`() = runTest {
+        reply("{}")
+        library.trash(CloudService.GOOGLE_DRIVE, access, "a b")
+        assertEquals("https://www.googleapis.com/drive/v3/files/a%20b", sent[0].url)
+        assertEquals("PATCH", sent[0].headers["X-HTTP-Method-Override"])
+        assertEquals("""{"trashed":true}""", sent[0].body)
+
+        reply("{}")
+        library.trash(CloudService.DROPBOX, access, "id:1")
+        assertEquals("https://api.dropboxapi.com/2/files/delete_v2", sent[1].url)
+        assertEquals("""{"path":"id:1"}""", sent[1].body)
+
+        reply("""{"error":"missing_scope"}""", status = 401)
+        assertFailsWith<IOException> { library.trash(CloudService.DROPBOX, access, "id:1") }
+    }
 }

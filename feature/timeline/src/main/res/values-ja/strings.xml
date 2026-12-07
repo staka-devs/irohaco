@@ -463,5 +463,16 @@
     <string name="timeline_sources_dropbox">Dropbox</string>
     <string name="timeline_sources_onedrive">OneDrive</string>
     <string name="timeline_sources_pcloud">pCloud</string>
-    <string name="timeline_cloud_unsupported">クラウドの写真は、まだここで変更や削除ができません</string>
+    <string name="timeline_cloud_unsupported">クラウドの写真は、まだここで移動や変更ができません</string>
+    <plurals name="timeline_cloud_trash_confirm">
+        <item quantity="one">クラウドの写真 %d 件を、サービスのゴミ箱へ移しますか？</item>
+        <item quantity="other">クラウドの写真 %d 件を、サービスのゴミ箱へ移しますか？</item>
+    </plurals>
+    <string name="timeline_cloud_trash_note">Google ドライブや Dropbox のゴミ箱から元に戻せます。</string>
+    <string name="timeline_cloud_trash_action">ゴミ箱へ移す</string>
+    <plurals name="timeline_cloud_trashed">
+        <item quantity="one">%d件をクラウドのゴミ箱へ移しました</item>
+        <item quantity="other">%d件をクラウドのゴミ箱へ移しました</item>
+    </plurals>
+    <string name="timeline_cloud_trash_failed">クラウドのゴミ箱へ移せませんでした。続くときは、設定でアカウントをつなぎ直してください。</string>
 </resources>

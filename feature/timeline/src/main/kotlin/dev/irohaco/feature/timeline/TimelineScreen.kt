@@ -154,7 +154,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
-import dev.irohaco.core.application.CloudUri
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -232,7 +231,7 @@ fun TimelineScreen(
     }
     val cloudMessage = stringResource(R.string.timeline_cloud_unsupported)
     fun withWriteGrant(items: List<TimelineItem>, action: () -> Unit) {
-        // shortcut: cloud photos cannot be moved, renamed or trashed yet; send them to the service's API as ADR-0035 decides.
+        // shortcut: cloud photos cannot be moved or renamed yet; send them to the service's API as ADR-0035 decides.
         if (items.any { it.inCloud() }) {
             scope.launch { snackbar.showSnackbar(cloudMessage) }
             return
@@ -242,6 +241,19 @@ fun TimelineScreen(
     }
     LaunchedEffect(viewModel) {
         viewModel.outcomes.collect { snackbar.showSnackbar(outcomeMessage(resources, it)) }
+    }
+    LaunchedEffect(viewModel) { viewModel.cloudTrashed.collect { snackbar.showSnackbar(it.message(resources)) } }
+    var cloudTrash by remember { mutableStateOf<List<TimelineItem>>(emptyList()) }
+    if (cloudTrash.isNotEmpty()) {
+        CloudTrashDialog(cloudTrash.count { it.inCloud() }, onDismiss = { cloudTrash = emptyList() }) {
+            val (cloud, device) = cloudTrash.partition { it.inCloud() }
+            cloudTrash = emptyList()
+            viewModel.trashCloud(cloud, keepSelection = device.isNotEmpty())
+            if (device.isNotEmpty()) {
+                trashed = device.map { Uri.parse(it.contentUri) }
+                trash.launch(trashRequest(context, trashed, trashed = true))
+            }
+        }
     }
     val pinchHint = stringResource(R.string.timeline_pinch_hint)
     val hasAccess = access.images != LibraryAccess.NONE || access.videos != LibraryAccess.NONE
@@ -318,7 +330,7 @@ fun TimelineScreen(
         onShare = rememberShareAction(viewModel.sharing) { context.startActivity(shareIntent(it)) },
         onTrash = onTrash@{ items ->
             if (items.any { it.inCloud() }) {
-                scope.launch { snackbar.showSnackbar(cloudMessage) }
+                cloudTrash = items
                 return@onTrash
             }
             trashed = items.map { Uri.parse(it.contentUri) }
@@ -386,9 +398,6 @@ private fun outcomeMessage(resources: Resources, outcome: TimelineViewModel.Outc
         FileOperationResult.NAME_TAKEN -> resources.getString(R.string.timeline_name_taken)
         FileOperationResult.FAILED -> resources.getString(R.string.timeline_operation_failed)
     }
-
-/** A cloud photo (ADR-0035): the system's dialogs to change or trash a file take only the device's own. */
-internal fun TimelineItem.inCloud() = contentUri.startsWith("${CloudUri.SCHEME}://")
 
 /** The system dialog that lets this app change files other apps own (GAL-005). */
 internal fun writeRequest(context: Context, uris: List<Uri>): IntentSenderRequest =
