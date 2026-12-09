@@ -436,35 +436,39 @@ private fun SearchPage(
                 }
                 // A field shaped like a search bar, not a SearchBar: the results show below it on this screen, and a
                 // collapsed SearchBar keeps the keyboard away until it expands to a full-screen bar of its own.
-                TextField(
-                    state = text,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(stringResource(R.string.search_placeholder)) },
-                    leadingIcon = {
-                        if (onBackToChat != null) {
-                            IconButton(onClick = onBackToChat) { Icon(painterResource(IrohacoIcons.ArrowBack), stringResource(R.string.search_back_to_chat)) }
-                        } else {
-                            IconButton(onClick = onOpenSources) { Icon(painterResource(IrohacoIcons.Menu), stringResource(R.string.timeline_sources_open)) }
-                        }
-                    },
-                    trailingIcon = {
-                        Row {
-                            IconButton(onClick = { tuning = true }) { Icon(painterResource(IrohacoIcons.Tune), stringResource(R.string.search_options)) }
-                            IconButton(onClick = onOpenSettings) { Icon(painterResource(IrohacoIcons.Settings), stringResource(R.string.timeline_settings)) }
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    onKeyboardAction = { onSearch(text.text.toString()) },
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    shape = SearchBarDefaults.inputFieldShape,
-                    colors = SearchBarDefaults.inputFieldColors().copy(
-                        focusedContainerColor = SearchBarDefaults.colors().containerColor,
-                        unfocusedContainerColor = SearchBarDefaults.colors().containerColor,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        disabledIndicatorColor = Color.Transparent,
-                    ),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // The place picker sits outside the field, as menus beside a search bar usually do.
+                    IconButton(onClick = onOpenSources) { Icon(painterResource(IrohacoIcons.Menu), stringResource(R.string.timeline_sources_open)) }
+                    TextField(
+                        state = text,
+                        modifier = Modifier.weight(1f),
+                        placeholder = { Text(stringResource(R.string.search_placeholder)) },
+                        leadingIcon = {
+                            if (onBackToChat != null) {
+                                IconButton(onClick = onBackToChat) { Icon(painterResource(IrohacoIcons.ArrowBack), stringResource(R.string.search_back_to_chat)) }
+                            } else {
+                                Icon(painterResource(IrohacoIcons.Search), null)
+                            }
+                        },
+                        trailingIcon = {
+                            Row {
+                                IconButton(onClick = { tuning = true }) { Icon(painterResource(IrohacoIcons.Tune), stringResource(R.string.search_options)) }
+                                IconButton(onClick = onOpenSettings) { Icon(painterResource(IrohacoIcons.Settings), stringResource(R.string.timeline_settings)) }
+                            }
+                        },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        onKeyboardAction = { onSearch(text.text.toString()) },
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        shape = SearchBarDefaults.inputFieldShape,
+                        colors = SearchBarDefaults.inputFieldColors().copy(
+                            focusedContainerColor = SearchBarDefaults.colors().containerColor,
+                            unfocusedContainerColor = SearchBarDefaults.colors().containerColor,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            disabledIndicatorColor = Color.Transparent,
+                        ),
+                    )
+                }
             }
             // Asking AI is a way of its own beside the search, not hidden in the bar.
             if (onOpenAsk != null && ui.results == null) item(span = { GridItemSpan(maxLineSpan) }) { AskEntry(onOpenAsk) }

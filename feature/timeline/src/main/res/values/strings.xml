@@ -258,7 +258,7 @@
     <string name="timeline_distance_farther">Farther than %1$s km</string>
     <string name="timeline_distance_none">No place</string>
     <string name="timeline_unrated">No rating</string>
-    <string name="search_placeholder">Search by what is in the photo, or its text</string>
+    <string name="search_placeholder">Search by things or text</string>
     <string name="search_options">Search options</string>
     <string name="search_all_kinds">All kinds</string>
     <string name="search_by_meaning_hint">Find by what is in the photo (embedding)</string>
