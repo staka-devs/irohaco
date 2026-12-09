@@ -12,7 +12,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -24,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -42,6 +47,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dev.irohaco.core.application.GetTimelinePage
 import dev.irohaco.core.application.ManageCollections
+import dev.irohaco.core.application.ShownSources
+import dev.irohaco.core.contracts.CloudAccount
 import dev.irohaco.core.contracts.Album
 import dev.irohaco.core.contracts.TimelineQuery
 import dev.irohaco.core.contracts.Tag
@@ -52,21 +59,47 @@ import dev.irohaco.core.designsystem.theme.IrohacoTheme
 import dev.irohaco.core.designsystem.tokens.IrohacoSpacing
 import dev.irohaco.core.domain.isValidName
 import dev.irohaco.feature.timeline.R
+import dev.irohaco.feature.timeline.SourcesSheet
 import dev.irohaco.feature.timeline.TagSearch
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class AlbumsViewModel(getPage: GetTimelinePage, private val collections: ManageCollections) : ViewModel() {
-    val albums: StateFlow<List<Album>> = collections.albums().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+@OptIn(ExperimentalCoroutinesApi::class)
+class AlbumsViewModel(
+    getPage: GetTimelinePage,
+    private val collections: ManageCollections,
+    /** The place the cards count, shared with the other tabs (ADR-0035); null counts everywhere. */
+    private val sources: ShownSources? = null,
+) : ViewModel() {
+    val accounts: StateFlow<List<CloudAccount>> = (sources?.accounts ?: flowOf(emptyList()))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val tags: StateFlow<List<Tag>> = collections.tags().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val place: StateFlow<String> = (sources?.place ?: flowOf(TimelineQuery.DEVICE))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TimelineQuery.DEVICE)
+
+    fun setPlace(place: String) {
+        viewModelScope.launch { sources?.setPlace(place) }
+    }
+
+    private val shownPlace: Flow<String?> = sources?.place ?: flowOf(null)
+
+    val albums: StateFlow<List<Album>> = shownPlace.flatMapLatest { collections.albums(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val tags: StateFlow<List<Tag>> = shownPlace.flatMapLatest { collections.tags(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** The favorites as an album card: count and the first item as cover. */
-    val favorites: StateFlow<Album?> = getPage.changes().map {
-        val query = MediaList.Favorites.query(TimelineQuery())
+    val favorites: StateFlow<Album?> = combine(getPage.changes(), sources?.hidden ?: flowOf(emptySet())) { _, hidden ->
+        val query = MediaList.Favorites.query(TimelineQuery(hiddenSources = hidden))
         Album(FAVORITES, "", getPage.count(query), getPage(0, 1, query).firstOrNull()?.contentUri)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -85,7 +118,9 @@ fun AlbumsScreen(viewModel: AlbumsViewModel, onOpen: (MediaList) -> Unit, onOpen
     val albums by viewModel.albums.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val tags by viewModel.tags.collectAsStateWithLifecycle()
-    AlbumsContent(favorites, albums, onOpen, onOpenSettings, onCreate = viewModel::create, tags = tags)
+    val accounts by viewModel.accounts.collectAsStateWithLifecycle()
+    val place by viewModel.place.collectAsStateWithLifecycle()
+    AlbumsContent(favorites, albums, onOpen, onOpenSettings, onCreate = viewModel::create, tags = tags, accounts = accounts, place = place, onPlace = viewModel::setPlace)
 }
 
 @Composable
@@ -96,6 +131,36 @@ internal fun AlbumsContent(
     onOpenSettings: () -> Unit,
     onCreate: (String) -> Unit,
     tags: List<Tag> = emptyList(),
+    accounts: List<CloudAccount> = emptyList(),
+    place: String = TimelineQuery.DEVICE,
+    onPlace: (String) -> Unit = {},
+) {
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val drawerScope = rememberCoroutineScope()
+    BackHandler(enabled = drawer.isOpen) { drawerScope.launch { drawer.close() } }
+    ModalNavigationDrawer(
+        drawerContent = {
+            SourcesSheet(accounts, place, { onPlace(it); drawerScope.launch { drawer.close() } }) {
+                drawerScope.launch { drawer.close() }
+                onOpenSettings()
+            }
+        },
+        drawerState = drawer,
+        gesturesEnabled = drawer.isOpen,
+    ) {
+        AlbumsPage(favorites, albums, onOpen, onOpenSettings, onCreate, tags, onOpenSources = { drawerScope.launch { drawer.open() } })
+    }
+}
+
+@Composable
+private fun AlbumsPage(
+    favorites: Album?,
+    albums: List<Album>,
+    onOpen: (MediaList) -> Unit,
+    onOpenSettings: () -> Unit,
+    onCreate: (String) -> Unit,
+    tags: List<Tag>,
+    onOpenSources: () -> Unit,
 ) {
     var creating by rememberSaveable { mutableStateOf(false) }
     var findingTag by rememberSaveable { mutableStateOf(false) }
@@ -117,6 +182,9 @@ internal fun AlbumsContent(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.albums_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onOpenSources) { Icon(painterResource(IrohacoIcons.Menu), stringResource(R.string.timeline_sources_open)) }
+                },
                 actions = {
                     IconButton(onClick = onOpenSettings) {
                         Icon(painterResource(IrohacoIcons.Settings), stringResource(R.string.timeline_settings))

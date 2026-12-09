@@ -456,7 +456,6 @@
     <string name="details_remove_tag_confirm">外す</string>
     <string name="timeline_sources_title">表示する場所</string>
     <string name="timeline_sources_open">表示する場所を選ぶ</string>
-    <string name="timeline_sources_all">すべて</string>
     <string name="timeline_sources_device">この端末</string>
     <string name="timeline_sources_add">アカウントを追加</string>
     <string name="timeline_sources_google_drive">Google ドライブ</string>

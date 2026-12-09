@@ -39,17 +39,21 @@ object CloudUri {
     }
 }
 
-/** The places the Photos tab and the search show (ADR-0035): this device and each connected account, chosen in a side sheet. */
+/** The one place the tabs show (ADR-0035): this device or one connected account, chosen in a side sheet. */
 class ShownSources(private val settings: LibrarySettings, accounts: CloudAccounts) {
     val accounts: Flow<List<CloudAccount>> = accounts.accounts()
 
-    /** The hidden places that are still connected; never all of them, so a removed account cannot leave the tab empty. */
-    val hidden: Flow<Set<String>> = combine(settings.hiddenSources, this.accounts) { hidden, list ->
-        val all = list.mapTo(mutableSetOf(TimelineQuery.DEVICE)) { it.volumeId }
-        (hidden intersect all).takeIf { it != all } ?: emptySet()
+    /** The chosen place, or this device once its account is removed. */
+    val place: Flow<String> = combine(settings.shownPlace, this.accounts) { place, list ->
+        place.takeIf { p -> list.any { it.volumeId == p } } ?: TimelineQuery.DEVICE
     }.distinctUntilChanged()
 
-    suspend fun setHidden(hidden: Set<String>) = settings.setHiddenSources(hidden)
+    /** Every other connected place, for [TimelineQuery.hiddenSources]. */
+    val hidden: Flow<Set<String>> = combine(place, this.accounts) { place, list ->
+        list.mapTo(mutableSetOf(TimelineQuery.DEVICE)) { it.volumeId } - place
+    }.distinctUntilChanged()
+
+    suspend fun setPlace(place: String) = settings.setShownPlace(place)
 }
 
 /**

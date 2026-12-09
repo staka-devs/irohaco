@@ -89,24 +89,26 @@ class CloudCatalogTest {
     }
 
     @Test
-    fun `a hidden place no longer connected drops out, and hiding every place shows them all`() = runTest {
-        val stored = MutableStateFlow(setOf("v1", "gone"))
+    fun `one place is shown and every other hidden, and a removed account falls back to this device`() = runTest {
+        val stored = MutableStateFlow("v1")
         val shown = ShownSources(Settings(stored), accounts)
 
+        assertEquals("v1", shown.place.first())
+        assertEquals(setOf(TimelineQuery.DEVICE), shown.hidden.first())
+        stored.value = "gone"
+        assertEquals(TimelineQuery.DEVICE, shown.place.first())
         assertEquals(setOf("v1"), shown.hidden.first())
-        stored.value = setOf("v1", TimelineQuery.DEVICE)
-        assertEquals(emptySet(), shown.hidden.first())
     }
 
-    private class Settings(private val stored: MutableStateFlow<Set<String>>) : LibrarySettings {
+    private class Settings(private val stored: MutableStateFlow<String>) : LibrarySettings {
         override val excludedFolders = emptyFlow<Set<FolderRef>>()
         override suspend fun setExcluded(folder: FolderRef, excluded: Boolean) = Unit
         override val pinnedFolders = emptyFlow<List<FolderRef>>()
         override suspend fun setPinnedFolders(folders: List<FolderRef>) = Unit
         override val libraryLayout = emptyFlow<LibraryLayout>()
         override suspend fun setLibraryLayout(layout: LibraryLayout) = Unit
-        override val hiddenSources: Flow<Set<String>> = stored
-        override suspend fun setHiddenSources(sources: Set<String>) { stored.value = sources }
+        override val shownPlace: Flow<String> = stored
+        override suspend fun setShownPlace(place: String) { stored.value = place }
     }
 
     private fun file(id: String) = CloudFile(id, "$id.jpg", "/Photos", "image/jpeg", 10, modifiedAtMs = 5, takenAtMs = null)

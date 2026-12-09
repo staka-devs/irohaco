@@ -361,7 +361,7 @@ fun TimelineScreen(
         query = query,
         tags = tags,
         accounts = accounts,
-        onHiddenSources = viewModel::setHiddenSources,
+        onSource = viewModel::setPlace,
         onQueryChange = viewModel::setQuery,
         scrollToTop = viewModel.scrollToTop,
         grouping = grouping,
@@ -468,7 +468,7 @@ internal fun TimelineContent(
     tags: List<Tag> = emptyList(),
     /** The connected accounts the side sheet lists under this device (ADR-0035). */
     accounts: List<CloudAccount> = emptyList(),
-    onHiddenSources: (Set<String>) -> Unit = {},
+    onSource: (String) -> Unit = {},
 ) {
     var sorting by rememberSaveable { mutableStateOf(false) }
     if (sorting) SortSheet(query, onQueryChange, onDismiss = { sorting = false }, grouping = grouping, onGrouping = onGrouping, tags = tags)
@@ -478,7 +478,7 @@ internal fun TimelineContent(
     // Swiping opens it only from the button, so the grid's own drags and the system's back gesture stay as they are.
     ModalNavigationDrawer(
         drawerContent = {
-            SourcesSheet(accounts, query.hiddenSources, onHiddenSources) {
+            SourcesSheet(accounts, shownPlace(accounts, query.hiddenSources), { onSource(it); drawerScope.launch { drawer.close() } }) {
                 drawerScope.launch { drawer.close() }
                 onOpenSettings()
             }

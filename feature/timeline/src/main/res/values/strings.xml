@@ -467,7 +467,6 @@
     <string name="details_remove_tag_confirm">Take off</string>
     <string name="timeline_sources_title">Shown places</string>
     <string name="timeline_sources_open">Choose places to show</string>
-    <string name="timeline_sources_all">All</string>
     <string name="timeline_sources_device">This device</string>
     <string name="timeline_sources_add">Add an account</string>
     <string name="timeline_sources_google_drive">Google Drive</string>

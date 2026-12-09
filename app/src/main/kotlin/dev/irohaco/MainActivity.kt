@@ -244,7 +244,7 @@ class MainActivity : ComponentActivity() {
                     onPlace = onOpenLocationHistory,
                 )
                 TopLevelDestination.ALBUMS -> AlbumsScreen(
-                    viewModel { AlbumsViewModel(container.getTimelinePage, container.manageCollections) },
+                    viewModel { AlbumsViewModel(container.getTimelinePage, container.manageCollections, container.shownSources) },
                     onOpen = onOpenList,
                     onOpenSettings = onOpenSettings,
                 )

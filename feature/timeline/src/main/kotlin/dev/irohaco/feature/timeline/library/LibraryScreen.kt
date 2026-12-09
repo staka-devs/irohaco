@@ -68,8 +68,6 @@ import dev.irohaco.core.designsystem.theme.IrohacoTheme
 import dev.irohaco.core.designsystem.tokens.IrohacoSpacing
 import dev.irohaco.feature.timeline.R
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.combine
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
@@ -88,20 +86,17 @@ class LibraryViewModel(
     private val browse: BrowseLibrary,
     reconcile: ReconcileIdentity? = null,
     /** The connected accounts, one of which the side sheet can show instead of this device (ADR-0035). */
-    sources: ShownSources? = null,
+    private val sources: ShownSources? = null,
 ) : ViewModel() {
     val accounts: StateFlow<List<CloudAccount>> = (sources?.accounts ?: flowOf(emptyList()))
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    // shortcut: the place the folders show is kept only while the app runs; save it in the settings if users ask.
-    private val _place = MutableStateFlow(TimelineQuery.DEVICE)
-
-    /** This device or one account's volume id; a removed account falls back to this device. */
-    val place: StateFlow<String> = combine(_place, accounts) { place, list -> place.takeIf { p -> list.any { it.volumeId == p } } ?: TimelineQuery.DEVICE }
+    /** This device or one account's volume id, the same place as the other tabs. */
+    val place: StateFlow<String> = (sources?.place ?: flowOf(TimelineQuery.DEVICE))
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TimelineQuery.DEVICE)
 
     fun setPlace(place: String) {
-        _place.value = place
+        viewModelScope.launch { sources?.setPlace(place) }
     }
 
     val candidateCount: StateFlow<Int> = (reconcile?.pending()?.map { it.size } ?: flowOf(0))
@@ -237,13 +232,12 @@ internal fun LibraryContent(
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val drawerScope = rememberCoroutineScope()
     BackHandler(enabled = drawer.isOpen) { drawerScope.launch { drawer.close() } }
-    val places = listOf(TimelineQuery.DEVICE) + accounts.map { it.volumeId }
     ModalNavigationDrawer(
         drawerContent = {
-            SourcesSheet(accounts, places.toSet() - place, { hidden -> (places - hidden).firstOrNull()?.let(onPlace) }, single = true, onAddAccount = {
+            SourcesSheet(accounts, place, { onPlace(it); drawerScope.launch { drawer.close() } }) {
                 drawerScope.launch { drawer.close() }
                 onOpenSettings()
-            })
+            }
         },
         drawerState = drawer,
         gesturesEnabled = drawer.isOpen,

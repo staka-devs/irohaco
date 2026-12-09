@@ -104,6 +104,7 @@ import dev.irohaco.core.designsystem.tokens.IrohacoSpacing
 import dev.irohaco.core.domain.MediaKind
 import dev.irohaco.feature.timeline.R
 import dev.irohaco.feature.timeline.SourcesSheet
+import dev.irohaco.feature.timeline.shownPlace
 import dev.irohaco.feature.timeline.TagFilterChips
 import dev.irohaco.feature.timeline.badgeIcon
 import dev.irohaco.feature.timeline.formatDuration
@@ -210,8 +211,8 @@ class SearchViewModel(
     val hiddenSources: StateFlow<Set<String>> = (sources?.hidden ?: flowOf(emptySet()))
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
-    fun setHiddenSources(hidden: Set<String>) {
-        viewModelScope.launch { sources?.setHidden(hidden) }
+    fun setPlace(place: String) {
+        viewModelScope.launch { sources?.setPlace(place) }
     }
 
     init {
@@ -314,7 +315,7 @@ fun SearchScreen(
         tags = tags,
         accounts = accounts,
         hiddenSources = hidden,
-        onHiddenSources = viewModel::setHiddenSources,
+        onSource = viewModel::setPlace,
         onDates = viewModel::showDates,
         onTags = viewModel::showTags,
         onToggleInferredPlaces = viewModel::toggleInferredPlaces,
@@ -366,7 +367,7 @@ internal fun SearchContent(
     onBackToChat: (() -> Unit)? = null,
     accounts: List<CloudAccount> = emptyList(),
     hiddenSources: Set<String> = emptySet(),
-    onHiddenSources: (Set<String>) -> Unit = {},
+    onSource: (String) -> Unit = {},
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val drawerScope = rememberCoroutineScope()
@@ -374,7 +375,7 @@ internal fun SearchContent(
     // Opens only from the menu button, so a sideways swipe on the chips still scrolls them.
     ModalNavigationDrawer(
         drawerContent = {
-            SourcesSheet(accounts, hiddenSources, onHiddenSources) {
+            SourcesSheet(accounts, shownPlace(accounts, hiddenSources), { onSource(it); drawerScope.launch { drawer.close() } }) {
                 drawerScope.launch { drawer.close() }
                 onOpenSettings()
             }

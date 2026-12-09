@@ -50,6 +50,9 @@ class RoomCollectionsStoreTest {
         store.addTag(listOf("b", "c"), "Trip")
         store.addTag(listOf("a"), "beach")
         assertEquals(listOf("beach" to 1, "Trip" to 3), store.tags().first().map { it.name to it.itemCount })
+        // Counted in one place: these are all on the device, none in an account.
+        assertEquals(listOf(1, 3), store.tags(TimelineQuery.DEVICE).first().map { it.itemCount })
+        assertEquals(listOf(0, 0), store.tags("cloud").first().map { it.itemCount })
         val trip = store.tags().first().single { it.name == "Trip" }.tagId
         assertEquals(listOf("beach", "Trip"), store.tagsOf("a").first().map { it.name })
 
@@ -75,6 +78,8 @@ class RoomCollectionsStoreTest {
         assertEquals(listOf("c", "a", "b"), timeline.page(query, 0, 10).map { it.assetId })
         assertEquals(2, timeline.indexOf(query, "b"))
         assertEquals(listOf(Album(album, "Holiday", 3, "content://media/3")), store.albums().first())
+        assertEquals(listOf(Album(album, "Holiday", 3, "content://media/3")), store.albums(TimelineQuery.DEVICE).first())
+        assertEquals(listOf(Album(album, "Holiday", 0, null)), store.albums("cloud").first())
 
         RoomCatalogStore(db).apply(CatalogChanges(observedAtMs = 2, availability = mapOf("s-c" to AssetAvailability.OFFLINE)))
         assertEquals(listOf(Album(album, "Holiday", 2, "content://media/1")), store.albums().first())

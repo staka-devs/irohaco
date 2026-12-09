@@ -258,7 +258,8 @@ data class Album(val albumId: String, val title: String, val itemCount: Int, val
 
 /** Tags and user albums (PRD GAL-007). Both point at assets, so they survive moves and unplugged cards. */
 interface CollectionsStore {
-    fun tags(): Flow<List<Tag>>
+    /** Every tag; with [place], counting only the items there. */
+    fun tags(place: String? = null): Flow<List<Tag>>
 
     fun tagsOf(assetId: String): Flow<List<Tag>>
 
@@ -271,7 +272,8 @@ interface CollectionsStore {
     suspend fun deleteTag(tagId: String)
 
     /** Counts and covers come from available media only. */
-    fun albums(): Flow<List<Album>>
+    /** Every album; with [place], counting and covering with only the items there. */
+    fun albums(place: String? = null): Flow<List<Album>>
 
     suspend fun createAlbum(title: String): String
 

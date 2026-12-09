@@ -68,8 +68,8 @@ class TimelineViewModel(
     val accounts: StateFlow<List<CloudAccount>> = (sources?.accounts ?: flowOf(emptyList()))
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun setHiddenSources(hidden: Set<String>) {
-        viewModelScope.launch { sources?.setHidden(hidden) }
+    fun setPlace(place: String) {
+        viewModelScope.launch { sources?.setPlace(place) }
     }
 
     private var source: TimelineCellPagingSource? = null
