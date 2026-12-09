@@ -49,7 +49,7 @@ internal fun SourcesSheet(accounts: List<CloudAccount>, place: String, onPlace: 
                 onClick = { onPlace(id) },
             )
             Place(TimelineQuery.DEVICE, IrohacoIcons.Smartphone, stringResource(R.string.timeline_sources_device), null)
-            accounts.forEach { Place(it.volumeId, IrohacoIcons.Cloud, it.name, stringResource(it.service.label())) }
+            accounts.forEach { Place(it.volumeId, it.service.icon(), it.name, stringResource(it.service.label())) }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             NavigationDrawerItem(
                 label = { Text(stringResource(R.string.timeline_sources_add)) },
@@ -64,6 +64,14 @@ internal fun SourcesSheet(accounts: List<CloudAccount>, place: String, onPlace: 
 /** The place left shown by [hidden], which hides every place but one. */
 internal fun shownPlace(accounts: List<CloudAccount>, hidden: Set<String>): String =
     (listOf(TimelineQuery.DEVICE) + accounts.map { it.volumeId }).firstOrNull { it !in hidden } ?: TimelineQuery.DEVICE
+
+/** Each service's own mark as a line icon, so the accounts tell apart at a glance. */
+internal fun CloudService.icon() = when (this) {
+    CloudService.GOOGLE_DRIVE -> IrohacoIcons.GoogleDrive
+    CloudService.DROPBOX -> IrohacoIcons.Dropbox
+    CloudService.ONEDRIVE -> IrohacoIcons.OneDrive
+    CloudService.PCLOUD -> IrohacoIcons.PCloud
+}
 
 internal fun CloudService.label() = when (this) {
     CloudService.GOOGLE_DRIVE -> R.string.timeline_sources_google_drive
@@ -80,6 +88,8 @@ private fun SourcesSheetPreview() {
             accounts = listOf(
                 CloudAccount("v1", CloudService.GOOGLE_DRIVE, "me@example.com", VolumeState.ONLINE),
                 CloudAccount("v2", CloudService.DROPBOX, "Me", VolumeState.ONLINE),
+                CloudAccount("v3", CloudService.ONEDRIVE, "me@example.org", VolumeState.ONLINE),
+                CloudAccount("v4", CloudService.PCLOUD, "me@example.net", VolumeState.ONLINE),
             ),
             place = "v1",
             onPlace = {},

@@ -63,6 +63,10 @@ object IrohacoIcons {
     @DrawableRes val Menu = R.drawable.ic_menu
     @DrawableRes val Smartphone = R.drawable.ic_smartphone
     @DrawableRes val Cloud = R.drawable.ic_cloud
+    @DrawableRes val GoogleDrive = R.drawable.ic_google_drive
+    @DrawableRes val Dropbox = R.drawable.ic_dropbox
+    @DrawableRes val OneDrive = R.drawable.ic_onedrive
+    @DrawableRes val PCloud = R.drawable.ic_pcloud
     @DrawableRes val Download = R.drawable.ic_download
     @DrawableRes val Pause = R.drawable.ic_pause
     @DrawableRes val Tune = R.drawable.ic_tune

@@ -76,6 +76,7 @@ import dev.irohaco.core.application.ShownSources
 import dev.irohaco.core.contracts.CloudAccount
 import dev.irohaco.core.contracts.TimelineQuery
 import dev.irohaco.feature.timeline.SourcesSheet
+import dev.irohaco.feature.timeline.icon
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -246,6 +247,7 @@ internal fun LibraryContent(
             folders?.filter { if (place == TimelineQuery.DEVICE) it.accountName == null else it.folder.volumeId == place },
             excluded, onOpenFolder, onOpenSettings, candidates, onOpenCandidates, onOpenTrash, onOpenMap, onOpenLocationHistory,
             pinned, onMovePinned, onUnpin, layout, onLayout, onOpenSources = { drawerScope.launch { drawer.open() } },
+            serviceIcons = accounts.associate { it.volumeId to it.service.icon() },
         )
     }
 }
@@ -267,6 +269,7 @@ private fun LibraryPage(
     layout: LibraryLayout,
     onLayout: (LibraryLayout) -> Unit,
     onOpenSources: () -> Unit,
+    serviceIcons: Map<String, Int> = emptyMap(),
 ) {
     // Expanded folders as "volume NUL path"; saved so rotation keeps the tree as it was.
     val expanded = rememberSaveable(saver = listSaver<MutableState<Set<String>>, String>({ it.value.toList() }, { mutableStateOf(it.toSet()) })) {
@@ -336,6 +339,7 @@ private fun LibraryPage(
                             },
                             onOpen = { onOpenFolder(FolderRef(volumeId, "")) },
                             accountName = volume.accountName,
+                            serviceIcon = serviceIcons[volumeId],
                         )
                     }
                     if (!volumeOpen) continue
@@ -385,6 +389,7 @@ private fun LibraryPage(
                             onToggle = {},
                             onOpen = { onOpenFolder(FolderRef(volumeId, "")) },
                             accountName = volume.accountName,
+                            serviceIcon = serviceIcons[volumeId],
                         )
                     }
                     // The top-level folders; deeper ones open from their parent, and the volume's own files from the volume.
@@ -545,6 +550,7 @@ private fun VolumeNode(
     onToggle: () -> Unit,
     onOpen: () -> Unit,
     accountName: String? = null,
+    serviceIcon: Int? = null,
 ) {
     val label = volumeLabel(volumeName, accountName)
     ListItem(
@@ -558,7 +564,7 @@ private fun VolumeNode(
         leadingContent = {
             val icon = when {
                 offline -> IrohacoIcons.SdCardAlert
-                accountName != null -> IrohacoIcons.Cloud
+                accountName != null -> serviceIcon ?: IrohacoIcons.Cloud
                 else -> IrohacoIcons.Folder
             }
             Icon(painterResource(icon), contentDescription = null)
