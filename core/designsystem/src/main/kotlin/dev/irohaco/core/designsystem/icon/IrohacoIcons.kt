@@ -67,6 +67,11 @@ object IrohacoIcons {
     @DrawableRes val Dropbox = R.drawable.ic_dropbox
     @DrawableRes val OneDrive = R.drawable.ic_onedrive
     @DrawableRes val PCloud = R.drawable.ic_pcloud
+    @DrawableRes val LogoClaude = R.drawable.ic_logo_claude
+    @DrawableRes val LogoOpenAi = R.drawable.ic_logo_openai
+    @DrawableRes val LogoGemini = R.drawable.ic_logo_gemini
+    @DrawableRes val LogoGemma = R.drawable.ic_logo_gemma
+    @DrawableRes val LogoLiquid = R.drawable.ic_logo_liquid
     @DrawableRes val Download = R.drawable.ic_download
     @DrawableRes val Pause = R.drawable.ic_pause
     @DrawableRes val Tune = R.drawable.ic_tune

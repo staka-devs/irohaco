@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Liquid AI mark from Lobe Icons, MIT License, Copyright (c) 2023 LobeHub. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:fillColor="@android:color/white"
+      android:fillType="evenOdd"
+      android:pathData="M12.028 8.546 l-.008 .005 3.03 5.25 a3.94 3.94 0 0 1 .643 2.162 c0 .754 -.212 1.46 -.58 2.062 l6.173 -1.991 L11.63 0 9.304 3.872 l2.724 4.674 zM6.837 24 l4.85 -4.053 h-.013 c-2.219 0 -4.017 -1.784 -4.017 -3.984 0 -.794 .235 -1.534 .64 -2.156 l2.865 -4.976 -2.381 -4.087 L2 16.034 6.83 24 h.007 zM13.737 19.382 h-.001 L8.222 24 h8.182 l4.148 -6.769 -6.815 2.151 z" />
+</vector>
