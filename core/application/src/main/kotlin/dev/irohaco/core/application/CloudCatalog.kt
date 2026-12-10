@@ -7,6 +7,7 @@ import dev.irohaco.core.contracts.CloudAccount
 import dev.irohaco.core.contracts.CloudFile
 import dev.irohaco.core.contracts.CloudLibrary
 import dev.irohaco.core.contracts.CloudRevokedException
+import dev.irohaco.core.contracts.CloudService
 import dev.irohaco.core.contracts.IndexImageReader
 import dev.irohaco.core.contracts.LibrarySettings
 import dev.irohaco.core.contracts.MediaStoreEntry
@@ -67,6 +68,7 @@ class SyncCloudCatalog(
     private val store: CatalogStore,
     private val newId: () -> String,
     private val now: () -> Long,
+    private val onFailure: (CloudService, IOException) -> Unit = { _, _ -> },
 ) {
     private val running = Mutex()
     private val lastListedAt = ConcurrentHashMap<String, Long>()
@@ -91,6 +93,7 @@ class SyncCloudCatalog(
         } catch (e: CloudRevokedException) {
             return false // the account is already INACCESSIBLE
         } catch (e: IOException) {
+            onFailure(account.service, e)
             val offline = known.filter { it.availability == AssetAvailability.AVAILABLE }.associate { it.sourceId to AssetAvailability.OFFLINE }
             store.apply(CatalogChanges(now(), offlineVolumeIds = setOf(volumeId), availability = offline))
             return false
