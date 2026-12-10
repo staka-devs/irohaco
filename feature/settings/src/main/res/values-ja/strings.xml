@@ -266,4 +266,18 @@
     <string name="settings_cloud_connected">アカウントをつなぎました</string>
     <string name="settings_cloud_cancelled">ログインを取りやめました</string>
     <string name="settings_cloud_failed">アカウントをつなげませんでした。もう一度試してください。</string>
+    <string name="settings_photos_import">Google フォトから取り込む</string>
+    <string name="settings_photos_import_body">Google フォトで写真を選ぶと、この端末の Pictures/Irohaco/Google フォト に保存します。</string>
+    <string name="settings_photos_import_picking">Google フォトで写真を選んでから、戻ってください。</string>
+    <string name="settings_photos_import_saving">%2$d 件のうち %1$d 件目を保存しています…</string>
+    <string name="settings_photos_import_failed">Google フォトから取り込めませんでした。もう一度試してください。</string>
+    <plurals name="settings_photos_import_saved">
+        <item quantity="other">%d 件を取り込みました。</item>
+    </plurals>
+    <plurals name="settings_photos_import_already">
+        <item quantity="other">%d 件はすでにありました。</item>
+    </plurals>
+    <plurals name="settings_photos_import_failed_items">
+        <item quantity="other">%d 件は保存できませんでした。</item>
+    </plurals>
 </resources>

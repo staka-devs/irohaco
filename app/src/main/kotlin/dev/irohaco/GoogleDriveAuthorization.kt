@@ -23,9 +23,9 @@ internal object GoogleDriveAuthorization {
     fun available(context: Context) = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS
 
     /** Play services' answer: a token, or the consent screen to show first when [AuthorizationResult.hasResolution]. */
-    suspend fun authorize(context: Context, account: String? = null): AuthorizationResult {
+    suspend fun authorize(context: Context, account: String? = null, scope: String = DRIVE): AuthorizationResult {
         val request = AuthorizationRequest.builder()
-            .setRequestedScopes(listOf(Scope("https://www.googleapis.com/auth/drive")))
+            .setRequestedScopes(listOf(Scope(scope)))
             .apply { if (account != null) setAccount(Account(account, "com.google")) }
             .build()
         return Identity.getAuthorizationClient(context).authorize(request).await()
@@ -41,6 +41,11 @@ internal object GoogleDriveAuthorization {
         if (result.hasResolution()) throw CloudRevokedException()
         result.accessToken ?: throw IOException("No token from Play services")
     }
+
+    const val DRIVE = "https://www.googleapis.com/auth/drive"
+
+    /** Google フォト lets other apps read only the photos the user picks in its Picker (ADR-0035). */
+    const val PHOTOS_PICKER = "https://www.googleapis.com/auth/photospicker.mediaitems.readonly"
 
     private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { continuation ->
         addOnSuccessListener { continuation.resume(it) }

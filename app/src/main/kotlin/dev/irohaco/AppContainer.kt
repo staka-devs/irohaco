@@ -68,11 +68,13 @@ import dev.irohaco.core.database.RoomCatalogStore
 import dev.irohaco.core.database.RoomCloudAccountStore
 import dev.irohaco.core.application.CloudAccounts
 import dev.irohaco.core.application.CloudIndexImageReader
+import dev.irohaco.core.application.ImportGooglePhotos
 import dev.irohaco.core.application.CloudMedia
 import dev.irohaco.core.application.ShownSources
 import dev.irohaco.core.application.SyncCloudCatalog
 import dev.irohaco.core.contracts.CloudService
 import dev.irohaco.infrastructure.cloud.HttpCloudLibrary
+import dev.irohaco.infrastructure.cloud.HttpPhotosPicker
 import dev.irohaco.infrastructure.cloud.OAuthCloudAuthenticator
 import dev.irohaco.core.database.RoomCollectionsStore
 import dev.irohaco.core.database.RoomEgressGrantStore
@@ -181,6 +183,16 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
     /** Brings the connected accounts' photos into the catalog with the device's (ADR-0035). */
     val syncCloudCatalog by lazy {
         SyncCloudCatalog(cloudAccounts, cloudLibrary, RoomCatalogStore(database), { UUID.randomUUID().toString() }, System::currentTimeMillis)
+    }
+
+    /** Copies photos picked in Google フォト into the device's library (ADR-0035). */
+    val importGooglePhotos by lazy {
+        ImportGooglePhotos(HttpPhotosPicker(), AndroidMediaFiles(appContext), appContext.cacheDir, ::syncCatalog, System::currentTimeMillis)
+    }
+
+    /** Runs [importGooglePhotos] past the screen that started it, since the user leaves for Google フォト meanwhile. */
+    fun importGooglePhotos(token: String, open: (String) -> Unit) {
+        scope.launch { importGooglePhotos.invoke(token, open) }
     }
 
     /** Small copies and originals of cloud photos, for the screens and the index. */

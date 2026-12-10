@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -29,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dev.irohaco.core.application.CloudAccounts
 import dev.irohaco.core.application.CloudSignIn
+import dev.irohaco.core.application.ImportGooglePhotos
 import dev.irohaco.core.contracts.CloudAccount
 import dev.irohaco.core.contracts.CloudService
 import dev.irohaco.core.contracts.VolumeState
@@ -64,7 +66,14 @@ class CloudAccountsViewModel(private val cloud: CloudAccounts) : ViewModel() {
  * starts Google ドライブ's sign-in on the system's own screen (ADR-0035).
  */
 @Composable
-fun CloudAccountsSection(viewModel: CloudAccountsViewModel, onOpenPage: (String) -> Unit, onAuthorizeGoogle: () -> Unit) {
+fun CloudAccountsSection(
+    viewModel: CloudAccountsViewModel,
+    onOpenPage: (String) -> Unit,
+    onAuthorizeGoogle: () -> Unit,
+    photosImport: ImportGooglePhotos.State? = null,
+    onImportPhotos: () -> Unit = {},
+    onDismissImport: () -> Unit = {},
+) {
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val signIn by viewModel.signIn.collectAsStateWithLifecycle()
     CloudAccountsSettings(
@@ -74,6 +83,9 @@ fun CloudAccountsSection(viewModel: CloudAccountsViewModel, onOpenPage: (String)
         onConnect = { if (it == CloudService.GOOGLE_DRIVE) onAuthorizeGoogle() else onOpenPage(viewModel.connect(it)) },
         onDisconnect = viewModel::disconnect,
         onDismissSignIn = viewModel::dismissSignIn,
+        photosImport = photosImport,
+        onImportPhotos = onImportPhotos,
+        onDismissImport = onDismissImport,
     )
 }
 
@@ -89,6 +101,9 @@ internal fun CloudAccountsSettings(
     onConnect: (CloudService) -> Unit = {},
     onDisconnect: (String) -> Unit = {},
     onDismissSignIn: () -> Unit = {},
+    photosImport: ImportGooglePhotos.State? = null,
+    onImportPhotos: () -> Unit = {},
+    onDismissImport: () -> Unit = {},
 ) {
     val snackbar = LocalSettingsSnackbar.current
     val connected = stringResource(R.string.settings_cloud_connected)
@@ -115,8 +130,9 @@ internal fun CloudAccountsSettings(
     }
 
     SectionTitle(R.string.settings_cloud)
+    if (photosImport != null) GooglePhotosImport(photosImport, onImportPhotos, onDismissImport)
     if (services.isEmpty() && accounts.isEmpty()) {
-        ListItem { Text(stringResource(R.string.settings_cloud_unavailable), style = MaterialTheme.typography.bodyMedium) }
+        if (photosImport == null) ListItem { Text(stringResource(R.string.settings_cloud_unavailable), style = MaterialTheme.typography.bodyMedium) }
         return
     }
     accounts.forEach { account ->
@@ -142,6 +158,41 @@ internal fun CloudAccountsSettings(
             modifier = Modifier.selectable(selected = false, role = Role.Button) { adding = true },
         ) { Text(stringResource(R.string.settings_cloud_add)) }
     }
+}
+
+/** Copies photos the user picks in Google フォト to this device, the only way other apps can read them (ADR-0035). */
+@Composable
+private fun GooglePhotosImport(state: ImportGooglePhotos.State, onImport: () -> Unit, onDismiss: () -> Unit) {
+    val snackbar = LocalSettingsSnackbar.current
+    val resources = LocalContext.current.resources
+    LaunchedEffect(state) {
+        when (state) {
+            is ImportGooglePhotos.State.Done -> snackbar(
+                buildList {
+                    add(resources.getQuantityString(R.plurals.settings_photos_import_saved, state.saved, state.saved))
+                    if (state.already > 0) add(resources.getQuantityString(R.plurals.settings_photos_import_already, state.already, state.already))
+                    if (state.failed > 0) add(resources.getQuantityString(R.plurals.settings_photos_import_failed_items, state.failed, state.failed))
+                }.joinToString(" "),
+            )
+            ImportGooglePhotos.State.Failed -> snackbar(resources.getString(R.string.settings_photos_import_failed))
+            else -> return@LaunchedEffect
+        }
+        onDismiss()
+    }
+    val busy = state is ImportGooglePhotos.State.Picking || state is ImportGooglePhotos.State.Saving
+    ListItem(
+        leadingContent = { Icon(painterResource(IrohacoIcons.Download), contentDescription = null) },
+        supportingContent = {
+            Text(
+                when (state) {
+                    ImportGooglePhotos.State.Picking -> stringResource(R.string.settings_photos_import_picking)
+                    is ImportGooglePhotos.State.Saving -> stringResource(R.string.settings_photos_import_saving, state.done + 1, state.total)
+                    else -> stringResource(R.string.settings_photos_import_body)
+                },
+            )
+        },
+        modifier = Modifier.selectable(selected = false, enabled = !busy, role = Role.Button, onClick = onImport),
+    ) { Text(stringResource(R.string.settings_photos_import)) }
 }
 
 @Composable
@@ -192,6 +243,7 @@ private fun CloudAccountsPreview() {
                         CloudAccount("v2", CloudService.DROPBOX, "me@example.com", VolumeState.INACCESSIBLE),
                     ),
                     services = CloudService.entries.toSet(),
+                    photosImport = ImportGooglePhotos.State.Saving(2, 5),
                 )
             }
         }

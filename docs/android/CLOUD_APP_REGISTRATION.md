@@ -26,6 +26,15 @@ irohaco.cloud.onedrive.clientId=...
 
 `drive` は制限付きのスコープなので、一般に公開するには Google の審査を受ける。
 
+### Google フォト
+
+設定の「Google フォトから取り込む」は、Google ドライブと同じ Android の OAuth クライアント ID で、Play 開発者サービスの Authorization API から許可を求める。
+
+1. Google ドライブと同じプロジェクトで、Google Photos Picker API を有効にする。
+2. OAuth の同意画面のスコープに `photospicker.mediaitems.readonly` を加える。
+
+選んだ写真は、端末の `Pictures/Irohaco/Google フォト/` に保存する。
+
 ## Dropbox
 
 1. App Console で、Scoped access と Full Dropbox を選んでアプリを作る。

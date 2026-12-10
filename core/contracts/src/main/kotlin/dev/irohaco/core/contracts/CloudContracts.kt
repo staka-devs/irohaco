@@ -81,3 +81,34 @@ interface CloudTokenStore {
     fun read(ref: String): String?
     fun delete(ref: String)
 }
+
+/**
+ * Google フォト's Picker API (ADR-0035): the user picks photos in Google フォト, and the app downloads them. Calls that
+ * cannot reach the service throw an IOException.
+ */
+interface PhotosPicker {
+    class Session(val id: String, val pickerUri: String, val pollMs: Long, val timeoutMs: Long)
+
+    class Picked(val id: String, val fileName: String, val mimeType: String, val video: Boolean, val baseUrl: String)
+
+    suspend fun start(token: String): Session
+
+    /** Whether the user has finished picking. */
+    suspend fun picked(token: String, sessionId: String): Boolean
+
+    suspend fun items(token: String, sessionId: String): List<Picked>
+
+    /** Writes the file's bytes to [to]; photos come without their location, as the API gives them. */
+    suspend fun download(token: String, item: Picked, to: java.io.File)
+
+    /** Ends the session, so the service does not hold it. */
+    suspend fun end(token: String, sessionId: String)
+}
+
+enum class SaveResult { SAVED, ALREADY_THERE, FAILED }
+
+/** Puts a new file into the device's shared library, where the next sync finds it. */
+fun interface MediaSaver {
+    /** [ALREADY_THERE][SaveResult.ALREADY_THERE] when the folder has a file of that name and size. */
+    suspend fun save(folder: String, fileName: String, mimeType: String, file: java.io.File): SaveResult
+}

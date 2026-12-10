@@ -6,8 +6,11 @@ import android.net.Uri
 import android.provider.MediaStore
 import dev.irohaco.core.contracts.FileOperationResult
 import dev.irohaco.core.contracts.MediaFiles
+import dev.irohaco.core.contracts.MediaSaver
+import dev.irohaco.core.contracts.SaveResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 
@@ -15,7 +18,7 @@ import java.io.InputStream
  * Move and rename update the MediaStore row, so its id and the asset stay the same. Copy inserts a
  * new row as this app and fills it while pending, so no other app sees a half-written file.
  */
-class AndroidMediaFiles(private val context: Context) : MediaFiles {
+class AndroidMediaFiles(private val context: Context) : MediaFiles, MediaSaver {
     private val resolver get() = context.contentResolver
 
     override suspend fun folders(): List<String> = withContext(Dispatchers.IO) {
@@ -61,6 +64,21 @@ class AndroidMediaFiles(private val context: Context) : MediaFiles {
     internal suspend fun copyBeside(contentUri: String, open: () -> InputStream?) = withContext(Dispatchers.IO) {
         val row = row(Uri.parse(contentUri)) ?: return@withContext FileOperationResult.NOT_FOUND
         insertCopy(row, row.folder, open)
+    }
+
+    override suspend fun save(folder: String, fileName: String, mimeType: String, file: File): SaveResult = withContext(Dispatchers.IO) {
+        val same = resolver.query(
+            MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+            arrayOf(MediaStore.MediaColumns._ID),
+            "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.SIZE} = ?",
+            arrayOf(folder, fileName, file.length().toString()),
+            null,
+        )?.use { it.count > 0 } ?: false
+        if (same) return@withContext SaveResult.ALREADY_THERE
+        when (insertCopy(Row(fileName, folder, mimeType), folder) { file.inputStream() }) {
+            FileOperationResult.DONE -> SaveResult.SAVED
+            else -> SaveResult.FAILED
+        }
     }
 
     private fun insertCopy(row: Row, folder: String, open: () -> InputStream?): FileOperationResult {
