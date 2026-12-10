@@ -266,7 +266,7 @@ class WriteMetadataToFile(
 
 /** Tags and user albums (PRD GAL-007). */
 class ManageCollections(private val store: CollectionsStore) {
-    fun tags() = store.tags()
+    fun tags(place: String? = null) = store.tags(place)
 
     fun tagsOf(assetId: String) = store.tagsOf(assetId)
 
@@ -276,7 +276,7 @@ class ManageCollections(private val store: CollectionsStore) {
 
     suspend fun deleteTag(tagId: String) = store.deleteTag(tagId)
 
-    fun albums() = store.albums()
+    fun albums(place: String? = null) = store.albums(place)
 
     suspend fun createAlbum(title: String) = store.createAlbum(title)
 

@@ -9,14 +9,18 @@ import dev.irohaco.core.contracts.Tag
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
+// The device's own photos have no provider item id; a cloud account's are on its volume (TimelineQuery.DEVICE is "device").
+private const val AT_PLACE = "(CASE WHEN :place = 'device' THEN s.provider_item_id IS NULL ELSE s.volume_id = :place END)"
+
 @Dao
 interface CollectionsDao {
     @Query(
-        """SELECT t.tag_id AS tagId, t.name AS name, count(mt.asset_id) AS itemCount
-           FROM tags t LEFT JOIN media_tags mt ON mt.tag_id = t.tag_id
-           GROUP BY t.tag_id ORDER BY t.name COLLATE NOCASE""",
+        """SELECT t.tag_id AS tagId, t.name AS name,
+                  (SELECT count(*) FROM media_tags mt WHERE mt.tag_id = t.tag_id
+                     AND (:place IS NULL OR EXISTS (SELECT 1 FROM media_sources s WHERE s.asset_id = mt.asset_id AND $AT_PLACE))) AS itemCount
+           FROM tags t ORDER BY t.name COLLATE NOCASE""",
     )
-    fun tags(): Flow<List<Tag>>
+    fun tags(place: String?): Flow<List<Tag>>
 
     @Query(
         """SELECT t.tag_id AS tagId, t.name AS name, 0 AS itemCount
@@ -59,13 +63,14 @@ interface CollectionsDao {
     @Query(
         """SELECT al.album_id AS albumId, al.title AS title,
                   (SELECT count(*) FROM album_items ai WHERE ai.album_id = al.album_id
-                     AND EXISTS (SELECT 1 FROM media_sources s WHERE s.asset_id = ai.asset_id AND +s.access_state = 'AVAILABLE')) AS itemCount,
+                     AND EXISTS (SELECT 1 FROM media_sources s WHERE s.asset_id = ai.asset_id AND +s.access_state = 'AVAILABLE'
+                       AND (:place IS NULL OR $AT_PLACE))) AS itemCount,
                   (SELECT s.content_uri FROM album_items ai JOIN media_sources s ON s.asset_id = ai.asset_id
-                     WHERE ai.album_id = al.album_id AND s.access_state = 'AVAILABLE'
+                     WHERE ai.album_id = al.album_id AND s.access_state = 'AVAILABLE' AND (:place IS NULL OR $AT_PLACE)
                      ORDER BY ai.sort_order LIMIT 1) AS coverUri
            FROM albums al WHERE al.album_kind = 'MANUAL' ORDER BY al.title COLLATE NOCASE""",
     )
-    fun albums(): Flow<List<Album>>
+    fun albums(place: String?): Flow<List<Album>>
 
     @Query("INSERT INTO albums(album_id, title, album_kind, parent_album_id) VALUES (:albumId, :title, 'MANUAL', NULL)")
     suspend fun insertAlbum(albumId: String, title: String)
@@ -86,7 +91,7 @@ interface CollectionsDao {
 class RoomCollectionsStore(private val db: IrohacoDatabase, private val newId: () -> String = { UUID.randomUUID().toString() }) : CollectionsStore {
     private val dao get() = db.collectionsDao()
 
-    override fun tags(): Flow<List<Tag>> = dao.tags()
+    override fun tags(place: String?): Flow<List<Tag>> = dao.tags(place)
 
     override fun tagsOf(assetId: String): Flow<List<Tag>> = dao.tagsOf(assetId)
 
@@ -99,7 +104,7 @@ class RoomCollectionsStore(private val db: IrohacoDatabase, private val newId: (
 
     override suspend fun deleteTag(tagId: String) = dao.deleteTag(tagId)
 
-    override fun albums(): Flow<List<Album>> = dao.albums()
+    override fun albums(place: String?): Flow<List<Album>> = dao.albums(place)
 
     override suspend fun createAlbum(title: String): String {
         require(title.isNotBlank()) { "blank title" }

@@ -7,7 +7,8 @@ import dev.irohaco.core.domain.GeoBounds
 /**
  * A list a grid and its viewer show: one folder, album or tag, the favorites, or a group on the map.
  * The timeline's order and kind still apply. Folders hidden from the timeline stay hidden in a map
- * group, as on the map itself, and show everywhere else (GAL-002).
+ * group, as on the map itself, and show everywhere else (GAL-002). An album, a tag and the favorites show the
+ * items in the place the tabs show; a folder is in one place already (ADR-0035).
  */
 sealed interface MediaList {
     data class Folder(val folder: FolderRef) : MediaList
@@ -22,7 +23,7 @@ sealed interface MediaList {
     data class Area(val bounds: GeoBounds) : MediaList
 
     fun query(timeline: TimelineQuery): TimelineQuery {
-        val base = timeline.copy(excludedFolders = emptySet())
+        val base = timeline.copy(excludedFolders = emptySet(), hiddenSources = if (this is Folder) emptySet() else timeline.hiddenSources)
         return when (this) {
             is Folder -> base.copy(folder = folder)
             is Album -> base.copy(albumId = albumId)

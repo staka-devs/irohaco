@@ -52,12 +52,16 @@ import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
+import dev.irohaco.core.contracts.CloudAccount
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarDuration
@@ -192,6 +196,7 @@ fun TimelineScreen(
     val showPinchHint by viewModel.showPinchHint.collectAsStateWithLifecycle()
     val locationPin by viewModel.locationPin.collectAsStateWithLifecycle()
     val chosenColumns by viewModel.columns.collectAsStateWithLifecycle()
+    val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { viewModel.refreshAccess() }
     LifecycleResumeEffect(Unit) {
@@ -224,12 +229,31 @@ fun TimelineScreen(
         if (result.resultCode == Activity.RESULT_OK) afterGrant?.invoke() else scope.launch { snackbar.showSnackbar(deniedMessage) }
         afterGrant = null
     }
+    val cloudMessage = stringResource(R.string.timeline_cloud_unsupported)
     fun withWriteGrant(items: List<TimelineItem>, action: () -> Unit) {
+        // shortcut: cloud photos cannot be moved or renamed yet; send them to the service's API as ADR-0035 decides.
+        if (items.any { it.inCloud() }) {
+            scope.launch { snackbar.showSnackbar(cloudMessage) }
+            return
+        }
         afterGrant = action
         write.launch(writeRequest(context, items.map { Uri.parse(it.contentUri) }))
     }
     LaunchedEffect(viewModel) {
         viewModel.outcomes.collect { snackbar.showSnackbar(outcomeMessage(resources, it)) }
+    }
+    LaunchedEffect(viewModel) { viewModel.cloudTrashed.collect { snackbar.showSnackbar(it.message(resources)) } }
+    var cloudTrash by remember { mutableStateOf<List<TimelineItem>>(emptyList()) }
+    if (cloudTrash.isNotEmpty()) {
+        CloudTrashDialog(cloudTrash, accounts, onDismiss = { cloudTrash = emptyList() }) {
+            val (cloud, device) = cloudTrash.partition { it.inCloud() }
+            cloudTrash = emptyList()
+            viewModel.trashCloud(cloud, keepSelection = device.isNotEmpty())
+            if (device.isNotEmpty()) {
+                trashed = device.map { Uri.parse(it.contentUri) }
+                trash.launch(trashRequest(context, trashed, trashed = true))
+            }
+        }
     }
     val pinchHint = stringResource(R.string.timeline_pinch_hint)
     val hasAccess = access.images != LibraryAccess.NONE || access.videos != LibraryAccess.NONE
@@ -304,7 +328,11 @@ fun TimelineScreen(
         onSelectRange = viewModel::setSelection,
         onClearSelection = viewModel::clearSelection,
         onShare = rememberShareAction(viewModel.sharing) { context.startActivity(shareIntent(it)) },
-        onTrash = { items ->
+        onTrash = onTrash@{ items ->
+            if (items.any { it.inCloud() }) {
+                cloudTrash = items
+                return@onTrash
+            }
             trashed = items.map { Uri.parse(it.contentUri) }
             trash.launch(trashRequest(context, trashed, trashed = true))
         },
@@ -332,6 +360,8 @@ fun TimelineScreen(
         snackbar = snackbar,
         query = query,
         tags = tags,
+        accounts = accounts,
+        onSource = viewModel::setPlace,
         onQueryChange = viewModel::setQuery,
         scrollToTop = viewModel.scrollToTop,
         grouping = grouping,
@@ -436,99 +466,122 @@ internal fun TimelineContent(
     onColumns: (Int) -> Unit = {},
     /** Tags the sort sheet offers as filters. */
     tags: List<Tag> = emptyList(),
+    /** The connected accounts the side sheet lists under this device (ADR-0035). */
+    accounts: List<CloudAccount> = emptyList(),
+    onSource: (String) -> Unit = {},
 ) {
     var sorting by rememberSaveable { mutableStateOf(false) }
     if (sorting) SortSheet(query, onQueryChange, onDismiss = { sorting = false }, grouping = grouping, onGrouping = onGrouping, tags = tags)
-    BoxWithConstraints {
-        // The column counts per width class (DESIGN §4.1), and the one to start with. Any count in between can be
-        // chosen: a pinch glides through them and the slider stops on each.
-        val (range, initial) = when {
-            maxWidth < 600.dp -> 3..28 to 4
-            maxWidth < 840.dp -> 5..40 to 6
-            else -> 6..45 to 8
-        }
-        val columns = (chosenColumns ?: initial).coerceIn(range)
-        val noAccess = access.images == LibraryAccess.NONE && access.videos == LibraryAccess.NONE
-        // The bar slides away while scrolling down and comes back on any scroll up (DESIGN §3, M1-27).
-        // The selection bar does not take part, so the count and the clear button stay in view.
-        val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
-        Scaffold(
-            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-            snackbarHost = { SnackbarHost(snackbar) },
-            topBar = {
-                if (selection.isNotEmpty()) {
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val drawerScope = rememberCoroutineScope()
+    BackHandler(enabled = drawer.isOpen) { drawerScope.launch { drawer.close() } }
+    // Swiping opens it only from the button, so the grid's own drags and the system's back gesture stay as they are.
+    ModalNavigationDrawer(
+        drawerContent = {
+            SourcesSheet(accounts, shownPlace(accounts, query.hiddenSources), { onSource(it); drawerScope.launch { drawer.close() } }) {
+                drawerScope.launch { drawer.close() }
+                onOpenSettings()
+            }
+        },
+        drawerState = drawer,
+        gesturesEnabled = drawer.isOpen,
+    ) {
+        BoxWithConstraints {
+            // The column counts per width class (DESIGN §4.1), and the one to start with. Any count in between can be
+            // chosen: a pinch glides through them and the slider stops on each.
+            val (range, initial) = when {
+                maxWidth < 600.dp -> 3..28 to 4
+                maxWidth < 840.dp -> 5..40 to 6
+                else -> 6..45 to 8
+            }
+            val columns = (chosenColumns ?: initial).coerceIn(range)
+            val noAccess = access.images == LibraryAccess.NONE && access.videos == LibraryAccess.NONE
+            // The bar slides away while scrolling down and comes back on any scroll up (DESIGN §3, M1-27).
+            // The selection bar does not take part, so the count and the clear button stay in view.
+            val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+            Scaffold(
+                modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+                snackbarHost = { SnackbarHost(snackbar) },
+                topBar = {
+                    if (selection.isNotEmpty()) {
+                        TopAppBar(
+                            title = { Text(pluralStringResource(R.plurals.timeline_selected, selection.size, selection.size)) },
+                            navigationIcon = {
+                                IconButton(onClick = onClearSelection) {
+                                    Icon(painterResource(IrohacoIcons.Close), stringResource(R.string.timeline_clear_selection))
+                                }
+                            },
+                        )
+                        return@Scaffold
+                    }
                     TopAppBar(
-                        title = { Text(pluralStringResource(R.plurals.timeline_selected, selection.size, selection.size)) },
+                        title = { Text(stringResource(R.string.timeline_title)) },
+                        scrollBehavior = scrollBehavior,
                         navigationIcon = {
-                            IconButton(onClick = onClearSelection) {
-                                Icon(painterResource(IrohacoIcons.Close), stringResource(R.string.timeline_clear_selection))
+                            IconButton(onClick = { drawerScope.launch { drawer.open() } }) {
+                                Icon(painterResource(IrohacoIcons.Menu), stringResource(R.string.timeline_sources_open))
+                            }
+                        },
+                        actions = {
+                            IconButton(onClick = onOpenSettings) {
+                                Icon(painterResource(IrohacoIcons.Settings), stringResource(R.string.timeline_settings))
+                            }
+                            if (!noAccess) {
+                                IconButton(onClick = { sorting = true }) { Icon(painterResource(IrohacoIcons.Sort), stringResource(R.string.timeline_sort_title)) }
+                                // Pinch changes the columns; the menu keeps a way without gestures, as for TalkBack (M1-30).
+                                var menu by remember { mutableStateOf(false) }
+                                IconButton(onClick = { menu = true }) {
+                                    Icon(painterResource(IrohacoIcons.MoreVert), stringResource(R.string.timeline_more))
+                                }
+                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.viewer_show_on_map)) },
+                                        leadingIcon = { Icon(painterResource(IrohacoIcons.Map), null) },
+                                        onClick = { menu = false; onOpenMap() },
+                                    )
+                                    ColumnsSlider(columns, range, onColumns)
+                                }
                             }
                         },
                     )
-                    return@Scaffold
-                }
-                TopAppBar(
-                    title = { Text(stringResource(R.string.timeline_title)) },
-                    scrollBehavior = scrollBehavior,
-                    actions = {
-                        IconButton(onClick = onOpenSettings) {
-                            Icon(painterResource(IrohacoIcons.Settings), stringResource(R.string.timeline_settings))
+                },
+            ) { padding ->
+                when {
+                    noAccess -> PermissionPrompt(padding, onRequestAccess, onOpenSystemSettings)
+                    else -> Column(Modifier.padding(top = padding.calculateTopPadding())) {
+                        if (access.images == LibraryAccess.SELECTED || access.videos == LibraryAccess.SELECTED) {
+                            PartialAccessBar(onRequestAccess)
                         }
-                        if (!noAccess) {
-                            IconButton(onClick = { sorting = true }) { Icon(painterResource(IrohacoIcons.Sort), stringResource(R.string.timeline_sort_title)) }
-                            // Pinch changes the columns; the menu keeps a way without gestures, as for TalkBack (M1-30).
-                            var menu by remember { mutableStateOf(false) }
-                            IconButton(onClick = { menu = true }) {
-                                Icon(painterResource(IrohacoIcons.MoreVert), stringResource(R.string.timeline_more))
-                            }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.viewer_show_on_map)) },
-                                    leadingIcon = { Icon(painterResource(IrohacoIcons.Map), null) },
-                                    onClick = { menu = false; onOpenMap() },
-                                )
-                                ColumnsSlider(columns, range, onColumns)
-                            }
-                        }
-                    },
-                )
-            },
-        ) { padding ->
-            when {
-                noAccess -> PermissionPrompt(padding, onRequestAccess, onOpenSystemSettings)
-                else -> Column(Modifier.padding(top = padding.calculateTopPadding())) {
-                    if (access.images == LibraryAccess.SELECTED || access.videos == LibraryAccess.SELECTED) {
-                        PartialAccessBar(onRequestAccess)
+                        // Kept while selecting too: hiding it would move the grid under the finger mid-drag.
+                        FilterRow(query, tags, onQueryChange, placeCounts = placeCounts)
+                        TimelineGrid(
+                            cells = cells,
+                            columns = columns,
+                            bottomPadding = padding.calculateBottomPadding(),
+                            columnsBy = { (columns + it).coerceIn(range) },
+                            onColumns = onColumns,
+                            onOpenMedia = onOpenMedia,
+                            selection = selection,
+                            onToggle = onToggle,
+                            onSelectRange = onSelectRange,
+                            onShare = onShare,
+                            onTrash = onTrash,
+                            onMove = onMove,
+                            onCopy = onCopy,
+                            onRename = onRename,
+                            onPlace = onPlace,
+                            onFavorite = onFavorite,
+                            onTag = onTag,
+                            onAlbum = onAlbum,
+                            scrollToTop = scrollToTop,
+                            grouping = grouping,
+                            locationPin = locationPin,
+                            selectedGroups = selectedGroups,
+                            onToggleGroup = onToggleGroup,
+                            labelAt = labelAt,
+                            layout = layout,
+                        )
                     }
-                    // Kept while selecting too: hiding it would move the grid under the finger mid-drag.
-                    FilterRow(query, tags, onQueryChange, placeCounts = placeCounts)
-                    TimelineGrid(
-                        cells = cells,
-                        columns = columns,
-                        bottomPadding = padding.calculateBottomPadding(),
-                        columnsBy = { (columns + it).coerceIn(range) },
-                        onColumns = onColumns,
-                        onOpenMedia = onOpenMedia,
-                        selection = selection,
-                        onToggle = onToggle,
-                        onSelectRange = onSelectRange,
-                        onShare = onShare,
-                        onTrash = onTrash,
-                        onMove = onMove,
-                        onCopy = onCopy,
-                        onRename = onRename,
-                        onPlace = onPlace,
-                        onFavorite = onFavorite,
-                        onTag = onTag,
-                        onAlbum = onAlbum,
-                        scrollToTop = scrollToTop,
-                        grouping = grouping,
-                        locationPin = locationPin,
-                        selectedGroups = selectedGroups,
-                        onToggleGroup = onToggleGroup,
-                        labelAt = labelAt,
-                        layout = layout,
-                    )
                 }
             }
         }

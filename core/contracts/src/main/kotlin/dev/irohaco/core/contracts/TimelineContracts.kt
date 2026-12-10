@@ -61,6 +61,8 @@ data class TimelineQuery(
     val folder: FolderRef? = null,
     /** Folders the user hid from the timeline. */
     val excludedFolders: Set<FolderRef> = emptySet(),
+    /** Places the user unchecked in the Photos tab's side sheet (ADR-0035): [DEVICE] and the volume ids of cloud accounts. */
+    val hiddenSources: Set<String> = emptySet(),
     val favoritesOnly: Boolean = false,
     /** Only items that carry every one of these tags. */
     val tagIds: Set<String> = emptySet(),
@@ -91,6 +93,11 @@ data class TimelineQuery(
 
     /** The same order, with every filter the user can set in the sheet taken off. */
     fun unfiltered() = copy(kind = null, favoritesOnly = false, tagIds = emptySet(), takenFromMs = null, takenUntilMs = null, minRating = null, located = null, place = null, area = null)
+
+    companion object {
+        /** The device's own photos, from MediaStore, in [hiddenSources]. */
+        const val DEVICE = "device"
+    }
 }
 
 /**
@@ -125,6 +132,8 @@ data class LibraryFolder(
     val itemCount: Int,
     /** The newest item of the folder, for the card in the library's grid view. */
     val coverUri: String? = null,
+    /** The cloud account the folder is in (ADR-0035); null on this device. */
+    val accountName: String? = null,
 )
 
 interface LibraryReader {
@@ -249,7 +258,8 @@ data class Album(val albumId: String, val title: String, val itemCount: Int, val
 
 /** Tags and user albums (PRD GAL-007). Both point at assets, so they survive moves and unplugged cards. */
 interface CollectionsStore {
-    fun tags(): Flow<List<Tag>>
+    /** Every tag; with [place], counting only the items there. */
+    fun tags(place: String? = null): Flow<List<Tag>>
 
     fun tagsOf(assetId: String): Flow<List<Tag>>
 
@@ -262,7 +272,8 @@ interface CollectionsStore {
     suspend fun deleteTag(tagId: String)
 
     /** Counts and covers come from available media only. */
-    fun albums(): Flow<List<Album>>
+    /** Every album; with [place], counting and covering with only the items there. */
+    fun albums(place: String? = null): Flow<List<Album>>
 
     suspend fun createAlbum(title: String): String
 

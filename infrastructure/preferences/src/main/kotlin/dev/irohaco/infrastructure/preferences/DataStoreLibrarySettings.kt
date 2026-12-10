@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import dev.irohaco.core.contracts.LibraryLayout
 import dev.irohaco.core.contracts.FolderRef
 import dev.irohaco.core.contracts.LibrarySettings
+import dev.irohaco.core.contracts.TimelineQuery
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -40,10 +41,17 @@ class DataStoreLibrarySettings(private val store: DataStore<Preferences>) : Libr
         store.edit { it[LAYOUT] = layout.name }
     }
 
+    override val shownPlace: Flow<String> = store.data.map { it[SHOWN_PLACE] ?: TimelineQuery.DEVICE }.distinctUntilChanged()
+
+    override suspend fun setShownPlace(place: String) {
+        store.edit { it[SHOWN_PLACE] = place }
+    }
+
     internal companion object {
         val EXCLUDED = stringSetPreferencesKey("excluded_folders")
         val PINNED = stringPreferencesKey("pinned_folders")
         val LAYOUT = stringPreferencesKey("library_layout")
+        val SHOWN_PLACE = stringPreferencesKey("shown_place")
         private const val LIST_SEP = '\u0001'
 
         // A NUL cannot appear in a volume id or a path, so it separates the two safely.

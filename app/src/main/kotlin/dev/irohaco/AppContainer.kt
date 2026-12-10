@@ -65,7 +65,12 @@ import dev.irohaco.core.database.RoomAnnotationStore
 import dev.irohaco.core.database.RoomCatalogStore
 import dev.irohaco.core.database.RoomCloudAccountStore
 import dev.irohaco.core.application.CloudAccounts
+import dev.irohaco.core.application.CloudIndexImageReader
+import dev.irohaco.core.application.CloudMedia
+import dev.irohaco.core.application.ShownSources
+import dev.irohaco.core.application.SyncCloudCatalog
 import dev.irohaco.core.contracts.CloudService
+import dev.irohaco.infrastructure.cloud.HttpCloudLibrary
 import dev.irohaco.infrastructure.cloud.OAuthCloudAuthenticator
 import dev.irohaco.core.database.RoomCollectionsStore
 import dev.irohaco.core.database.RoomEgressGrantStore
@@ -118,6 +123,7 @@ import dev.irohaco.infrastructure.preferences.DataStoreTimelineSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -167,6 +173,17 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
             { UUID.randomUUID().toString() },
         )
     }
+    private val cloudLibrary by lazy { HttpCloudLibrary() }
+
+    /** Brings the connected accounts' photos into the catalog with the device's (ADR-0035). */
+    val syncCloudCatalog by lazy {
+        SyncCloudCatalog(cloudAccounts, cloudLibrary, RoomCatalogStore(database), { UUID.randomUUID().toString() }, System::currentTimeMillis)
+    }
+
+    /** Small copies and originals of cloud photos, for the screens and the index. */
+    val cloudMedia by lazy { CloudMedia(cloudAccounts, cloudLibrary, System::currentTimeMillis) }
+    private val indexImages by lazy { CloudIndexImageReader(AndroidIndexImageReader(appContext), cloudMedia) }
+
     val manageEgress by lazy {
         ManageEgress(egressStore, egressStore, credentials, { UUID.randomUUID().toString() }, egressStore, RemoteCapabilityProbe(), connectionNames, modelParameters, modelsDev, ServiceModelLister(modelsDev))
     }
@@ -337,10 +354,16 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
     val searchText by lazy { SearchText(textIndexStore) }
 
     /** The search screen: by meaning and by text, fused by rank (M2-09). */
-    val searchMedia by lazy { SearchMedia(searchByMeaning, searchText, RoomTimelineReader(database), AndroidMediaAccessCheck(appContext, libraryAccess), SearchPlaces(locationStore), ::hiddenMedia) }
+    val searchMedia by lazy { SearchMedia(searchByMeaning, searchText, RoomTimelineReader(database), AndroidMediaAccessCheck(appContext, libraryAccess), SearchPlaces(locationStore), ::hiddenFromSearch) }
 
     /** Files in the folders hidden from the timeline; search and the map leave them out too (GAL-002). */
     private suspend fun hiddenMedia(): Set<String> = RoomTimelineReader(database).onlyIn(browseLibrary.excludedFolders().first())
+
+    /** Search also leaves out the places unchecked in the Photos tab's side sheet (ADR-0035). */
+    private suspend fun hiddenFromSearch(): Set<String> = hiddenMedia() + RoomTimelineReader(database).onlyFromHidden(shownSources.hidden.first())
+
+    /** This device and the connected accounts, as the Photos tab's side sheet shows or hides them (ADR-0035). */
+    val shownSources by lazy { ShownSources(DataStoreLibrarySettings(settingsStore), cloudAccounts) }
 
     private val vectorSearchStore by lazy { RoomVectorSearchStore(database) }
 
@@ -373,7 +396,7 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
             store = RoomIndexJobStore(database),
             processor = EmbedMediaItem(
                 mediaIndexStore,
-                AndroidIndexImageReader(appContext),
+                indexImages,
                 MlKitTextRecognizer(),
                 textIndexStore,
                 embedText = { text -> aiResourceManager.withEmbedding(AiPriority.BACKGROUND_INDEX) { it.embedText(text) } },
@@ -394,7 +417,7 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
             installed = manageModels::installed,
             settings = DataStoreAiSettings(settingsStore),
             runtime = AnswerService.Runtime(appContext),
-            images = AndroidIndexImageReader(appContext),
+            images = indexImages,
             io = Dispatchers.IO,
             scope = scope,
             // shortcut: the GPU check ran the embedding model, not the answer model; probe the answer model
@@ -418,13 +441,27 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
 
     val reconcileIdentity by lazy { ReconcileIdentity(RoomIdentityStore(database), ::syncCatalog, System::currentTimeMillis) }
 
+    /** Moves cloud photos to their services' trash, then lists the accounts again so they leave the grid (ADR-0035). */
+    suspend fun trashCloud(contentUris: List<String>) {
+        try {
+            cloudMedia.trash(contentUris)
+        } catch (e: Exception) {
+            // The message is the service's answer, such as a missing scope; it holds no token or file name.
+            if (e !is CancellationException) Log.w("Irohaco", "Cloud trash failed: ${e.javaClass.name}: ${e.message}")
+            throw e
+        } finally {
+            withContext(NonCancellable) { syncCloudCatalog(force = true) }
+        }
+    }
+
     /** Runs on resume and after the app changes files itself; new files are then matched against missing ones. */
     suspend fun syncCatalog() {
         try {
             withContext(Dispatchers.IO) {
                 val changed = syncMediaCatalog()
+                val cloudChanged = syncCloudCatalog()
                 RoomIdentityStore(database).findCandidates()
-                indexChanges(changed)
+                indexChanges(changed || cloudChanged)
             }
         } catch (e: CancellationException) {
             throw e

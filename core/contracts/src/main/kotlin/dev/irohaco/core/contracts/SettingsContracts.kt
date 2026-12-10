@@ -29,6 +29,11 @@ interface LibrarySettings {
     val libraryLayout: Flow<LibraryLayout>
 
     suspend fun setLibraryLayout(layout: LibraryLayout)
+
+    /** The one place the tabs show (ADR-0035): [TimelineQuery.DEVICE] or a cloud account's volume id. */
+    val shownPlace: Flow<String>
+
+    suspend fun setShownPlace(place: String)
 }
 
 /** The library as a folder tree, or as cards of the top-level folders. */

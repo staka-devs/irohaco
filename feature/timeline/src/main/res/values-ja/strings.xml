@@ -253,7 +253,7 @@
     <string name="timeline_distance_farther">%1$s km より遠く</string>
     <string name="timeline_distance_none">場所なし</string>
     <string name="timeline_unrated">評価なし</string>
-    <string name="search_placeholder">写っているものや、写真の中の文字で探す</string>
+    <string name="search_placeholder">ものや文字で探す</string>
     <string name="search_options">検索の設定</string>
     <string name="search_all_kinds">すべての種類</string>
     <string name="search_by_meaning_hint">写っているものから探す(Embedding)</string>
@@ -454,4 +454,20 @@
     <string name="viewer_action_zoom_out">元の大きさに戻す</string>
     <string name="details_remove_tag_title">タグ「%1$s」を外しますか？</string>
     <string name="details_remove_tag_confirm">外す</string>
+    <string name="timeline_sources_title">表示する場所</string>
+    <string name="timeline_sources_open">表示する場所を選ぶ</string>
+    <string name="timeline_sources_device">この端末</string>
+    <string name="timeline_sources_add">アカウントを追加</string>
+    <string name="timeline_sources_google_drive">Google ドライブ</string>
+    <string name="timeline_sources_dropbox">Dropbox</string>
+    <string name="timeline_sources_onedrive">OneDrive</string>
+    <string name="timeline_sources_pcloud">pCloud</string>
+    <string name="timeline_cloud_unsupported">クラウドの写真は、まだ移動や変更ができません</string>
+    <plurals name="timeline_cloud_trash_confirm">
+        <item quantity="one">%d件をゴミ箱へ移しますか？</item>
+        <item quantity="other">%d件をゴミ箱へ移しますか？</item>
+    </plurals>
+    <string name="timeline_cloud_trash_note">%sのゴミ箱から元に戻せます。</string>
+    <string name="timeline_cloud_trash_action">ゴミ箱へ移す</string>
+    <string name="timeline_cloud_trash_failed">ゴミ箱へ移せませんでした。続く場合は、アカウントを再接続してください。</string>
 </resources>

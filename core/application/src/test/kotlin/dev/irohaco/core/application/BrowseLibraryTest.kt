@@ -25,6 +25,8 @@ class BrowseLibraryTest {
         }
         override val libraryLayout: Flow<LibraryLayout> = emptyFlow()
         override suspend fun setLibraryLayout(layout: LibraryLayout) = Unit
+        override val shownPlace: Flow<String> = emptyFlow()
+        override suspend fun setShownPlace(place: String) = Unit
     }
 
     private val reader = object : LibraryReader {

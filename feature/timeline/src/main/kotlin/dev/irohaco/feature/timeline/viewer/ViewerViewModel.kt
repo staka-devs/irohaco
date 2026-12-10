@@ -66,6 +66,9 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.update
+import dev.irohaco.feature.timeline.CloudTrashed
+import dev.irohaco.core.contracts.CloudAccount
+import dev.irohaco.feature.timeline.trashInCloud
 import kotlin.math.max
 
 /**
@@ -96,7 +99,13 @@ class ViewerViewModel(
     private val history: LocationHistory? = null,
     share: PrepareShare? = null,
     sharingSettings: SharingSettings? = null,
+    /** Moves cloud photos to their services' trash and lists the accounts again (ADR-0035). */
+    private val trashCloud: suspend (List<String>) -> Unit = {},
+    /** The connected accounts, to name the service whose trash a cloud photo goes to. */
+    accounts: Flow<List<CloudAccount>> = flowOf(emptyList()),
 ) : ViewModel() {
+    val accounts: StateFlow<List<CloudAccount>> = accounts.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     /** Whether the online map may show, so the location editor can offer the map and the place search (ADR-0011). */
     val mapAllowed: StateFlow<Boolean> = (map?.allowed ?: flowOf(false)).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
@@ -323,6 +332,13 @@ class ViewerViewModel(
     val writeToCheck: StateFlow<String?> = current
         .flatMapLatest { id -> if (id == null || writer == null) flowOf(null) else writer.recoveryRequired(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _cloudTrashed = MutableSharedFlow<CloudTrashed>(extraBufferCapacity = 1)
+    val cloudTrashed: SharedFlow<CloudTrashed> = _cloudTrashed.asSharedFlow()
+
+    fun trashCloud(item: TimelineItem) {
+        viewModelScope.launch { _cloudTrashed.emit(trashInCloud(trashCloud, listOf(item))) }
+    }
 
     enum class FileOutcome { WRITTEN, NOT_WRITTEN, CHECK_FAILED, RESTORED, NOT_RESTORED, COPY_SAVED, COPY_NOT_SAVED }
 

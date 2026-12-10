@@ -16,6 +16,7 @@ interface LibraryDao {
      */
     @Query(
         """SELECT v.volume_id AS volumeId, v.provider_volume_name AS volumeName, v.state AS volumeState,
+                  CASE WHEN v.volume_kind = 'DEVICE' THEN NULL ELSE COALESCE(v.account_name, '') END AS accountName,
                   COALESCE(s.relative_path, '') AS relativePath, count(*) AS itemCount,
                   s.content_uri AS coverUri, max(COALESCE(s.observed_taken_at, s.observed_modified_at, a.first_seen_at)) AS newestMs
            FROM media_sources s
@@ -34,6 +35,7 @@ data class FolderRow(
     val volumeId: String,
     val volumeName: String,
     val volumeState: String,
+    val accountName: String?,
     val relativePath: String,
     val itemCount: Int,
     val coverUri: String?,
@@ -42,7 +44,7 @@ data class FolderRow(
 
 class RoomLibraryReader(private val db: IrohacoDatabase) : LibraryReader {
     override suspend fun folders(): List<LibraryFolder> = db.libraryDao().folders().map {
-        LibraryFolder(FolderRef(it.volumeId, it.relativePath), it.volumeName, offline = it.volumeState == "OFFLINE", it.itemCount, it.coverUri)
+        LibraryFolder(FolderRef(it.volumeId, it.relativePath), it.volumeName, offline = it.volumeState == "OFFLINE", it.itemCount, it.coverUri, it.accountName)
     }
 
     override fun changes(): Flow<Unit> =

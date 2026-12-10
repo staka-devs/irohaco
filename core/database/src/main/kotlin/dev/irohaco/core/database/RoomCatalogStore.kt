@@ -17,7 +17,7 @@ class RoomCatalogStore(private val db: IrohacoDatabase) : CatalogStore {
 
     override suspend fun knownSources(volumeId: String): List<KnownSource> =
         dao.sources(volumeId).map {
-            KnownSource(it.sourceId, it.mediaStoreId, MediaKind.valueOf(it.mediaKind), AssetAvailability.valueOf(it.accessState))
+            KnownSource(it.sourceId, it.mediaStoreId, MediaKind.valueOf(it.mediaKind), AssetAvailability.valueOf(it.accessState), it.providerItemId)
         }
 
     /** The asset a MediaStore row belongs to, for a photo another app hands over by its MediaStore URI. */
@@ -36,7 +36,7 @@ class RoomCatalogStore(private val db: IrohacoDatabase) : CatalogStore {
             val added = changes.newAssets
             dao.insertDiscoveries(
                 added.map {
-                    MediaDiscoveriesEntity(it.discoveryId, it.volumeId, it.entry.mediaStoreId, it.entry.contentUri, it.entry.sizeBytes, at, "RESOLVED")
+                    MediaDiscoveriesEntity(it.discoveryId, it.volumeId, it.entry.mediaStoreId, it.entry.contentUri, it.entry.sizeBytes, at, "RESOLVED", it.entry.providerItemId)
                 },
             )
             dao.insertAssets(added.map { MediaAssetsEntity(it.assetId, it.entry.kind.name, at, null) })
@@ -48,7 +48,7 @@ class RoomCatalogStore(private val db: IrohacoDatabase) : CatalogStore {
                     val e = it.entry
                     MediaSourcesEntity(
                         it.sourceId, it.assetId, it.volumeId, e.mediaStoreId, e.contentUri, e.displayName, e.relativePath,
-                        e.mimeType, e.sizeBytes, e.modifiedAtMs, e.takenAtMs, e.durationMs, AssetAvailability.AVAILABLE.name,
+                        e.mimeType, e.sizeBytes, e.modifiedAtMs, e.takenAtMs, e.durationMs, AssetAvailability.AVAILABLE.name, e.providerItemId,
                     )
                 },
             )

@@ -6,6 +6,7 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.memory.MemoryCache
 import coil3.video.VideoFrameDecoder
+import dev.irohaco.ui.CloudImageFetcher
 import dev.irohaco.ui.GridThumbnailFetcher
 
 class IrohacoApplication : Application(), SingletonImageLoader.Factory {
@@ -25,6 +26,9 @@ class IrohacoApplication : Application(), SingletonImageLoader.Factory {
      */
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context).components {
+            // Before the MediaStore fetcher, which cannot read a cloud photo.
+            add(CloudImageFetcher.GridFactory({ container.cloudMedia }, cacheDir))
+            add(CloudImageFetcher.OriginalFactory({ container.cloudMedia }, cacheDir))
             add(GridThumbnailFetcher.Factory(this@IrohacoApplication))
             add(GridThumbnailFetcher.Key())
             add(VideoFrameDecoder.Factory())

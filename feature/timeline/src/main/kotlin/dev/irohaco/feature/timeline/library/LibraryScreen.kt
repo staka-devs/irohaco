@@ -68,6 +68,15 @@ import dev.irohaco.core.designsystem.theme.IrohacoTheme
 import dev.irohaco.core.designsystem.tokens.IrohacoSpacing
 import dev.irohaco.feature.timeline.R
 import kotlinx.coroutines.flow.SharingStarted
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
+import dev.irohaco.core.application.ShownSources
+import dev.irohaco.core.contracts.CloudAccount
+import dev.irohaco.core.contracts.TimelineQuery
+import dev.irohaco.feature.timeline.SourcesSheet
+import dev.irohaco.feature.timeline.icon
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -77,7 +86,20 @@ import kotlinx.coroutines.launch
 class LibraryViewModel(
     private val browse: BrowseLibrary,
     reconcile: ReconcileIdentity? = null,
+    /** The connected accounts, one of which the side sheet can show instead of this device (ADR-0035). */
+    private val sources: ShownSources? = null,
 ) : ViewModel() {
+    val accounts: StateFlow<List<CloudAccount>> = (sources?.accounts ?: flowOf(emptyList()))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** This device or one account's volume id, the same place as the other tabs. */
+    val place: StateFlow<String> = (sources?.place ?: flowOf(TimelineQuery.DEVICE))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TimelineQuery.DEVICE)
+
+    fun setPlace(place: String) {
+        viewModelScope.launch { sources?.setPlace(place) }
+    }
+
     val candidateCount: StateFlow<Int> = (reconcile?.pending()?.map { it.size } ?: flowOf(0))
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
@@ -135,6 +157,8 @@ fun LibraryScreen(
     val excluded by viewModel.excluded.collectAsStateWithLifecycle()
     val pinned by viewModel.pinned.collectAsStateWithLifecycle()
     val layout by viewModel.layout.collectAsStateWithLifecycle()
+    val accounts by viewModel.accounts.collectAsStateWithLifecycle()
+    val place by viewModel.place.collectAsStateWithLifecycle()
     val navigator = rememberListDetailPaneScaffoldNavigator<String>()
     val scope = rememberCoroutineScope()
     val openFolder: (FolderRef) -> Unit = { scope.launch { navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, it.key()) } }
@@ -157,6 +181,9 @@ fun LibraryScreen(
                     onUnpin = viewModel::unpin,
                     layout = layout,
                     onLayout = viewModel::setLayout,
+                    accounts = accounts,
+                    place = place,
+                    onPlace = viewModel::setPlace,
                 )
             }
         },
@@ -198,6 +225,51 @@ internal fun LibraryContent(
     onUnpin: (FolderRef) -> Unit = {},
     layout: LibraryLayout = LibraryLayout.TREE,
     onLayout: (LibraryLayout) -> Unit = {},
+    accounts: List<CloudAccount> = emptyList(),
+    /** This device or one account's volume id, picked in the side sheet; only its folders show. */
+    place: String = TimelineQuery.DEVICE,
+    onPlace: (String) -> Unit = {},
+) {
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val drawerScope = rememberCoroutineScope()
+    BackHandler(enabled = drawer.isOpen) { drawerScope.launch { drawer.close() } }
+    ModalNavigationDrawer(
+        drawerContent = {
+            SourcesSheet(accounts, place, { onPlace(it); drawerScope.launch { drawer.close() } }) {
+                drawerScope.launch { drawer.close() }
+                onOpenSettings()
+            }
+        },
+        drawerState = drawer,
+        gesturesEnabled = drawer.isOpen,
+    ) {
+        LibraryPage(
+            folders?.filter { if (place == TimelineQuery.DEVICE) it.accountName == null else it.folder.volumeId == place },
+            excluded, onOpenFolder, onOpenSettings, candidates, onOpenCandidates, onOpenTrash, onOpenMap, onOpenLocationHistory,
+            pinned, onMovePinned, onUnpin, layout, onLayout, onOpenSources = { drawerScope.launch { drawer.open() } },
+            serviceIcons = accounts.associate { it.volumeId to it.service.icon() },
+        )
+    }
+}
+
+@Composable
+private fun LibraryPage(
+    folders: List<LibraryFolder>?,
+    excluded: Set<FolderRef>,
+    onOpenFolder: (FolderRef) -> Unit,
+    onOpenSettings: () -> Unit,
+    candidates: Int,
+    onOpenCandidates: () -> Unit,
+    onOpenTrash: () -> Unit,
+    onOpenMap: () -> Unit,
+    onOpenLocationHistory: () -> Unit,
+    pinned: List<FolderRef>,
+    onMovePinned: (FolderRef, Int) -> Unit,
+    onUnpin: (FolderRef) -> Unit,
+    layout: LibraryLayout,
+    onLayout: (LibraryLayout) -> Unit,
+    onOpenSources: () -> Unit,
+    serviceIcons: Map<String, Int> = emptyMap(),
 ) {
     // Expanded folders as "volume NUL path"; saved so rotation keeps the tree as it was.
     val expanded = rememberSaveable(saver = listSaver<MutableState<Set<String>>, String>({ it.value.toList() }, { mutableStateOf(it.toSet()) })) {
@@ -211,6 +283,9 @@ internal fun LibraryContent(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.library_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onOpenSources) { Icon(painterResource(IrohacoIcons.Menu), stringResource(R.string.timeline_sources_open)) }
+                },
                 actions = {
                     // Shows the layout a tap switches to.
                     if (layout == LibraryLayout.TREE) {
@@ -263,6 +338,8 @@ internal fun LibraryContent(
                                 collapsedVolumes.value = if (volumeOpen) collapsedVolumes.value + volumeId else collapsedVolumes.value - volumeId
                             },
                             onOpen = { onOpenFolder(FolderRef(volumeId, "")) },
+                            accountName = volume.accountName,
+                            serviceIcon = serviceIcons[volumeId],
                         )
                     }
                     if (!volumeOpen) continue
@@ -311,6 +388,8 @@ internal fun LibraryContent(
                             expanded = null,
                             onToggle = {},
                             onOpen = { onOpenFolder(FolderRef(volumeId, "")) },
+                            accountName = volume.accountName,
+                            serviceIcon = serviceIcons[volumeId],
                         )
                     }
                     // The top-level folders; deeper ones open from their parent, and the volume's own files from the volume.
@@ -411,9 +490,9 @@ private fun PinnedItem(
     onUnpin: (FolderRef) -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
-    val name = line.name.ifEmpty { volumeLabel(volume.volumeName) }
+    val name = line.name.ifEmpty { volumeLabel(volume.volumeName, volume.accountName) }
     ListItem(
-        supportingContent = { Text(volumeLabel(volume.volumeName) + "/" + ref.relativePath) },
+        supportingContent = { Text(volumeLabel(volume.volumeName, volume.accountName) + "/" + ref.relativePath) },
         leadingContent = { Icon(painterResource(IrohacoIcons.PushPinFilled), contentDescription = null) },
         trailingContent = {
             Box {
@@ -451,9 +530,10 @@ private fun PinnedItem(
     ) { Text(name) }
 }
 
+/** A cloud account is named as it is in the side sheet; the device's own volumes by MediaStore's name. */
 @Composable
-internal fun volumeLabel(volumeName: String): String =
-    if (volumeName == PRIMARY_VOLUME) stringResource(R.string.library_internal) else stringResource(R.string.library_sd_card, volumeName)
+internal fun volumeLabel(volumeName: String, accountName: String? = null): String =
+    accountName ?: if (volumeName == PRIMARY_VOLUME) stringResource(R.string.library_internal) else stringResource(R.string.library_sd_card, volumeName)
 
 private const val PRIMARY_VOLUME = "external_primary"
 
@@ -469,8 +549,10 @@ private fun VolumeNode(
     expanded: Boolean?,
     onToggle: () -> Unit,
     onOpen: () -> Unit,
+    accountName: String? = null,
+    serviceIcon: Int? = null,
 ) {
-    val label = volumeLabel(volumeName)
+    val label = volumeLabel(volumeName, accountName)
     ListItem(
         supportingContent = {
             Row(horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.s), verticalAlignment = Alignment.CenterVertically) {
@@ -479,7 +561,14 @@ private fun VolumeNode(
                 if (offline) StatusBadge(BadgeStatus.Offline)
             }
         },
-        leadingContent = { Icon(painterResource(if (offline) IrohacoIcons.SdCardAlert else IrohacoIcons.Folder), contentDescription = null) },
+        leadingContent = {
+            val icon = when {
+                offline -> IrohacoIcons.SdCardAlert
+                accountName != null -> serviceIcon ?: IrohacoIcons.Cloud
+                else -> IrohacoIcons.Folder
+            }
+            Icon(painterResource(icon), contentDescription = null)
+        },
         trailingContent = expanded?.let { open ->
             {
                 IconButton(onClick = onToggle) {

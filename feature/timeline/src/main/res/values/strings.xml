@@ -258,7 +258,7 @@
     <string name="timeline_distance_farther">Farther than %1$s km</string>
     <string name="timeline_distance_none">No place</string>
     <string name="timeline_unrated">No rating</string>
-    <string name="search_placeholder">Search by what is in the photo, or its text</string>
+    <string name="search_placeholder">Search by things or text</string>
     <string name="search_options">Search options</string>
     <string name="search_all_kinds">All kinds</string>
     <string name="search_by_meaning_hint">Find by what is in the photo (embedding)</string>
@@ -465,4 +465,20 @@
     <string name="viewer_action_zoom_out">Back to full view</string>
     <string name="details_remove_tag_title">Take off the tag “%1$s”?</string>
     <string name="details_remove_tag_confirm">Take off</string>
+    <string name="timeline_sources_title">Shown places</string>
+    <string name="timeline_sources_open">Choose places to show</string>
+    <string name="timeline_sources_device">This device</string>
+    <string name="timeline_sources_add">Add an account</string>
+    <string name="timeline_sources_google_drive">Google Drive</string>
+    <string name="timeline_sources_dropbox">Dropbox</string>
+    <string name="timeline_sources_onedrive">OneDrive</string>
+    <string name="timeline_sources_pcloud">pCloud</string>
+    <string name="timeline_cloud_unsupported">Cloud photos cannot be moved or changed yet</string>
+    <plurals name="timeline_cloud_trash_confirm">
+        <item quantity="one">Move this photo to the trash?</item>
+        <item quantity="other">Move %d photos to the trash?</item>
+    </plurals>
+    <string name="timeline_cloud_trash_note">You can restore it from the %s trash.</string>
+    <string name="timeline_cloud_trash_action">Move to trash</string>
+    <string name="timeline_cloud_trash_failed">Could not move to the trash. If this keeps happening, reconnect the account.</string>
 </resources>

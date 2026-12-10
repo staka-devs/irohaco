@@ -261,11 +261,11 @@
     <string name="settings_cloud_onedrive">OneDrive</string>
     <string name="settings_cloud_state_online">Connected</string>
     <string name="settings_cloud_state_offline">Offline</string>
-    <string name="settings_cloud_state_inaccessible">Not connected. Connect again to see its photos.</string>
+    <string name="settings_cloud_state_inaccessible">Not connected. Reconnect to see its photos.</string>
     <string name="settings_cloud_disconnect">Disconnect</string>
-    <string name="settings_cloud_reconnect">Connect again</string>
+    <string name="settings_cloud_reconnect">Reconnect</string>
     <string name="settings_cloud_disconnect_title">Disconnect this account?</string>
-    <string name="settings_cloud_disconnect_body">Irohaco forgets its sign-in and stops showing its photos. Your notes on them stay, and come back when you connect again.</string>
+    <string name="settings_cloud_disconnect_body">Irohaco forgets its sign-in and stops showing its photos. Your notes on them stay, and come back when you reconnect.</string>
     <string name="settings_cloud_connected">Account connected</string>
     <string name="settings_cloud_cancelled">Sign-in cancelled</string>
     <string name="settings_cloud_failed">Could not connect the account. Try again.</string>

@@ -17,7 +17,7 @@ interface CatalogDao {
     suspend fun volumes(): List<VolumeRow>
 
     @Query(
-        """SELECT s.source_id AS sourceId, s.media_store_id AS mediaStoreId, a.media_kind AS mediaKind,
+        """SELECT s.source_id AS sourceId, s.media_store_id AS mediaStoreId, s.provider_item_id AS providerItemId, a.media_kind AS mediaKind,
                   s.access_state AS accessState
            FROM media_sources s JOIN media_assets a ON a.asset_id = s.asset_id
            WHERE s.volume_id = :volumeId""",
@@ -92,6 +92,6 @@ data class CloudVolumeRow(val volumeId: String, val volumeKind: String, val acco
 
 data class VolumeRow(val volumeId: String, val providerVolumeName: String, val mediaStoreVersion: String?, val lastGeneration: Long?)
 
-data class SourceRow(val sourceId: String, val mediaStoreId: Long?, val mediaKind: String, val accessState: String)
+data class SourceRow(val sourceId: String, val mediaStoreId: Long?, val providerItemId: String?, val mediaKind: String, val accessState: String)
 
 data class SourceState(val sourceId: String, val accessState: String)
