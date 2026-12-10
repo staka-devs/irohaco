@@ -23,9 +23,10 @@ private const val READABLE =
     """EXISTS (SELECT 1 FROM media_sources s WHERE s.asset_id = a.asset_id AND +s.access_state = 'AVAILABLE'
                AND s.file_size_bytes > 0 AND COALESCE(s.mime_type, '') <> 'image/svg+xml')"""
 
+/** A copy in the chosen folders; without [withCloud], only one on the device (a remote model never gets cloud photos, ADR-0035). */
 private const val IN_FOLDERS =
     """EXISTS (SELECT 1 FROM media_sources s WHERE s.asset_id = a.asset_id AND +s.access_state = 'AVAILABLE'
-               AND (:everywhere OR COALESCE(s.relative_path, '') IN (:folders)))"""
+               AND (:everywhere OR COALESCE(s.relative_path, '') IN (:folders)) AND (:withCloud OR s.provider_item_id IS NULL))"""
 
 @Dao
 interface MediaIndexDao {
@@ -65,7 +66,7 @@ interface MediaIndexDao {
            SELECT 'asset:' || a.asset_id, a.asset_id FROM media_assets a
            WHERE a.media_kind = 'IMAGE' AND a.tombstoned_at IS NULL AND $IN_FOLDERS""",
     )
-    suspend fun insertImageTargets(everywhere: Boolean, folders: List<String>)
+    suspend fun insertImageTargets(everywhere: Boolean, folders: List<String>, withCloud: Boolean)
 
     @Query(
         """SELECT targetId, sourceRevisionDigest FROM (
@@ -75,7 +76,7 @@ interface MediaIndexDao {
            WHERE NOT EXISTS (SELECT 1 FROM embedding_vectors v WHERE v.space_id = :spaceId
                              AND v.target_id = targetId AND v.source_revision_digest = sourceRevisionDigest)""",
     )
-    suspend fun unindexedImages(spaceId: String, everywhere: Boolean, folders: List<String>): List<IndexItem>
+    suspend fun unindexedImages(spaceId: String, everywhere: Boolean, folders: List<String>, withCloud: Boolean): List<IndexItem>
 
     /** Videos with a known length whose current revision has no segments for [profileId] yet. */
     @Query(
@@ -86,7 +87,7 @@ interface MediaIndexDao {
            WHERE durationMs > 0 AND NOT EXISTS (
              SELECT 1 FROM video_segments g WHERE g.revision_id = assetId || ':' || digest AND g.extraction_profile_id = :profileId)""",
     )
-    suspend fun unsegmentedVideos(profileId: String, everywhere: Boolean, folders: List<String>): List<VideoRow>
+    suspend fun unsegmentedVideos(profileId: String, everywhere: Boolean, folders: List<String>, withCloud: Boolean): List<VideoRow>
 
     @Query(
         """INSERT OR IGNORE INTO frame_extraction_profiles(extraction_profile_id, strategy, interval_ms, max_frames, profile_digest)
@@ -122,7 +123,7 @@ interface MediaIndexDao {
            WHERE planned = sourceRevisionDigest AND NOT EXISTS (SELECT 1 FROM embedding_vectors v WHERE v.space_id = :spaceId
                              AND v.target_id = targetId AND v.source_revision_digest = sourceRevisionDigest)""",
     )
-    suspend fun unindexedFrames(spaceId: String, profileId: String, everywhere: Boolean, folders: List<String>): List<IndexItem>
+    suspend fun unindexedFrames(spaceId: String, profileId: String, everywhere: Boolean, folders: List<String>, withCloud: Boolean): List<IndexItem>
 
     @Query(
         """INSERT OR IGNORE INTO embedding_targets(target_id, annotation_id)
@@ -131,7 +132,7 @@ interface MediaIndexDao {
            WHERE n.searchable = 1 AND a.tombstoned_at IS NULL AND $IN_FOLDERS
              AND (:annotationId IS NULL OR n.annotation_id = :annotationId)""",
     )
-    suspend fun insertMemoTargets(everywhere: Boolean, folders: List<String>, annotationId: String? = null)
+    suspend fun insertMemoTargets(everywhere: Boolean, folders: List<String>, withCloud: Boolean, annotationId: String? = null)
 
     @Query(
         """SELECT targetId, sourceRevisionDigest FROM (
@@ -143,13 +144,13 @@ interface MediaIndexDao {
            WHERE :annotationId IS NOT NULL OR NOT EXISTS (SELECT 1 FROM embedding_vectors v WHERE v.space_id = :spaceId
                              AND v.target_id = targetId AND v.source_revision_digest = sourceRevisionDigest)""",
     )
-    suspend fun unindexedMemos(spaceId: String, everywhere: Boolean, folders: List<String>, annotationId: String? = null): List<IndexItem>
+    suspend fun unindexedMemos(spaceId: String, everywhere: Boolean, folders: List<String>, withCloud: Boolean, annotationId: String? = null): List<IndexItem>
 
     /** One memo's target at its current revision, wherever its file is, while the memo is searchable. */
     @Transaction
     suspend fun memoItem(annotationId: String): IndexItem? {
-        insertMemoTargets(everywhere = true, folders = emptyList(), annotationId = annotationId)
-        return unindexedMemos("", everywhere = true, folders = emptyList(), annotationId = annotationId).firstOrNull()
+        insertMemoTargets(everywhere = true, folders = emptyList(), withCloud = true, annotationId = annotationId)
+        return unindexedMemos("", everywhere = true, folders = emptyList(), withCloud = true, annotationId = annotationId).firstOrNull()
     }
 
     @Query(
@@ -195,12 +196,12 @@ interface MediaIndexDao {
     suspend fun putVector(spaceId: String, vectorId: String, targetId: String, digest: String, blob: ByteArray, createdAt: Long)
 
     @Transaction
-    suspend fun plan(spaceId: String, everywhere: Boolean, folders: List<String>, quality: VideoQuality, now: Long): List<IndexItem> {
-        insertImageTargets(everywhere, folders)
-        insertMemoTargets(everywhere, folders)
+    suspend fun plan(spaceId: String, everywhere: Boolean, folders: List<String>, withCloud: Boolean, quality: VideoQuality, now: Long): List<IndexItem> {
+        insertImageTargets(everywhere, folders, withCloud)
+        insertMemoTargets(everywhere, folders, withCloud)
         val profileId = quality.profileId
         insertProfile(profileId, quality.intervalMs, quality.maxFrames)
-        for (video in unsegmentedVideos(profileId, everywhere, folders)) {
+        for (video in unsegmentedVideos(profileId, everywhere, folders, withCloud)) {
             val revisionId = "${video.assetId}:${video.digest}"
             insertRevision(revisionId, video.assetId, video.digest, now, video.durationMs)
             val covered = minOf(video.durationMs, quality.intervalMs * quality.maxFrames)
@@ -213,8 +214,8 @@ interface MediaIndexDao {
                 insertFrameTarget(frameId)
             }
         }
-        return unindexedImages(spaceId, everywhere, folders) + unindexedFrames(spaceId, profileId, everywhere, folders) +
-            unindexedMemos(spaceId, everywhere, folders)
+        return unindexedImages(spaceId, everywhere, folders, withCloud) + unindexedFrames(spaceId, profileId, everywhere, folders, withCloud) +
+            unindexedMemos(spaceId, everywhere, folders, withCloud)
     }
 
     @Query(
@@ -278,8 +279,8 @@ class RoomMediaIndexStore(private val db: IrohacoDatabase) : MediaIndexStore {
 
     override suspend fun hasVectors(spaceId: String) = dao.hasVectors(spaceId)
 
-    override suspend fun plan(spaceId: String, folders: Set<String>?, quality: VideoQuality, now: Long) =
-        dao.plan(spaceId, folders == null, folders.orEmpty().toList(), quality, now)
+    override suspend fun plan(spaceId: String, folders: Set<String>?, quality: VideoQuality, now: Long, withCloud: Boolean) =
+        dao.plan(spaceId, folders == null, folders.orEmpty().toList(), withCloud, quality, now)
 
     override suspend fun source(targetId: String): IndexSource? = if (targetId.startsWith("memo:")) {
         dao.memoSource(targetId)?.let { IndexSource.Text(it.text, it.revisionDigest) }

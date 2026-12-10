@@ -68,6 +68,21 @@ class RoomMediaIndexStoreTest {
     }
 
     @Test
+    fun `a plan without cloud photos leaves out files that are only in the cloud`() = runTest {
+        setUp()
+        sql.execSQL("INSERT INTO storage_volumes(volume_id, provider_volume_name, state, volume_kind) VALUES ('cloud', 'GOOGLE_DRIVE:me', 'ONLINE', 'GOOGLE_DRIVE')")
+        sql.execSQL("INSERT INTO media_assets(asset_id, media_kind, first_seen_at) VALUES ('g', 'IMAGE', 0)")
+        sql.execSQL(
+            """INSERT INTO media_sources(source_id, asset_id, volume_id, content_uri, display_name, relative_path, mime_type,
+                 file_size_bytes, observed_modified_at, access_state, provider_item_id)
+               VALUES ('sg', 'g', 'cloud', 'irohaco-cloud://cloud/x', 'g.jpg', 'Pictures/', 'image/jpeg', 10, 5, 'AVAILABLE', 'x')""",
+        )
+        val space = store.ensureSpace("s1", spec, "sig")
+        assertEquals(setOf("asset:a", "asset:b"), store.plan(space, null, VideoQuality.BALANCED, 0, withCloud = false).map { it.targetId }.toSet())
+        assertEquals(setOf("asset:a", "asset:b", "asset:g"), store.plan(space, null, VideoQuality.BALANCED, 0).map { it.targetId }.toSet())
+    }
+
+    @Test
     fun `the same signature gives the same space`() = runTest {
         setUp()
         val first = store.ensureSpace("s1", spec, "sig")
