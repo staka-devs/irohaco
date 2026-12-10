@@ -46,6 +46,16 @@ class RoomCatalogStoreTest {
     }
 
     @Test
+    fun `keeps a cloud account's change log position`() = runTest {
+        store.apply(firstSync())
+        assertEquals(null, store.cloudCursor("v1"))
+
+        store.apply(CatalogChanges(observedAtMs = 3, cloudCursors = mapOf("v1" to "1:c9")))
+
+        assertEquals("1:c9", store.cloudCursor("v1"))
+    }
+
+    @Test
     fun `refreshes sources, changes availability and takes volumes offline`() = runTest {
         store.apply(firstSync())
         store.apply(

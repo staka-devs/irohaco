@@ -52,6 +52,7 @@ class CloudCatalogTest {
         store.known = added.map { KnownSource(it.sourceId, null, MediaKind.IMAGE, AssetAvailability.AVAILABLE, it.entry.providerItemId) }
 
         library.files = listOf(file("a"))
+        library.log++
         assertFalse(sync(force = true))
         val second = store.applied.last()
         assertEquals(listOf("a"), second.refreshedSources.values.map { it.providerItemId })
@@ -77,6 +78,24 @@ class CloudCatalogTest {
         assertEquals(1, store.applied.size)
         sync(force = true)
         assertEquals(2, store.applied.size)
+    }
+
+    @Test
+    fun `an account is listed again only when its change log moved, and its offline photos come back`() = runTest {
+        library.files = listOf(file("a"))
+        sync()
+        assertEquals(mapOf("v1" to "1:c0"), store.applied.single().cloudCursors)
+
+        store.known = listOf(KnownSource("s1", null, MediaKind.IMAGE, AssetAvailability.OFFLINE, "a"))
+        sync(force = true)
+        assertEquals(1, library.lists)
+        assertEquals(setOf("v1"), store.applied.last().onlineVolumeIds)
+        assertEquals(mapOf("s1" to AssetAvailability.AVAILABLE), store.applied.last().availability)
+
+        library.log++
+        sync(force = true)
+        assertEquals(2, library.lists)
+        assertEquals(mapOf("v1" to "1:c1"), store.applied.last().cloudCursors)
     }
 
     @Test
@@ -116,10 +135,17 @@ class CloudCatalogTest {
     private class FakeLibrary : CloudLibrary {
         var files = emptyList<CloudFile>()
         var failing = false
+        var log = 0
+        var lists = 0
         override val services = setOf(CloudService.DROPBOX)
+
+        override suspend fun cursor(service: CloudService, access: CloudAccess) = "c$log"
+
+        override suspend fun changedSince(service: CloudService, access: CloudAccess, cursor: String) = cursor != "c$log"
 
         override suspend fun photos(service: CloudService, access: CloudAccess): List<CloudFile> {
             if (failing) throw IOException("offline")
+            lists++
             return files
         }
 
@@ -138,6 +164,7 @@ class CloudCatalogTest {
         override suspend fun volumes() = emptyList<CatalogVolume>()
         override suspend fun knownSources(volumeId: String) = known
         override suspend fun apply(changes: CatalogChanges) { applied += changes }
+        override suspend fun cloudCursor(volumeId: String) = applied.lastOrNull { volumeId in it.cloudCursors }?.cloudCursors?.get(volumeId)
     }
 
     private class FakeAccounts : CloudAccountStore {

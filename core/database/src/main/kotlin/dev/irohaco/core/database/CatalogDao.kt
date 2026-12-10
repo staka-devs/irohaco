@@ -24,6 +24,9 @@ interface CatalogDao {
     )
     suspend fun sources(volumeId: String): List<SourceRow>
 
+    @Query("SELECT provider_cursor FROM catalog_sync_state WHERE volume_id = :volumeId")
+    suspend fun cloudCursor(volumeId: String): String?
+
     @Query(
         """SELECT display_name AS name, relative_path AS folder, mime_type AS mimeType, file_size_bytes AS sizeBytes
            FROM media_sources WHERE volume_id = :volumeId AND provider_item_id = :itemId""",

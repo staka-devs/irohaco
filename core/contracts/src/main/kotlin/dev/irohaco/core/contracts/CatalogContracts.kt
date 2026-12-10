@@ -86,6 +86,8 @@ data class CatalogChanges(
     val refreshedSources: Map<String, MediaStoreEntry> = emptyMap(),
     val availability: Map<String, AssetAvailability> = emptyMap(),
     val syncedVolumes: List<VolumeSync> = emptyList(),
+    /** Each listed cloud account's place in its service's change log, read just before the listing. */
+    val cloudCursors: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -125,4 +127,7 @@ interface CatalogStore {
     suspend fun knownSources(volumeId: String): List<KnownSource>
 
     suspend fun apply(changes: CatalogChanges)
+
+    /** Where a cloud account's last full listing left the service's change log ([CatalogChanges.cloudCursors]). */
+    suspend fun cloudCursor(volumeId: String): String? = null
 }

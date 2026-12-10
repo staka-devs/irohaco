@@ -66,6 +66,12 @@ interface CloudLibrary {
 
     suspend fun photos(service: CloudService, access: CloudAccess): List<CloudFile>
 
+    /** The account's place in the service's change log now, or null when this cannot read one. */
+    suspend fun cursor(service: CloudService, access: CloudAccess): String? = null
+
+    /** Whether anything in the account changed after [cursor]; a cursor the service no longer knows counts as a change. */
+    suspend fun changedSince(service: CloudService, access: CloudAccess, cursor: String): Boolean = true
+
     /** The service's own small copy, about [sidePx] on its longer side. */
     suspend fun thumbnail(service: CloudService, access: CloudAccess, id: String, sidePx: Int): ByteArray
 

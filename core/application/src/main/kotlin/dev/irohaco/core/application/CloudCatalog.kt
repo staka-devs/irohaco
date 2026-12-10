@@ -9,6 +9,7 @@ import dev.irohaco.core.contracts.CloudLibrary
 import dev.irohaco.core.contracts.CloudRevokedException
 import dev.irohaco.core.contracts.CloudService
 import dev.irohaco.core.contracts.IndexImageReader
+import dev.irohaco.core.contracts.KnownSource
 import dev.irohaco.core.contracts.LibrarySettings
 import dev.irohaco.core.contracts.MediaStoreEntry
 import dev.irohaco.core.contracts.NewCatalogAsset
@@ -78,18 +79,41 @@ class SyncCloudCatalog(
         var changed = false
         for (account in accounts.accounts().first()) {
             if (account.state == VolumeState.INACCESSIBLE || account.service !in library.services) continue
-            // shortcut: every sync lists the whole account, at most every few minutes; read the services' delta APIs from provider_cursor when accounts grow large.
             if (!force && (lastListedAt[account.volumeId] ?: Long.MIN_VALUE) > now() - RELIST_MS) continue
             changed = sync(account) || changed
         }
         changed
     }
 
+    /**
+     * Lists the whole account again only when the service's change log moved since the last listing; the cursor is read
+     * before listing, so a change made during the listing is caught next time.
+     */
     private suspend fun sync(account: CloudAccount): Boolean {
         val volumeId = account.volumeId
         val known = store.knownSources(volumeId)
+        var cursor: String? = null
         val files = try {
-            library.photos(account.service, accounts.access(account))
+            val access = accounts.access(account)
+            // A cursor from another way of listing does not say what this one would list.
+            val last = store.cloudCursor(volumeId)?.takeIf { it.startsWith(LISTING) }?.removePrefix(LISTING)
+            // A change log that cannot be read is no reason to skip the listing, which goes OFFLINE on its own if it must.
+            val unchanged = last != null && try {
+                !library.changedSince(account.service, access, last)
+            } catch (e: IOException) {
+                false
+            }
+            if (unchanged) {
+                lastListedAt[volumeId] = now()
+                store.apply(CatalogChanges(now(), onlineVolumeIds = setOf(volumeId), availability = reconnected(known)))
+                return false
+            }
+            cursor = try {
+                library.cursor(account.service, access)
+            } catch (e: IOException) {
+                null
+            }
+            library.photos(account.service, access)
         } catch (e: CloudRevokedException) {
             return false // the account is already INACCESSIBLE
         } catch (e: IOException) {
@@ -108,10 +132,17 @@ class SyncCloudCatalog(
         val missing = byItem.values.filter { it.providerItemId !in listed && it.availability != AssetAvailability.MISSING_CANDIDATE }
             .associate { it.sourceId to AssetAvailability.MISSING_CANDIDATE }
         store.apply(
-            CatalogChanges(now(), onlineVolumeIds = setOf(volumeId), newAssets = newAssets, refreshedSources = refreshed, availability = missing),
+            CatalogChanges(
+                now(), onlineVolumeIds = setOf(volumeId), newAssets = newAssets, refreshedSources = refreshed, availability = missing,
+                cloudCursors = cursor?.let { mapOf(volumeId to LISTING + it) }.orEmpty(),
+            ),
         )
         return newAssets.isNotEmpty()
     }
+
+    /** Photos an unreachable account had taken offline come back as they were, as nothing changed meanwhile. */
+    private fun reconnected(known: List<KnownSource>) =
+        known.filter { it.availability == AssetAvailability.OFFLINE }.associate { it.sourceId to AssetAvailability.AVAILABLE }
 
     private fun entry(volumeId: String, file: CloudFile) = MediaStoreEntry(
         mediaStoreId = null,
@@ -128,6 +159,9 @@ class SyncCloudCatalog(
 
     private companion object {
         const val RELIST_MS = 10 * 60_000L
+
+        /** Raise it when the listing changes what it lists, so every account is listed again once. */
+        const val LISTING = "1:"
     }
 }
 
