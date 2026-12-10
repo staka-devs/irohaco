@@ -311,7 +311,7 @@ private fun RemoteRow(
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
-    ) { MarkedModelName(model.displayName, model.profileId, onOpen) }
+    ) { MarkedModelName(model.displayName, model.profileId, service = host, onMark = onOpen) }
 }
 
 /** The fills a mark can take; strong enough to read a white or black letter on. */

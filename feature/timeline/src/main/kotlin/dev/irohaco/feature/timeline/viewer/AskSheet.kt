@@ -25,8 +25,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -240,82 +240,105 @@ private fun Examples(examples: List<String>, onAsk: (String) -> Unit) {
 }
 
 /**
- * Which model answers and how deeply it thinks, in one menu as chat apps have it: the models, then the depths the chosen
- * one takes. A depth is the service's own effort value as its API names it, or, on the device, with or without
- * thoughts; "Default" sends nothing, so the model's own or the saved setting applies.
+ * Which model answers and how deeply it thinks, as chat apps have it: a button with the model in use opens a sheet of
+ * the models, grouped by where they run, with the depths the chosen one takes under it. A depth is the service's own
+ * effort value as its API names it, or, on the device, with or without thoughts; "Default" sends nothing, so the
+ * model's own or the saved setting applies.
  */
 @Composable
 private fun ModelPicker(models: AnswerChoices, onChoose: (String) -> Unit, onEffort: (String?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val current = models.all.firstOrNull { it.id == models.current }
-    val effort = models.effort?.let { effortLabel(it) }
-    Box {
-        // A plain button with the model's name and depth, as chat apps show the model in use.
-        TextButton(onClick = { open = true }) {
-            current?.let { ModelMark(it.name, it.id) }
+    TextButton(onClick = { open = true }) {
+        current?.let { ModelMark(it.name, it.id, service = it.service) }
+        Text(
+            current?.name ?: stringResource(R.string.ask_model_choose),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(horizontal = IrohacoSpacing.s),
+        )
+        models.effort?.let { Text(effortLabel(it), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = IrohacoSpacing.xs)) }
+        Icon(painterResource(IrohacoIcons.ExpandMore), contentDescription = stringResource(R.string.ask_model_choose))
+    }
+    if (open) IrohacoBottomSheet(onDismiss = { open = false }) { ModelList(models, onChoose, onEffort) }
+}
+
+/** The models in the sheet, then the depths the chosen one takes. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ModelList(models: AnswerChoices, onChoose: (String) -> Unit, onEffort: (String?) -> Unit) {
+    val current = models.all.firstOrNull { it.id == models.current }
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = IrohacoSpacing.m).padding(bottom = IrohacoSpacing.l)) {
             Text(
-                current?.name ?: stringResource(R.string.ask_model_choose),
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(horizontal = IrohacoSpacing.s),
+                stringResource(R.string.ask_model_section),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = IrohacoSpacing.m, vertical = IrohacoSpacing.s),
             )
-            effort?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = IrohacoSpacing.xs)) }
-            Icon(painterResource(IrohacoIcons.ExpandMore), contentDescription = stringResource(R.string.ask_model_choose))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            MenuHeading(R.string.ask_model_section)
-            models.all.forEach { choice ->
-                DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(choice.name)
-                            Text(
-                                choice.service?.let { stringResource(R.string.ask_model_at, it) } ?: stringResource(R.string.ask_model_on_device),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    leadingIcon = { ModelMark(choice.name, choice.id) },
-                    trailingIcon = if (choice.id == models.current) {
-                        { Icon(painterResource(IrohacoIcons.Check), contentDescription = null) }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        open = false
-                        if (choice.id != models.current) onChoose(choice.id)
-                    },
-                )
-            }
-            current?.efforts?.takeIf { it.isNotEmpty() }?.let { efforts ->
-                HorizontalDivider()
-                MenuHeading(if (THINK_OFF in efforts) R.string.ask_thinking_section else R.string.ask_effort_section)
-                (listOf<String?>(null) + efforts).forEach { value ->
-                    DropdownMenuItem(
-                        text = { Text(effortLabel(value)) },
-                        trailingIcon = if (value == models.effort) {
+            // The device's models first, then each service's, in the order they were added.
+            models.all.groupBy { it.service }.entries.sortedBy { it.key != null }.forEach { (service, choices) ->
+                MenuHeading(service, R.string.ask_model_on_device)
+                choices.forEach { choice ->
+                    val selected = choice.id == models.current
+                    NavigationDrawerItem(
+                        icon = { ModelMark(choice.name, choice.id, service = choice.service) },
+                        label = { Text(choice.name) },
+                        badge = if (selected) {
                             { Icon(painterResource(IrohacoIcons.Check), contentDescription = null) }
                         } else {
                             null
                         },
-                        onClick = {
-                            open = false
-                            onEffort(value)
-                        },
+                        selected = selected,
+                        onClick = { if (!selected) onChoose(choice.id) },
                     )
                 }
             }
+            current?.efforts?.takeIf { it.isNotEmpty() }?.let { efforts ->
+                HorizontalDivider(Modifier.padding(vertical = IrohacoSpacing.s))
+                MenuHeading(null, if (THINK_OFF in efforts) R.string.ask_thinking_section else R.string.ask_effort_section)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.s),
+                    modifier = Modifier.padding(horizontal = IrohacoSpacing.m),
+                ) {
+                    (listOf<String?>(null) + efforts).forEach { value ->
+                        FilterChip(selected = value == models.effort, onClick = { onEffort(value) }, label = { Text(effortLabel(value)) })
+                    }
+                }
+            }
+        }
+}
+
+@IrohacoPreviews
+@Composable
+private fun ModelListPreview() {
+    IrohacoTheme {
+        Surface {
+            ModelList(
+                AnswerChoices(
+                    listOf(
+                        AnswerChoice("gemma", "Gemma 4 E4B", efforts = listOf(THINK_OFF, THINK_ON)),
+                        AnswerChoice("lfm", "LFM3-VL 2B", efforts = listOf(THINK_OFF, THINK_ON)),
+                        AnswerChoice("claude", "Claude Opus 5.5", "Anthropic", listOf("low", "medium", "high", "max")),
+                        AnswerChoice("gpt", "GPT-6", "OpenAI", listOf("low", "medium", "high")),
+                        AnswerChoice("gemini", "Gemini 3.5 Pro", "Google"),
+                        AnswerChoice("local", "my-model", "my-server.example"),
+                    ),
+                    current = "claude",
+                    effort = "high",
+                ),
+                onChoose = {},
+                onEffort = {},
+            )
         }
     }
 }
 
+/** A heading in the model sheet: [text] when given, else the string [fallback]. */
 @Composable
-private fun MenuHeading(text: Int) {
+private fun MenuHeading(text: String?, fallback: Int) {
     Text(
-        stringResource(text),
-        style = MaterialTheme.typography.labelMedium,
+        text ?: stringResource(fallback),
+        style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = IrohacoSpacing.l, vertical = IrohacoSpacing.s),
+        modifier = Modifier.padding(horizontal = IrohacoSpacing.m, vertical = IrohacoSpacing.s),
     )
 }
 
