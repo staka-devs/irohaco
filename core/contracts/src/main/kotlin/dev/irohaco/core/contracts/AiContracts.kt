@@ -154,3 +154,27 @@ interface ModelMarks {
     /** Reads the picture at [uri], made small; null takes the picture off. */
     suspend fun setImage(id: String, uri: String?)
 }
+
+/** A tool a model may call while it answers (ADR-0034); [schema] is the JSON Schema of its arguments. */
+data class AgentTool(val name: String, val description: String, val schema: String)
+
+/** One call a model made, its JSON arguments read into strings, numbers, booleans and lists; [id] pairs it with its result. */
+data class ToolCall(val id: String, val name: String, val arguments: Map<String, Any?>)
+
+/** What a tool gave back, with the images it shows the model. */
+data class ToolResult(val callId: String, val name: String, val text: String, val images: List<ByteArray> = emptyList())
+
+/** The conversation a model with tools is given again on each step. */
+sealed interface AgentMessage {
+    data class Question(val text: String) : AgentMessage
+
+    /** What the model replied: its text and the tools it called; [raw] is the reply as the API wrote it, sent back as is. */
+    data class Reply(val text: String, val calls: List<ToolCall>, val raw: String) : AgentMessage
+
+    data class Results(val results: List<ToolResult>) : AgentMessage
+}
+
+/** A model that can call tools: each step sends the whole conversation and returns the model's next reply. */
+interface ToolSession {
+    suspend fun step(instruction: String, tools: List<AgentTool>, messages: List<AgentMessage>): AgentMessage.Reply
+}

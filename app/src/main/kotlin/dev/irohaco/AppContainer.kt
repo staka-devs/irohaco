@@ -17,6 +17,7 @@ import dev.irohaco.core.application.AiBackendChoice
 import dev.irohaco.core.application.AiResourceManager
 import dev.irohaco.core.application.AskHistory
 import dev.irohaco.core.application.AskLibrary
+import dev.irohaco.core.application.LibraryTools
 import dev.irohaco.core.application.BrowseLibrary
 import dev.irohaco.core.application.BrowseMap
 import dev.irohaco.core.application.BrowseTrash
@@ -437,6 +438,9 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
 
     /** Answers questions from the search results with a local model the user picked (RAG-001〜003). */
     val askLibrary by askLazy
+
+    /** The library as tools for a model that looks things up to answer, made anew for each question (ADR-0034). */
+    fun libraryTools() = LibraryTools(searchMedia, RoomTimelineReader(database), locationStore, indexImages, ::hiddenFromSearch)
 
     /** Frees the models when the system runs short of memory; nothing to do if they never loaded. */
     fun trimMemory() {

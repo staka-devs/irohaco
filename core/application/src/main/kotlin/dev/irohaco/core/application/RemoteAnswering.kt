@@ -15,6 +15,8 @@ import dev.irohaco.core.contracts.RemoteModel
 import dev.irohaco.core.contracts.RemoteModelStore
 import dev.irohaco.core.contracts.RemoteSessions
 import dev.irohaco.core.contracts.TaskType
+import dev.irohaco.core.contracts.ToolSession
+import dev.irohaco.core.contracts.EgressDecision
 
 /** Remote models that can answer questions about photos, and the one session per question each opens (ADR-0032). */
 class RemoteAnswering(
@@ -45,6 +47,17 @@ class RemoteAnswering(
         val key = checkNotNull(store.credentialRef(connection.id)?.let(credentials::read)) { "The API key is gone" }
         val values = parameters?.parameters?.first()?.get(model.profileId).orEmpty() + extra
         return sessions.open(connection, key, model.copy(parameters = values)) { policy.authorize(TaskType.RAG, model.profileId, payloads, assetIds) }
+    }
+
+    /**
+     * The model with tools, or null when its format has none (ADR-0034). [authorize] runs before every step, with all
+     * that the conversation carries by then.
+     */
+    suspend fun openTools(model: RemoteModel, extra: Map<String, String>, authorize: suspend () -> EgressDecision): ToolSession? {
+        val connection = checkNotNull(store.connection(model.connectionId)) { "The connection is gone" }
+        val key = checkNotNull(store.credentialRef(connection.id)?.let(credentials::read)) { "The API key is gone" }
+        val values = parameters?.parameters?.first()?.get(model.profileId).orEmpty() + extra
+        return sessions.openTools(connection, key, model.copy(parameters = values), authorize)
     }
 
     companion object {

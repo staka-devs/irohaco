@@ -143,8 +143,8 @@ class AskViewModel(
                 return@launch
             }
             _turns.update { it.dropLast(1) + it.last().copy(read = reading.read, answering = true) }
-            val answer = chat.answer(question, reading.read, earlier) { so -> _turns.update { it.dropLast(1) + it.last().copy(partial = so.text, thought = so.thought) } }
-            _turns.update { it.dropLast(1) + it.last().copy(answer = answer, partial = "", thought = "") }
+            val answer = chat.answer(question, reading.read, earlier) { so -> _turns.update { it.dropLast(1) + it.last().copy(partial = so.text, thought = so.thought, steps = so.steps) } }
+            _turns.update { it.dropLast(1) + it.last().copy(answer = answer, partial = "", thought = "", steps = emptyList()) }
             keep(_turns.value.last())
         }
     }

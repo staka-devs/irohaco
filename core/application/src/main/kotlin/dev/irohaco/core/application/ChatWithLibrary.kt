@@ -12,6 +12,8 @@ class ChatWithLibrary(
     private val search: SearchMedia,
     private val ask: AskLibrary,
     private val now: () -> ZonedDateTime = ZonedDateTime::now,
+    /** A fresh set of tools for each question a remote model answers by looking things up (ADR-0034); null answers from one search. */
+    private val tools: (() -> LibraryTools)? = null,
 ) {
     data class Turn(val question: String, val answer: AskResult.Answered)
 
@@ -39,8 +41,9 @@ class ChatWithLibrary(
     suspend fun find(read: ReadQuery): Found = lookUpAt(read).let { (resolved, results) -> Found(resolved, results.hits) }
 
     suspend fun answer(question: String, read: ReadQuery, earlier: List<Turn>, onText: (AskPartial) -> Unit = {}): AskResult {
-        val found = lookUp(read)
         val chat = earlier.map { it.question to it.answer.text.replace(CITATION, "") }
+        tools?.let { make -> ask.askWithTools(question, chat, make(), onText)?.let { return it } }
+        val found = lookUp(read)
         return ask.ask(question, sources(found, earlier), AskLibrary.context(null, null, chat), onText)
     }
 

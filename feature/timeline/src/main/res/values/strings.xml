@@ -400,6 +400,13 @@
     <string name="ask_conversations">Conversations</string>
     <string name="ask_conversations_empty">Conversations you have will be kept here.</string>
     <string name="ask_conversation_delete">Delete “%1$s”</string>
+    <string name="ask_step_search">Searched %1$s: %2$d found</string>
+    <string name="ask_step_places">Counted places in %1$s: %2$d files</string>
+    <string name="ask_step_dates">Counted dates in %1$s: %2$d files</string>
+    <string name="ask_step_look">Looked at %1$s</string>
+    <string name="ask_step_everything">the whole library</string>
+    <string name="ask_steps_show">Show what was looked up (%1$d)</string>
+    <string name="ask_steps_hide">Hide what was looked up (%1$d)</string>
     <string name="ask_title">Ask AI</string>
     <string name="ask_found">Here are the results.</string>
     <string name="ask_found_nothing">No photos match.</string>

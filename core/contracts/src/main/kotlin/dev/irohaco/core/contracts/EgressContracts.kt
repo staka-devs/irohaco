@@ -219,6 +219,9 @@ fun interface CapabilityProbe {
 /** Opens a remote model as an [AnswerSession]; [authorize] runs before each request and can stop it. */
 fun interface RemoteSessions {
     fun open(connection: RemoteConnection, apiKey: String, model: RemoteModel, authorize: suspend () -> EgressDecision): AnswerSession
+
+    /** The same model with tools (ADR-0034); null when its format has none. */
+    fun openTools(connection: RemoteConnection, apiKey: String, model: RemoteModel, authorize: suspend () -> EgressDecision): ToolSession? = null
 }
 
 /** Opens a remote embedding model; [authorize] runs before each request with what it carries and can stop it. */

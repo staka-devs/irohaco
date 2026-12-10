@@ -8,6 +8,7 @@ import dev.irohaco.core.contracts.RemoteConnection
 import dev.irohaco.core.contracts.RemoteModel
 import dev.irohaco.core.contracts.RemoteProtocol
 import dev.irohaco.core.contracts.RemoteSessions
+import dev.irohaco.core.contracts.ToolSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -73,4 +74,9 @@ object RemoteAnswerSessions : RemoteSessions {
             connection.protocol, connection.baseUrl, apiKey, model.modelId, ModelCapability.STREAMING in model.capabilities, authorize,
             parameters = model.parameters,
         )
+
+    override fun openTools(connection: RemoteConnection, apiKey: String, model: RemoteModel, authorize: suspend () -> EgressDecision): ToolSession? =
+        if (connection.protocol in TOOL_PROTOCOLS) RemoteToolSession(connection.protocol, connection.baseUrl, apiKey, model.modelId, authorize, model.parameters) else null
+
+    private val TOOL_PROTOCOLS = setOf(RemoteProtocol.OPENAI_CHAT, RemoteProtocol.OPENAI_RESPONSES, RemoteProtocol.ANTHROPIC_MESSAGES)
 }
