@@ -135,7 +135,7 @@ interface MediaIndexStore {
      * (relative paths) or everywhere when null, and returns those without a vector of their current
      * revision in [spaceId]. Videos get segments and frames for [quality] first.
      */
-    suspend fun plan(spaceId: String, folders: Set<String>?, quality: VideoQuality, now: Long): List<IndexItem>
+    suspend fun plan(spaceId: String, folders: Set<String>?, quality: VideoQuality, now: Long, withCloud: Boolean = true): List<IndexItem>
 
     /** What [targetId] reads from, or null when it is gone or not available. */
     suspend fun source(targetId: String): IndexSource?

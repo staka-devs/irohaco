@@ -36,7 +36,7 @@ class IndexMediaTest {
         override suspend fun hasVectors(spaceId: String) = false
         override suspend fun findSpace(signature: String) = null
         override suspend fun pendingCount(spaceId: String) = 0
-        override suspend fun plan(spaceId: String, folders: Set<String>?, quality: VideoQuality, now: Long) = emptyList<IndexItem>()
+        override suspend fun plan(spaceId: String, folders: Set<String>?, quality: VideoQuality, now: Long, withCloud: Boolean) = emptyList<IndexItem>()
         override suspend fun source(targetId: String) = sources[targetId]
 
         override suspend fun assetOf(targetId: String) = targetId

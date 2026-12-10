@@ -35,7 +35,7 @@ class IndexChangesTest {
         override suspend fun ensureSpace(newSpaceId: String, spec: EmbeddingSpaceSpec, signature: String) = "s"
         override suspend fun findSpace(signature: String) = "s"
         override suspend fun hasVectors(spaceId: String) = hasVectors
-        override suspend fun plan(spaceId: String, folders: Set<String>?, quality: VideoQuality, now: Long) = changed.also { planned += folders }
+        override suspend fun plan(spaceId: String, folders: Set<String>?, quality: VideoQuality, now: Long, withCloud: Boolean) = changed.also { planned += folders }
         override suspend fun source(targetId: String) = null
 
         override suspend fun assetOf(targetId: String) = null

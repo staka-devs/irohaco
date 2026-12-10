@@ -67,7 +67,7 @@ class PlanMediaIndex(
         val signature = ImageSpaces.signature(spec)
         val spaceId = store.ensureSpace(newId(), spec, signature)
         val kind = if (store.hasVectors(spaceId)) IndexJobKind.INCREMENTAL else IndexJobKind.INITIAL
-        return jobs.start(spaceId, kind, store.plan(spaceId, folders, quality, now()), requestedByUser = true)
+        return jobs.start(spaceId, kind, store.plan(spaceId, folders, quality, now(), withCloud = spec.isLocal()), requestedByUser = true)
     }
 
     /**
@@ -98,7 +98,7 @@ class PlanMediaIndex(
     suspend fun outgoing(folders: Set<String>? = null, quality: VideoQuality = VideoQuality.BALANCED): Outgoing? {
         val spec = spec()
         if (spec.modelProfileId == ImageSpaces.LOCAL.modelProfileId) return null
-        val items = store.plan(store.findSpace(ImageSpaces.signature(spec)).orEmpty(), folders, quality, now())
+        val items = store.plan(store.findSpace(ImageSpaces.signature(spec)).orEmpty(), folders, quality, now(), withCloud = false)
         val frames = items.count { it.targetId.startsWith("frame:") }
         val memos = items.count { it.targetId.startsWith("memo:") }
         return Outgoing(items.size - frames - memos, frames, memos)
@@ -152,6 +152,9 @@ class IndexChanges(
  * never lands on a newer revision. Text that cannot be read leaves the vector in place. A space of a
  * remote model is filled by that model, and text is read on this device either way.
  */
+/** Cloud photos are indexed only by the local model; a remote one never gets them (ADR-0035). */
+private fun EmbeddingSpaceSpec.isLocal() = modelProfileId == ImageSpaces.LOCAL.modelProfileId
+
 class EmbedMediaItem(
     private val store: MediaIndexStore,
     private val reader: IndexImageReader,
