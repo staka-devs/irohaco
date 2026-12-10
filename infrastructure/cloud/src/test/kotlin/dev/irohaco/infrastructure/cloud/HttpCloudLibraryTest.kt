@@ -31,21 +31,23 @@ class HttpCloudLibraryTest {
     private fun reply(text: String, status: Int = 200) = replies.addLast(CloudTransport.Reply(status, text.toByteArray()))
 
     @Test
-    fun `Google ドライブ lists the account's own photos page by page`() = runTest {
-        reply("""{"nextPageToken":"p2","files":[{"id":"a","name":"a.jpg","mimeType":"image/jpeg","size":"12","modifiedTime":"2026-01-02T03:04:05Z","imageMediaMetadata":{"time":"2025:12:31 23:00:00"}}]}""")
-        reply("""{"files":[{"id":"b","name":"b.png","mimeType":"image/png"}]}""")
+    fun `Google ドライブ lists the account's own photos page by page, with their folders`() = runTest {
+        reply("""{"files":[{"id":"f","name":"Pictures","parents":["root"]},{"id":"g","name":"Trip","parents":["f"]}]}""")
+        reply("""{"nextPageToken":"p2","files":[{"id":"a","name":"a.jpg","mimeType":"image/jpeg","size":"12","modifiedTime":"2026-01-02T03:04:05Z","parents":["g"],"imageMediaMetadata":{"time":"2025:12:31 23:00:00"}}]}""")
+        reply("""{"files":[{"id":"b","name":"b.png","mimeType":"image/png","parents":["root"]}]}""")
 
         val files = library.photos(CloudService.GOOGLE_DRIVE, access)
 
         assertEquals(
             listOf(
-                CloudFile("a", "a.jpg", null, "image/jpeg", 12, 1_767_323_045_000, 1_767_222_000_000),
+                CloudFile("a", "a.jpg", "Pictures/Trip/", "image/jpeg", 12, 1_767_323_045_000, 1_767_222_000_000),
                 CloudFile("b", "b.png", null, "image/png", 0, null, null),
             ),
             files,
         )
-        assertTrue("trashed%20%3D%20false" in sent[0].url)
-        assertTrue(sent[1].url.endsWith("&pageToken=p2"))
+        assertTrue("folder" in sent[0].url)
+        assertTrue("trashed%20%3D%20false" in sent[1].url)
+        assertTrue(sent[2].url.endsWith("&pageToken=p2"))
         assertEquals("Bearer tok", sent[0].headers["Authorization"])
     }
 

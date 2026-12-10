@@ -91,28 +91,38 @@ class HttpCloudLibrary(
         Unit
     }
 
+    /** Drive gives parent ids, not paths, so the folders are listed too and the paths put together from them. */
     private fun drivePhotos(access: CloudAccess): List<CloudFile> {
-        val query = "mimeType contains 'image/' and trashed = false and 'me' in owners".encoded()
-        val fields = "nextPageToken,files(id,name,mimeType,size,modifiedTime,imageMediaMetadata(time))".encoded()
-        val files = mutableListOf<CloudFile>()
-        var page: String? = null
-        do {
-            val url = "$DRIVE/files?q=$query&fields=$fields&pageSize=1000&spaces=drive" + (page?.let { "&pageToken=${it.encoded()}" } ?: "")
-            val json = get(url, access).json()
-            val list = json.optJSONArray("files") ?: break
-            for (i in 0 until list.length()) {
-                val f = list.getJSONObject(i)
-                files += CloudFile(
+        val folders = driveFiles(access, "mimeType = 'application/vnd.google-apps.folder'", "id,name,parents")
+            .associateBy { it.getString("id") }
+        fun path(id: String?): String {
+            val folder = id?.let(folders::get) ?: return "" // My Drive itself is not listed
+            return path(folder.optJSONArray("parents")?.optString(0)) + folder.getString("name") + "/"
+        }
+        return driveFiles(access, "mimeType contains 'image/'", "id,name,mimeType,size,modifiedTime,parents,imageMediaMetadata(time)")
+            .map { f ->
+                CloudFile(
                     id = f.getString("id"),
                     name = f.getString("name"),
-                    // shortcut: Drive gives parent ids, not paths, so its photos have no folder; walk the parents if folders are wanted.
-                    folder = null,
+                    folder = path(f.optJSONArray("parents")?.optString(0)).ifEmpty { null },
                     mimeType = f.getString("mimeType"),
                     sizeBytes = f.optString("size").toLongOrNull() ?: 0,
                     modifiedAtMs = f.optString("modifiedTime").instantMs(),
                     takenAtMs = f.optJSONObject("imageMediaMetadata")?.optString("time")?.exifMs(),
                 )
             }
+    }
+
+    private fun driveFiles(access: CloudAccess, kind: String, fields: String): List<JSONObject> {
+        val query = "$kind and trashed = false and 'me' in owners".encoded()
+        val files = mutableListOf<JSONObject>()
+        var page: String? = null
+        do {
+            val url = "$DRIVE/files?q=$query&fields=${"nextPageToken,files($fields)".encoded()}&pageSize=1000&spaces=drive" +
+                (page?.let { "&pageToken=${it.encoded()}" } ?: "")
+            val json = get(url, access).json()
+            val list = json.optJSONArray("files") ?: break
+            for (i in 0 until list.length()) files += list.getJSONObject(i)
             page = json.optString("nextPageToken").ifEmpty { null }
         } while (page != null)
         return files
