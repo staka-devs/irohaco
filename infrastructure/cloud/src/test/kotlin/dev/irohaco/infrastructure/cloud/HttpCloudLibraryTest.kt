@@ -102,4 +102,93 @@ class HttpCloudLibraryTest {
         reply("""{"error":"missing_scope"}""", status = 401)
         assertFailsWith<IOException> { library.trash(CloudService.DROPBOX, access, "id:1") }
     }
+
+    @Test
+    fun `OneDrive lists photos from the delta with their folders and leaves deleted and other files out`() = runTest {
+        reply(
+            """{"@odata.nextLink":"https://graph.microsoft.com/v1.0/next","value":[
+              {"id":"r","name":"root","root":{},"folder":{}},
+              {"id":"f","name":"Pictures","folder":{},"parentReference":{"id":"r"}},
+              {"id":"g","name":"Trip","folder":{},"parentReference":{"id":"f"}}]}""",
+        )
+        reply(
+            """{"value":[
+              {"id":"1","name":"a.jpg","size":5,"file":{"mimeType":"image/jpeg"},"parentReference":{"id":"g"},
+               "lastModifiedDateTime":"2026-01-02T03:04:05Z","photo":{"takenDateTime":"2026-01-01T00:00:00Z"}},
+              {"id":"2","name":"top.png","size":3,"file":{"mimeType":"image/png"},"parentReference":{"id":"r"}},
+              {"id":"3","name":"notes.txt","file":{"mimeType":"text/plain"},"parentReference":{"id":"r"}},
+              {"id":"4","name":"gone.jpg","deleted":{},"file":{"mimeType":"image/jpeg"}}]}""",
+        )
+
+        val files = library.photos(CloudService.ONEDRIVE, access)
+
+        assertEquals(
+            listOf(
+                CloudFile("1", "a.jpg", "Pictures/Trip/", "image/jpeg", 5, 1_767_323_045_000, 1_767_225_600_000),
+                CloudFile("2", "top.png", null, "image/png", 3, null, null),
+            ),
+            files,
+        )
+        assertTrue(sent[0].url.startsWith("https://graph.microsoft.com/v1.0/me/drive/root/delta?"))
+        assertEquals("https://graph.microsoft.com/v1.0/next", sent[1].url)
+    }
+
+    @Test
+    fun `OneDrive reads small copies and originals from signed links without the token`() = runTest {
+        reply("""{"value":[{"c256x256":{"url":"https://thumb.example/t"}}]}""")
+        reply("thumb")
+        assertEquals("thumb", library.thumbnail(CloudService.ONEDRIVE, access, "1", 256).decodeToString())
+        assertEquals("https://graph.microsoft.com/v1.0/me/drive/items/1/thumbnails?select=c256x256", sent[0].url)
+        assertEquals(null, sent[1].headers["Authorization"])
+
+        reply("""{"@microsoft.graph.downloadUrl":"https://dl.example/o"}""")
+        reply("original")
+        assertEquals("original", library.original(CloudService.ONEDRIVE, access, "1").decodeToString())
+        assertEquals("https://dl.example/o", sent[3].url)
+        assertEquals(null, sent[3].headers["Authorization"])
+
+        reply("", status = 204)
+        library.trash(CloudService.ONEDRIVE, access, "1")
+        assertEquals("DELETE", sent[4].method)
+    }
+
+    @Test
+    fun `pCloud lists photos in every folder from its own host and reports a refusal`() = runTest {
+        val pcloud = CloudAccess("tok", "stored", "eapi.pcloud.com")
+        reply(
+            """{"result":0,"metadata":{"isfolder":true,"name":"/","contents":[
+              {"isfolder":true,"name":"Photos","contents":[
+                {"isfolder":false,"fileid":11,"name":"a.jpg","category":1,"contenttype":"image/jpeg","size":5,"modified":"Fri, 02 Jan 2026 03:04:05 +0000"}]},
+              {"isfolder":false,"fileid":12,"name":"doc.pdf","category":4},
+              {"isfolder":false,"fileid":13,"name":"b.png","category":1,"contenttype":"image/png","size":2}]}}""",
+        )
+
+        val files = library.photos(CloudService.PCLOUD, pcloud)
+
+        assertEquals(
+            listOf(
+                CloudFile("11", "a.jpg", "Photos/", "image/jpeg", 5, 1_767_323_045_000, null),
+                CloudFile("13", "b.png", null, "image/png", 2, null, null),
+            ),
+            files,
+        )
+        assertTrue(sent[0].url.startsWith("https://eapi.pcloud.com/listfolder?folderid=0&recursive=1&access_token=tok"))
+
+        reply("""{"result":2009,"error":"File not found."}""")
+        assertFailsWith<IOException> { library.trash(CloudService.PCLOUD, pcloud, "11") }
+        assertFailsWith<IOException> { library.photos(CloudService.PCLOUD, CloudAccess("tok", "stored", "evil.example")) }
+    }
+
+    @Test
+    fun `pCloud reads small copies in its sizes and originals from the file link`() = runTest {
+        val pcloud = CloudAccess("tok", "stored", "api.pcloud.com")
+        reply("jpeg")
+        library.thumbnail(CloudService.PCLOUD, pcloud, "11", 255)
+        assertTrue("size=256x256" in sent[0].url)
+
+        reply("""{"result":0,"hosts":["c1.pcloud.com"],"path":"/x/a.jpg"}""")
+        reply("original")
+        assertEquals("original", library.original(CloudService.PCLOUD, pcloud, "11").decodeToString())
+        assertEquals("https://c1.pcloud.com/x/a.jpg", sent[2].url)
+    }
 }

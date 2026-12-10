@@ -22,14 +22,14 @@ class HttpCloudLibrary(
     private val transport: CloudTransport = UrlConnectionHttp,
     private val zone: ZoneId = ZoneId.systemDefault(),
 ) : CloudLibrary {
-    // shortcut: OneDrive and pCloud are not listed yet, so their accounts connect but show no photos; add them once their apps are registered.
-    override val services = setOf(CloudService.GOOGLE_DRIVE, CloudService.DROPBOX)
+    override val services = CloudService.entries.toSet()
 
     override suspend fun photos(service: CloudService, access: CloudAccess): List<CloudFile> = withContext(Dispatchers.IO) {
         when (service) {
             CloudService.GOOGLE_DRIVE -> drivePhotos(access)
             CloudService.DROPBOX -> dropboxPhotos(access)
-            else -> throw IllegalArgumentException("$service is not listed yet")
+            CloudService.ONEDRIVE -> onedrivePhotos(access)
+            CloudService.PCLOUD -> pcloudPhotos(access)
         }
     }
 
@@ -46,7 +46,19 @@ class HttpCloudLibrary(
                 JSONObject().put("resource", JSONObject().put(".tag", "path").put("path", id)).put("format", "jpeg").put("size", dropboxSize(sidePx)),
                 access,
             )
-            else -> throw IllegalArgumentException("$service is not listed yet")
+            CloudService.ONEDRIVE -> {
+                val side = "c${sidePx}x$sidePx"
+                val sets = get("$GRAPH/me/drive/items/${id.encoded()}/thumbnails?select=$side", access).json().optJSONArray("value")
+                val link = sets?.optJSONObject(0)?.optJSONObject(side)?.optString("url").orEmpty()
+                if (link.isEmpty()) throw IOException("No small copy of $id")
+                unsigned(link)
+            }
+            CloudService.PCLOUD -> {
+                // pCloud's sides go in steps of 4, up to 2048 wide and 1024 high.
+                val side = ((sidePx.coerceIn(16, 1024) + 3) / 4) * 4
+                transport.send("GET", pcloud(access, "getthumb", "fileid" to id, "size" to "${side}x$side", "type" to "jpg"), emptyMap(), null)
+                    .checked("getthumb").also { if (it.isJson()) it.json().pcloudChecked("getthumb") }.bytes
+            }
         }
     }
 
@@ -54,7 +66,12 @@ class HttpCloudLibrary(
         when (service) {
             CloudService.GOOGLE_DRIVE -> get("$DRIVE/files/${id.encoded()}?alt=media", access).bytes
             CloudService.DROPBOX -> content("download", JSONObject().put("path", id), access)
-            else -> throw IllegalArgumentException("$service is not listed yet")
+            CloudService.ONEDRIVE ->
+                unsigned(get("$GRAPH/me/drive/items/${id.encoded()}?select=id,@microsoft.graph.downloadUrl", access).json().getString("@microsoft.graph.downloadUrl"))
+            CloudService.PCLOUD -> {
+                val link = pcloudGet(access, "getfilelink", "fileid" to id)
+                unsigned("https://${link.getJSONArray("hosts").getString(0)}${link.getString("path")}")
+            }
         }
     }
 
@@ -67,7 +84,9 @@ class HttpCloudLibrary(
                 JSONObject().put("trashed", true).toString().toByteArray(),
             ).checked("trash")
             CloudService.DROPBOX -> rpc("files/delete_v2", JSONObject().put("path", id), access)
-            else -> throw IllegalArgumentException("$service is not listed yet")
+            // Both move the file to the service's recycle bin.
+            CloudService.ONEDRIVE -> transport.send("DELETE", "$GRAPH/me/drive/items/${id.encoded()}", bearer(access), null).checked("delete")
+            CloudService.PCLOUD -> pcloudGet(access, "deletefile", "fileid" to id)
         }
         Unit
     }
@@ -126,6 +145,87 @@ class HttpCloudLibrary(
         return files
     }
 
+    /**
+     * OneDrive's delta lists every file and folder but gives no paths, so folders are put together from the parent ids.
+     */
+    private fun onedrivePhotos(access: CloudAccess): List<CloudFile> {
+        val select = "id,name,file,photo,size,lastModifiedDateTime,parentReference,deleted,root,folder"
+        val items = LinkedHashMap<String, JSONObject>()
+        var url: String? = "$GRAPH/me/drive/root/delta?select=$select"
+        while (url != null) {
+            val json = get(url, access).json()
+            val list = json.getJSONArray("value")
+            for (i in 0 until list.length()) list.getJSONObject(i).let { items[it.getString("id")] = it }
+            url = json.optString("@odata.nextLink").ifEmpty { null }
+        }
+        fun path(id: String?): String {
+            val item = id?.let(items::get) ?: return ""
+            if (item.has("root")) return ""
+            return path(item.optJSONObject("parentReference")?.optString("id")) + item.getString("name") + "/"
+        }
+        return items.values.mapNotNull { item ->
+            val mime = item.optJSONObject("file")?.optString("mimeType").orEmpty()
+            if (item.has("deleted") || !mime.startsWith("image/")) return@mapNotNull null
+            CloudFile(
+                id = item.getString("id"),
+                name = item.getString("name"),
+                folder = path(item.optJSONObject("parentReference")?.optString("id")).ifEmpty { null },
+                mimeType = mime,
+                sizeBytes = item.optLong("size"),
+                modifiedAtMs = item.optString("lastModifiedDateTime").instantMs(),
+                takenAtMs = item.optJSONObject("photo")?.optString("takenDateTime")?.instantMs(),
+            )
+        }
+    }
+
+    /** pCloud lists the whole tree in one answer; its photos are category 1. */
+    private fun pcloudPhotos(access: CloudAccess): List<CloudFile> {
+        val files = mutableListOf<CloudFile>()
+        fun walk(folder: JSONObject, path: String) {
+            val contents = folder.optJSONArray("contents") ?: return
+            for (i in 0 until contents.length()) {
+                val e = contents.getJSONObject(i)
+                if (e.optBoolean("isfolder")) {
+                    walk(e, path + e.getString("name") + "/")
+                } else if (e.optInt("category") == 1) {
+                    files += CloudFile(
+                        id = e.get("fileid").toString(),
+                        name = e.getString("name"),
+                        folder = path.ifEmpty { null },
+                        mimeType = e.optString("contenttype").ifEmpty { "image/jpeg" },
+                        sizeBytes = e.optLong("size"),
+                        modifiedAtMs = e.optString("modified").rfc1123Ms(),
+                        takenAtMs = null,
+                    )
+                }
+            }
+        }
+        walk(pcloudGet(access, "listfolder", "folderid" to "0", "recursive" to "1").getJSONObject("metadata"), "")
+        return files
+    }
+
+    /** pCloud answers 200 with a non-zero result when it refuses. */
+    private fun pcloudGet(access: CloudAccess, method: String, vararg params: Pair<String, String>): JSONObject =
+        transport.send("GET", pcloud(access, method, *params), emptyMap(), null).checked(method).json().pcloudChecked(method)
+
+    private fun pcloud(access: CloudAccess, method: String, vararg params: Pair<String, String>): String {
+        // The token goes only to pCloud's own API hosts.
+        val host = access.apiHost?.takeIf { it in PCLOUD_HOSTS } ?: throw IOException("Unknown pCloud host")
+        val query = (params.toList() + ("access_token" to access.accessToken)).joinToString("&") { (k, v) -> "$k=${v.encoded()}" }
+        return "https://$host/$method?$query"
+    }
+
+    private fun JSONObject.pcloudChecked(what: String): JSONObject {
+        val result = optInt("result", -1)
+        if (result == 0) return this
+        throw IOException("$what answered $result: ${optString("error")}")
+    }
+
+    private fun CloudTransport.Reply.isJson() = bytes.isNotEmpty() && bytes[0] == '{'.code.toByte()
+
+    /** A signed download link carries its own permission, so the account's token is not sent with it. */
+    private fun unsigned(url: String): ByteArray = transport.send("GET", url, emptyMap(), null).checked("download").bytes
+
     private fun get(url: String, access: CloudAccess): CloudTransport.Reply =
         transport.send("GET", url, bearer(access), null).checked(url)
 
@@ -152,12 +252,17 @@ class HttpCloudLibrary(
     /** Drive gives a photo's capture time as EXIF writes it, in the camera's local time. */
     private fun String.exifMs(): Long? = runCatching { LocalDateTime.parse(this, EXIF).atZone(zone).toInstant().toEpochMilli() }.getOrNull()
 
+    private fun String.rfc1123Ms(): Long? =
+        runCatching { java.time.ZonedDateTime.parse(this, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli() }.getOrNull()
+
     private fun String.encoded() = URLEncoder.encode(this, Charsets.UTF_8).replace("+", "%20")
 
     private companion object {
         const val DRIVE = "https://www.googleapis.com/drive/v3"
         const val DROPBOX_API = "https://api.dropboxapi.com/2"
         const val DROPBOX_CONTENT = "https://content.dropboxapi.com/2"
+        const val GRAPH = "https://graph.microsoft.com/v1.0"
+        val PCLOUD_HOSTS = setOf("api.pcloud.com", "eapi.pcloud.com")
         val EXIF: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")
 
         // Dropbox gives no media type, so photos are known by their extension.
