@@ -69,6 +69,11 @@ class ImportGooglePhotos(
         }
     }
 
+    /** Google's sign-in failed before the import could start, so the screen says it could not import. */
+    fun failed() {
+        if (_state.value == State.Idle) _state.value = State.Failed
+    }
+
     /** Clears a finished import's result once the screen has shown it. */
     fun dismiss() {
         if (_state.value is State.Done || _state.value is State.Failed) _state.value = State.Idle

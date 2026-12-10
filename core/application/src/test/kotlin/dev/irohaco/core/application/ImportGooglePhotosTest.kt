@@ -72,4 +72,14 @@ class ImportGooglePhotosTest {
         assertEquals(0, synced)
         assertEquals(true, picker.ended)
     }
+
+    @Test
+    fun `a failed sign-in shows as a failed import, and is cleared once shown`() {
+        val import = import(FakePicker(pickedAfter = 0, items = emptyList()))
+
+        import.failed()
+        assertEquals(ImportGooglePhotos.State.Failed, import.state.value)
+        import.dismiss()
+        assertEquals(ImportGooglePhotos.State.Idle, import.state.value)
+    }
 }

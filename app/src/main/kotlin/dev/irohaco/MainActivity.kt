@@ -293,13 +293,15 @@ class MainActivity : ComponentActivity() {
                     val googleConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
                         cloud.finishGoogle { GoogleDriveAuthorization.tokenFrom(this@MainActivity, result.resultCode, result.data) }
                     }
-                    val importPhotos = { token: String? ->
-                        if (token != null) {
-                            container.importGooglePhotos(token) { uri -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri))) }
+                    // A token starts the import; a failed sign-in says so, and a cancelled one says nothing.
+                    val importPhotos = { token: Result<String?> ->
+                        when (val t = token.getOrNull()) {
+                            null -> if (token.isFailure) container.importGooglePhotos.failed()
+                            else -> container.importGooglePhotos(t) { uri -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri))) }
                         }
                     }
                     val photosConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-                        importPhotos(GoogleDriveAuthorization.tokenFrom(this@MainActivity, result.resultCode, result.data))
+                        importPhotos(runCatching { GoogleDriveAuthorization.tokenFrom(this@MainActivity, result.resultCode, result.data) })
                     }
                     val photosImport by container.importGooglePhotos.state.collectAsStateWithLifecycle()
                     CloudAccountsSection(
@@ -321,7 +323,11 @@ class MainActivity : ComponentActivity() {
                             lifecycleScope.launch {
                                 val answer = runCatching { GoogleDriveAuthorization.authorize(this@MainActivity, scope = GoogleDriveAuthorization.PHOTOS_PICKER) }
                                 val consent = answer.getOrNull()?.takeIf { it.hasResolution() }?.pendingIntent
-                                if (consent != null) photosConsent.launch(IntentSenderRequest.Builder(consent).build()) else importPhotos(answer.getOrNull()?.accessToken)
+                                if (consent != null) {
+                                    photosConsent.launch(IntentSenderRequest.Builder(consent).build())
+                                } else {
+                                    importPhotos(answer.map { it.accessToken ?: throw IllegalStateException("No token from Play services") })
+                                }
                             }
                         },
                         onDismissImport = container.importGooglePhotos::dismiss,
