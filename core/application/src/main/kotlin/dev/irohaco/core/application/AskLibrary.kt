@@ -1,5 +1,6 @@
 package dev.irohaco.core.application
 
+import dev.irohaco.core.contracts.AgentMessage
 import dev.irohaco.core.contracts.AiBackend
 import dev.irohaco.core.contracts.AnswerModelSettings
 import dev.irohaco.core.contracts.AnswerRuntime
@@ -53,7 +54,15 @@ sealed interface AskResult {
      * [known] is false when the sources do not answer the question; the text then says so (RAG-003).
      * [remoteModel] names the remote model that answered, or is null for the model on this device.
      */
-    data class Answered(val text: String, val known: Boolean, val citations: List<Citation>, val remoteModel: String? = null, val thought: String = "") : AskResult
+    data class Answered(
+        val text: String,
+        val known: Boolean,
+        val citations: List<Citation>,
+        val remoteModel: String? = null,
+        val thought: String = "",
+        /** The tools the model called to find it out, in order (ADR-0034). */
+        val steps: List<ToolStep> = emptyList(),
+    ) : AskResult
 
     /** No answer model is installed; Settings > AI downloads one. */
     data object NoModel : AskResult
@@ -77,7 +86,7 @@ sealed interface AskResult {
 data class SearchPlan(val words: String, val fromMs: Long?, val untilMs: Long?, val kind: MediaKind?, val show: Boolean, val place: String? = null)
 
 /** An answer still being written: what the model thought so far, then the answer's text so far. */
-data class AskPartial(val thought: String, val text: String)
+data class AskPartial(val thought: String, val text: String, val steps: List<ToolStep> = emptyList())
 
 /** When and where a source was taken, written beside it for the model; [guessed] when the place is only a guess. */
 data class SourceFacts(val takenAtMs: Long?, val place: String?, val guessed: Boolean = false)
@@ -335,6 +344,55 @@ class AskLibrary(
         }
     }
 
+    /**
+     * Answers with a remote model that looks things up itself with [tools] (ADR-0034): it calls them, up to [MAX_CALLS]
+     * times, and answers from what they returned. Each result carries only the kinds the user lets this model get, and
+     * the model is told what was left out. Null when the picked model is on this device or its format has no tools,
+     * so the question is answered from one search instead.
+     */
+    suspend fun askWithTools(question: String, earlier: List<Pair<String, String>>, tools: LibraryTools, onText: (AskPartial) -> Unit = {}): AskResult? {
+        val model = remoteModel() ?: return null
+        val remote = checkNotNull(remote)
+        if (question.isBlank()) return AskResult.NothingFound
+        if (model.profileId !in consented) {
+            val service = remote.connection(model)?.serviceName.orEmpty()
+            return AskResult.NeedsConsent(model.displayName, service, TOOL_PAYLOADS) { consented += model.profileId }
+        }
+        val sent = mutableSetOf(EgressPayload.QUERY_TEXT)
+        val assets = mutableSetOf<String>()
+        val depth = effort.value?.let { value -> remote.connection(model)?.protocol?.let(::effortOf)?.let { mapOf(it.path to value) } }.orEmpty()
+        return try {
+            val session = remote.openTools(model, depth) { remote.policy.authorize(TaskType.RAG, model.profileId, sent, assets) } ?: return null
+            val messages = mutableListOf<AgentMessage>(AgentMessage.Question(context(null, null, earlier) + "Question: " + question.trim()))
+            val steps = mutableListOf<ToolStep>()
+            var calls = 0
+            var reply = session.step(TOOL_INSTRUCTION, tools.definitions, messages)
+            while (reply.calls.isNotEmpty() && calls < MAX_CALLS) {
+                messages += reply
+                val results = reply.calls.map { call ->
+                    calls++
+                    val out = tools.run(call, remote = true)
+                    steps += out.step
+                    onText(AskPartial("", "", steps.toList()))
+                    val decision = remote.policy.authorize(TaskType.RAG, model.profileId, out.payloads, out.assets)
+                    val denied = decision as? EgressDecision.Denied
+                    if (denied != null && EgressPayload.QUERY_TEXT in denied.ungranted) return AskResult.Failed(EgressDeniedException(denied))
+                    sent += out.payloads - denied?.ungranted.orEmpty()
+                    assets += out.assets - denied?.blockedAssets.orEmpty()
+                    out.render(call.id, call.name, denied?.ungranted.orEmpty(), denied?.blockedAssets.orEmpty())
+                }
+                val last = calls >= MAX_CALLS
+                messages += AgentMessage.Results(if (last) results.map { it.copy(text = it.text + "\n(No more tools can be called; answer now from what you have.)") } else results)
+                reply = session.step(TOOL_INSTRUCTION, tools.definitions, messages)
+            }
+            parseAnswer(reply.text, tools.seen).copy(remoteModel = model.displayName, steps = steps)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AskResult.Failed(e)
+        }
+    }
+
     suspend fun release() {
         lock.withLock {
             closeLater()
@@ -380,6 +438,27 @@ class AskLibrary(
 
         /** Each image costs a model about 256 tokens; the smallest context here is 2,048. */
         const val MAX_SOURCES = 4
+
+        /** Tool calls one question may make (ADR-0034); at the limit the model answers from what it has. */
+        const val MAX_CALLS = 8
+
+        /** All a question answered with tools may carry, as asked about before the first one (API-007). */
+        val TOOL_PAYLOADS = setOf(
+            EgressPayload.QUERY_TEXT, EgressPayload.PLACE_NAME, EgressPayload.USER_ANNOTATIONS, EgressPayload.OCR_TEXT,
+            EgressPayload.IMAGE_PIXELS, EgressPayload.VIDEO_FRAMES,
+        )
+
+        const val TOOL_INSTRUCTION =
+            """You answer questions about the user's own photos and videos. Find out with the tools before you answer: search,
+count by place or by date, and look at the photos when what they show matters. Search again with other words, dates
+or places when a search finds nothing useful. Each file the tools return has a number [n]. Use only what the tools
+returned. Do not make up names, places or dates. When you know enough, reply in the language of the question, in
+exactly this form:
+ANSWER: <your answer, citing the files it rests on like [1]>
+KNOWN: <yes, or no when the library does not answer the question; then say in ANSWER that you do not know>
+SOURCES: <each file you used and how you know: 1=OBSERVED, 2=USER_STATED, 3=INFERRED>
+OBSERVED means you saw it in an image or a tool returned it. USER_STATED means it comes from the user's memo.
+INFERRED means you guessed it, as from a place marked as guessed."""
 
         const val INSTRUCTION =
             """You answer questions about the user's own photos and videos. You are given numbered sources: one image each, in the

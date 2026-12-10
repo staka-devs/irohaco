@@ -394,6 +394,13 @@
     <string name="ask_conversations">会話</string>
     <string name="ask_conversations_empty">AI に聞いた会話は、ここに残ります。</string>
     <string name="ask_conversation_delete">「%1$s」を削除</string>
+    <string name="ask_step_search">%1$s を検索：%2$d 件</string>
+    <string name="ask_step_places">%1$s の場所を集計：%2$d 件</string>
+    <string name="ask_step_dates">%1$s の日付を集計：%2$d 件</string>
+    <string name="ask_step_look">%1$s を見る</string>
+    <string name="ask_step_everything">ライブラリ全体</string>
+    <string name="ask_steps_show">調べたことを見る（%1$d）</string>
+    <string name="ask_steps_hide">調べたことを隠す（%1$d）</string>
     <string name="ask_title">AI に聞く</string>
     <string name="ask_found">こちらが検索結果です。</string>
     <string name="ask_found_nothing">条件に合う写真は見つかりませんでした。</string>

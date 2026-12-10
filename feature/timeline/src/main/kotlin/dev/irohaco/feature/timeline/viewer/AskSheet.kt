@@ -52,6 +52,8 @@ import dev.irohaco.core.application.ChatWithLibrary
 import dev.irohaco.core.application.Citation
 import dev.irohaco.core.application.QueryReader
 import dev.irohaco.core.application.ReadQuery
+import dev.irohaco.core.application.ToolStep
+import dev.irohaco.core.application.LibraryTools
 import java.time.ZonedDateTime
 import dev.irohaco.core.application.SearchHit
 import dev.irohaco.core.contracts.TimelineItem
@@ -79,6 +81,8 @@ data class AskTurn(
     val answering: Boolean = true,
     /** What the model thought so far, before [partial]. */
     val thought: String = "",
+    /** The tools the model called so far (ADR-0034). */
+    val steps: List<ToolStep> = emptyList(),
     /** The search the question was read as, for showing its photos; null before it is read. */
     val read: ReadQuery? = null,
 )
@@ -170,6 +174,7 @@ internal fun AskContent(
                         onOpenSettings = onOpenSettings,
                         partial = turn.partial,
                         thought = turn.thought,
+                        steps = turn.steps,
                         askingLabel = if (turn.answering) askingLabel else R.string.ask_finding,
                         caution = caution,
                     )
@@ -360,6 +365,10 @@ private fun AskContentPreview() {
                 turns = listOf(
                     AskTurn("What is this?", AskResult.Answered("A pier at dusk [1].", known = true, citations = listOf(Citation(photo, Basis.OBSERVED, 1)))),
                     AskTurn("Where is it?", thought = "A pier and boats, so a harbour. The sign is too small to read."),
+                    AskTurn(
+                        "Where did I go last summer?",
+                        steps = listOf(ToolStep(LibraryTools.PLACES, "2025-07-01 – 2025-08-31", 214), ToolStep(LibraryTools.SEARCH, "“beach” · 2025-07-01 – 2025-08-31 · 沖縄県", 18), ToolStep(LibraryTools.LOOK, "[1] [2]", 2)),
+                    ),
                     AskTurn("Fireworks last summer", found = ChatWithLibrary.Found(ReadQuery("fireworks", 1_750_000_000_000, 1_756_000_000_000, MediaKind.IMAGE), (1..4).map { photo.copy(item = photo.item.copy(assetId = "p$it")) })),
                 ),
                 hint = "Ask about this photo",

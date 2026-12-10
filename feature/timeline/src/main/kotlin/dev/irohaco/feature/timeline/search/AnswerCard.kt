@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import coil3.request.ImageRequest
 import coil3.video.videoFrameMillis
 import dev.irohaco.core.application.AskResult
+import dev.irohaco.core.application.LibraryTools
+import dev.irohaco.core.application.ToolStep
 import dev.irohaco.core.application.Basis
 import dev.irohaco.core.application.ChatWithLibrary
 import dev.irohaco.core.application.Citation
@@ -69,6 +71,8 @@ internal fun AnswerCard(
     partial: String = "",
     /** What the model thought so far, shown faint and small until the answer starts. */
     thought: String = "",
+    /** The tools the model called so far, one line each (ADR-0034). */
+    steps: List<ToolStep> = emptyList(),
     /** What the card says while the model has not written yet, and the caution under an answer. */
     askingLabel: Int = R.string.search_asking,
     caution: Int = R.string.search_ask_caution,
@@ -81,6 +85,7 @@ internal fun AnswerCard(
         Column(Modifier.padding(IrohacoSpacing.l), verticalArrangement = Arrangement.spacedBy(IrohacoSpacing.s)) {
             when (answer) {
                 null -> {
+                    if (steps.isNotEmpty()) Steps(steps.takeLast(STEPS_SHOWN))
                     if (partial.isEmpty()) {
                         Text(stringResource(if (thought.isEmpty()) askingLabel else R.string.ask_thinking), style = MaterialTheme.typography.bodyMedium)
                         // The latest lines only, so the card does not grow with every thought.
@@ -116,6 +121,13 @@ internal fun AnswerCard(
                     ) { Text(stringResource(R.string.search_ask_consent_send)) }
                 }
                 is AskResult.Answered -> {
+                    if (answer.steps.isNotEmpty()) {
+                        var open by rememberSaveable { mutableStateOf(false) }
+                        TextButton(onClick = { open = !open }, contentPadding = PaddingValues(0.dp)) {
+                            Text(stringResource(if (open) R.string.ask_steps_hide else R.string.ask_steps_show, answer.steps.size))
+                        }
+                        if (open) Steps(answer.steps)
+                    }
                     if (answer.thought.isNotEmpty()) {
                         var open by rememberSaveable { mutableStateOf(false) }
                         TextButton(onClick = { open = !open }, contentPadding = PaddingValues(0.dp)) {
@@ -192,6 +204,23 @@ private fun hitModel(hit: SearchHit): Any {
     return ImageRequest.Builder(LocalContext.current).data(hit.item.contentUri).videoFrameMillis(at).build()
 }
 
+/** The tools the model called, one line each, as faint as its thoughts. */
+@Composable
+private fun Steps(steps: List<ToolStep>) {
+    Column {
+        steps.forEach { step ->
+            val text = when (step.tool) {
+                LibraryTools.SEARCH -> stringResource(R.string.ask_step_search, step.subject.ifEmpty { stringResource(R.string.ask_step_everything) }, step.count ?: 0)
+                LibraryTools.PLACES -> stringResource(R.string.ask_step_places, step.subject.ifEmpty { stringResource(R.string.ask_step_everything) }, step.count ?: 0)
+                LibraryTools.DATES -> stringResource(R.string.ask_step_dates, step.subject.ifEmpty { stringResource(R.string.ask_step_everything) }, step.count ?: 0)
+                LibraryTools.LOOK -> stringResource(R.string.ask_step_look, step.subject)
+                else -> step.tool
+            }
+            Thought(text, maxLines = 2)
+        }
+    }
+}
+
 /** The model's thoughts: faint and small, apart from the answer. */
 @Composable
 private fun Thought(text: String, maxLines: Int = Int.MAX_VALUE) {
@@ -205,6 +234,7 @@ private fun Thought(text: String, maxLines: Int = Int.MAX_VALUE) {
 }
 
 private const val THOUGHT_SHOWN = 600
+private const val STEPS_SHOWN = 4
 
 @Composable
 private fun CitationCell(citation: Citation, onOpen: (SearchHit) -> Unit) {
