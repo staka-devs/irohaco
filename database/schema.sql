@@ -796,6 +796,55 @@ CREATE TABLE metadata_write_operation_items (
   PRIMARY KEY(operation_id,override_id)
 );
 
+-- table: ask_conversations
+-- A conversation with the AI about the library (#302), listed by when it was last asked in.
+CREATE TABLE ask_conversations (
+  conversation_id TEXT NOT NULL PRIMARY KEY,
+  title TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+-- index: ix_ask_conversations_updated
+CREATE INDEX ix_ask_conversations_updated ON ask_conversations(updated_at);
+
+-- table: ask_turns
+-- One question and what came back: the answer, or the photos it asked to see (shows_photos). The search it was read as
+-- is kept so a later question can narrow it.
+CREATE TABLE ask_turns (
+  conversation_id TEXT NOT NULL REFERENCES ask_conversations(conversation_id) ON DELETE CASCADE,
+  position INTEGER NOT NULL CHECK(position >= 0),
+  question TEXT NOT NULL,
+  shows_photos INTEGER NOT NULL CHECK(shows_photos IN (0,1)),
+  answer_text TEXT,
+  answer_known INTEGER CHECK(answer_known IS NULL OR answer_known IN (0,1)),
+  remote_model TEXT,
+  thought TEXT,
+  read_rest TEXT,
+  read_from INTEGER,
+  read_until INTEGER,
+  read_kind TEXT CHECK(read_kind IS NULL OR read_kind IN ('IMAGE','VIDEO')),
+  read_has_words INTEGER CHECK(read_has_words IS NULL OR read_has_words IN (0,1)),
+  read_place TEXT,
+  asked_at INTEGER NOT NULL,
+  PRIMARY KEY(conversation_id,position)
+);
+
+-- table: ask_turn_media
+-- The photos and scenes a turn showed or cited, in order. No foreign key to media_assets: a purged file only leaves
+-- the conversation, which opens without it.
+CREATE TABLE ask_turn_media (
+  conversation_id TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  ordinal INTEGER NOT NULL CHECK(ordinal >= 0),
+  asset_id TEXT NOT NULL,
+  timestamp_ms INTEGER,
+  basis TEXT CHECK(basis IS NULL OR basis IN ('OBSERVED','USER_STATED','INFERRED')),
+  citation_number INTEGER,
+  PRIMARY KEY(conversation_id,position,ordinal),
+  FOREIGN KEY(conversation_id,position) REFERENCES ask_turns(conversation_id,position) ON DELETE CASCADE
+);
+
 -- trigger: metadata_write_item_same_asset
 CREATE TRIGGER metadata_write_item_same_asset BEFORE INSERT ON metadata_write_operation_items
 BEGIN

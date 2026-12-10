@@ -15,6 +15,7 @@ object IrohacoIcons {
     @DrawableRes val Update = R.drawable.ic_update
     @DrawableRes val Error = R.drawable.ic_error
     @DrawableRes val Delete = R.drawable.ic_delete
+    @DrawableRes val History = R.drawable.ic_history
     @DrawableRes val SdCardAlert = R.drawable.ic_sd_card_alert
     @DrawableRes val Lock = R.drawable.ic_lock
     @DrawableRes val DataAlert = R.drawable.ic_data_alert

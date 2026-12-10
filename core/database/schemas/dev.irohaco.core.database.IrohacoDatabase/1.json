@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "3f8a384bb19b13f163f95ef336eaa84a",
+    "identityHash": "93ee8bd2d98fccc4f08f3e7b188d926e",
     "entities": [
       {
         "tableName": "album_items",
@@ -175,6 +175,227 @@
             ],
             "referencedColumns": [
               "asset_id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "ask_conversations",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`conversation_id` TEXT NOT NULL, `title` TEXT NOT NULL, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`conversation_id`))",
+        "fields": [
+          {
+            "fieldPath": "conversationId",
+            "columnName": "conversation_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "created_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "conversation_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "ix_ask_conversations_updated",
+            "unique": false,
+            "columnNames": [
+              "updated_at"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `ix_ask_conversations_updated` ON `${TABLE_NAME}` (`updated_at`)"
+          }
+        ]
+      },
+      {
+        "tableName": "ask_turn_media",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`conversation_id` TEXT NOT NULL, `position` INTEGER NOT NULL, `ordinal` INTEGER NOT NULL, `asset_id` TEXT NOT NULL, `timestamp_ms` INTEGER, `basis` TEXT, `citation_number` INTEGER, PRIMARY KEY(`conversation_id`, `position`, `ordinal`), FOREIGN KEY(`conversation_id`, `position`) REFERENCES `ask_turns`(`conversation_id`, `position`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "conversationId",
+            "columnName": "conversation_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ordinal",
+            "columnName": "ordinal",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "assetId",
+            "columnName": "asset_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timestampMs",
+            "columnName": "timestamp_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "basis",
+            "columnName": "basis",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "citationNumber",
+            "columnName": "citation_number",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "conversation_id",
+            "position",
+            "ordinal"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "ask_turns",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "conversation_id",
+              "position"
+            ],
+            "referencedColumns": [
+              "conversation_id",
+              "position"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "ask_turns",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`conversation_id` TEXT NOT NULL, `position` INTEGER NOT NULL, `question` TEXT NOT NULL, `shows_photos` INTEGER NOT NULL, `answer_text` TEXT, `answer_known` INTEGER, `remote_model` TEXT, `thought` TEXT, `read_rest` TEXT, `read_from` INTEGER, `read_until` INTEGER, `read_kind` TEXT, `read_has_words` INTEGER, `read_place` TEXT, `asked_at` INTEGER NOT NULL, PRIMARY KEY(`conversation_id`, `position`), FOREIGN KEY(`conversation_id`) REFERENCES `ask_conversations`(`conversation_id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "conversationId",
+            "columnName": "conversation_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "question",
+            "columnName": "question",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "showsPhotos",
+            "columnName": "shows_photos",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "answerText",
+            "columnName": "answer_text",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "answerKnown",
+            "columnName": "answer_known",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "remoteModel",
+            "columnName": "remote_model",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "thought",
+            "columnName": "thought",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "readRest",
+            "columnName": "read_rest",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "readFrom",
+            "columnName": "read_from",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "readUntil",
+            "columnName": "read_until",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "readKind",
+            "columnName": "read_kind",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "readHasWords",
+            "columnName": "read_has_words",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "readPlace",
+            "columnName": "read_place",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "askedAt",
+            "columnName": "asked_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "conversation_id",
+            "position"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "ask_conversations",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "conversation_id"
+            ],
+            "referencedColumns": [
+              "conversation_id"
             ]
           }
         ]
@@ -3412,7 +3633,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '3f8a384bb19b13f163f95ef336eaa84a')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '93ee8bd2d98fccc4f08f3e7b188d926e')"
     ]
   }
 }

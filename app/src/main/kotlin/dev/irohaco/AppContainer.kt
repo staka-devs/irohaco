@@ -15,6 +15,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import dev.irohaco.core.application.AiBackendChoice
 import dev.irohaco.core.application.AiResourceManager
+import dev.irohaco.core.application.AskHistory
 import dev.irohaco.core.application.AskLibrary
 import dev.irohaco.core.application.BrowseLibrary
 import dev.irohaco.core.application.BrowseMap
@@ -88,6 +89,7 @@ import dev.irohaco.core.database.RoomLocationStore
 import dev.irohaco.core.application.LocationHistory
 import dev.irohaco.core.contracts.FieldEdit
 import dev.irohaco.infrastructure.media.AndroidLocationHistory
+import dev.irohaco.core.database.RoomAskHistoryStore
 import dev.irohaco.core.database.RoomMarksStore
 import dev.irohaco.core.database.RoomMetadataEditStore
 import dev.irohaco.core.database.RoomModelProfiles
@@ -269,6 +271,9 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
     val getTimelinePage by lazy { GetTimelinePage(RoomTimelineReader(database)) }
 
     val markMedia by lazy { MarkMedia(RoomMarksStore(database)) }
+
+    /** The conversations of the Ask screen, kept to open again (#302). */
+    val askHistory by lazy { AskHistory(RoomAskHistoryStore(database), RoomTimelineReader(database), { UUID.randomUUID().toString() }, System::currentTimeMillis) }
 
     private val metadataEdits by lazy { RoomMetadataEditStore(database) }
 
