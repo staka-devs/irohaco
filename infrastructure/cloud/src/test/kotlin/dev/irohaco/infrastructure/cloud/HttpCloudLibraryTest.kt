@@ -10,6 +10,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -29,6 +30,36 @@ class HttpCloudLibraryTest {
     private val access = CloudAccess("tok", "stored")
 
     private fun reply(text: String, status: Int = 200) = replies.addLast(CloudTransport.Reply(status, text.toByteArray()))
+
+    @Test
+    fun `each service gives its change log position and says whether anything changed after it`() = runTest {
+        val pcloud = CloudAccess("tok", "stored", "api.pcloud.com")
+        reply("""{"startPageToken":"41"}""")
+        reply("""{"changes":[]}""")
+        reply("""{"changes":[{"fileId":"x"}]}""")
+        assertEquals("41", library.cursor(CloudService.GOOGLE_DRIVE, access))
+        assertFalse(library.changedSince(CloudService.GOOGLE_DRIVE, access, "41"))
+        assertTrue(library.changedSince(CloudService.GOOGLE_DRIVE, access, "41"))
+        assertTrue(sent[1].url.contains("changes?pageToken=41&pageSize=1"))
+
+        reply("""{"cursor":"dc"}""")
+        reply("""{"entries":[],"has_more":false}""")
+        assertEquals("dc", library.cursor(CloudService.DROPBOX, access))
+        assertFalse(library.changedSince(CloudService.DROPBOX, access, "dc"))
+
+        val link = "https://graph.microsoft.com/v1.0/me/drive/root/delta?token=t"
+        reply("""{"value":[],"@odata.deltaLink":"$link"}""")
+        reply("""{"value":[{"id":"1"}]}""")
+        assertEquals(link, library.cursor(CloudService.ONEDRIVE, access))
+        assertTrue(library.changedSince(CloudService.ONEDRIVE, access, link))
+        assertFailsWith<IOException> { library.changedSince(CloudService.ONEDRIVE, access, "https://evil.example/delta") }
+
+        reply("""{"result":0,"diffid":77,"entries":[]}""")
+        reply("""{"result":0,"diffid":77,"entries":[]}""")
+        assertEquals("77", library.cursor(CloudService.PCLOUD, pcloud))
+        assertFalse(library.changedSince(CloudService.PCLOUD, pcloud, "77"))
+        assertTrue(sent.last().url.startsWith("https://api.pcloud.com/diff?diffid=77&limit=1&access_token=tok"))
+    }
 
     @Test
     fun `Google ドライブ lists the account's own photos page by page, with their folders`() = runTest {

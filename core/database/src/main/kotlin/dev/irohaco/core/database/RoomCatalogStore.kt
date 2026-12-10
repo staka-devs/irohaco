@@ -20,6 +20,8 @@ class RoomCatalogStore(private val db: IrohacoDatabase) : CatalogStore {
             KnownSource(it.sourceId, it.mediaStoreId, MediaKind.valueOf(it.mediaKind), AssetAvailability.valueOf(it.accessState), it.providerItemId)
         }
 
+    override suspend fun cloudCursor(volumeId: String): String? = dao.cloudCursor(volumeId)
+
     /** The asset a MediaStore row belongs to, for a photo another app hands over by its MediaStore URI. */
     suspend fun assetOf(mediaStoreId: Long): String? = dao.assetOf(mediaStoreId)
 
@@ -64,6 +66,7 @@ class RoomCatalogStore(private val db: IrohacoDatabase) : CatalogStore {
                 },
             )
             dao.upsertSyncStates(changes.syncedVolumes.map { CatalogSyncStateEntity(it.volumeId, it.mediaStoreVersion, it.generation, at) })
+            dao.upsertSyncStates(changes.cloudCursors.map { (volumeId, cursor) -> CatalogSyncStateEntity(volumeId, null, null, at, cursor) })
         }
     }
 }

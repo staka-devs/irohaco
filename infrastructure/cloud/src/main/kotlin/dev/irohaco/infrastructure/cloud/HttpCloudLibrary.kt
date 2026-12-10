@@ -33,6 +33,33 @@ class HttpCloudLibrary(
         }
     }
 
+    override suspend fun cursor(service: CloudService, access: CloudAccess): String = withContext(Dispatchers.IO) {
+        when (service) {
+            CloudService.GOOGLE_DRIVE -> get("$DRIVE/changes/startPageToken", access).json().optString("startPageToken")
+            CloudService.DROPBOX ->
+                rpc("files/list_folder/get_latest_cursor", JSONObject().put("path", "").put("recursive", true), access).optString("cursor")
+            CloudService.ONEDRIVE -> get("$GRAPH/me/drive/root/delta?token=latest", access).json().optString("@odata.deltaLink")
+            // last=0 only returns the newest event's id.
+            CloudService.PCLOUD -> pcloudGet(access, "diff", "last" to "0").opt("diffid")?.toString().orEmpty()
+        }.ifEmpty { throw IOException("No change log position from $service") }
+    }
+
+    /** Asks for at most one change; any change, of a photo or not, counts. */
+    override suspend fun changedSince(service: CloudService, access: CloudAccess, cursor: String): Boolean = withContext(Dispatchers.IO) {
+        when (service) {
+            CloudService.GOOGLE_DRIVE -> get("$DRIVE/changes?pageToken=${cursor.encoded()}&pageSize=1&spaces=drive&fields=nextPageToken,changes(fileId)", access)
+                .json().let { (it.optJSONArray("changes")?.length() ?: 0) > 0 || it.has("nextPageToken") }
+            CloudService.DROPBOX -> rpc("files/list_folder/continue", JSONObject().put("cursor", cursor), access)
+                .let { (it.optJSONArray("entries")?.length() ?: 0) > 0 || it.optBoolean("has_more") }
+            CloudService.ONEDRIVE -> {
+                // The delta link carries the token, so it is followed only to Microsoft Graph.
+                if (!cursor.startsWith("$GRAPH/")) throw IOException("Not a Graph delta link")
+                get(cursor, access).json().let { (it.optJSONArray("value")?.length() ?: 0) > 0 || it.has("@odata.nextLink") }
+            }
+            CloudService.PCLOUD -> (pcloudGet(access, "diff", "diffid" to cursor, "limit" to "1").optJSONArray("entries")?.length() ?: 0) > 0
+        }
+    }
+
     override suspend fun thumbnail(service: CloudService, access: CloudAccess, id: String, sidePx: Int): ByteArray = withContext(Dispatchers.IO) {
         when (service) {
             CloudService.GOOGLE_DRIVE -> {
