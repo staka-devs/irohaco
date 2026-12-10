@@ -182,7 +182,12 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
 
     /** Brings the connected accounts' photos into the catalog with the device's (ADR-0035). */
     val syncCloudCatalog by lazy {
-        SyncCloudCatalog(cloudAccounts, cloudLibrary, RoomCatalogStore(database), { UUID.randomUUID().toString() }, System::currentTimeMillis)
+        SyncCloudCatalog(cloudAccounts, cloudLibrary, RoomCatalogStore(database), { UUID.randomUUID().toString() }, System::currentTimeMillis) { service, e ->
+            // Only the kind of failure, the service's code and pCloud's fixed error text: an HTTP body can hold file names.
+            val code = e.message?.let { Regex("answered (-?\\d+)(: .*)?").find(it) }
+            val text = code?.groupValues?.get(2)?.takeIf { code.groupValues[1].length == 4 }.orEmpty()
+            Log.w("Irohaco", "$service listing failed: ${e.javaClass.simpleName} ${code?.groupValues?.get(1).orEmpty()}$text")
+        }
     }
 
     /** Copies photos picked in Google フォト into the device's library (ADR-0035). */

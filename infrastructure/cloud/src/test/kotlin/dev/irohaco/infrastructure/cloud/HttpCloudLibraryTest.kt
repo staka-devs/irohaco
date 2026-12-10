@@ -159,10 +159,14 @@ class HttpCloudLibraryTest {
         val pcloud = CloudAccess("tok", "stored", "eapi.pcloud.com")
         reply(
             """{"result":0,"metadata":{"isfolder":true,"name":"/","contents":[
-              {"isfolder":true,"name":"Photos","contents":[
-                {"isfolder":false,"fileid":11,"name":"a.jpg","category":1,"contenttype":"image/jpeg","size":5,"modified":"Fri, 02 Jan 2026 03:04:05 +0000"}]},
+              {"isfolder":true,"folderid":7,"name":"Photos"},
               {"isfolder":false,"fileid":12,"name":"doc.pdf","category":4},
               {"isfolder":false,"fileid":13,"name":"b.png","category":1,"contenttype":"image/png","size":2}]}}""",
+        )
+        reply(
+            """{"result":0,"metadata":{"isfolder":true,"name":"Photos","contents":[
+              {"isfolder":true,"name":"Trip","contents":[]},
+              {"isfolder":false,"fileid":11,"name":"a.jpg","category":1,"contenttype":"image/jpeg","size":5,"modified":"Fri, 02 Jan 2026 03:04:05 +0000"}]}}""",
         )
 
         val files = library.photos(CloudService.PCLOUD, pcloud)
@@ -174,7 +178,9 @@ class HttpCloudLibraryTest {
             ),
             files,
         )
-        assertTrue(sent[0].url.startsWith("https://eapi.pcloud.com/listfolder?folderid=0&recursive=1&access_token=tok"))
+        assertTrue(sent[0].url.startsWith("https://eapi.pcloud.com/listfolder?folderid=0&access_token=tok"))
+        assertTrue(sent[1].url.startsWith("https://eapi.pcloud.com/listfolder?folderid=7&recursive=1&access_token=tok"))
+        assertEquals(2, sent.size)
 
         reply("""{"result":2009,"error":"File not found."}""")
         assertFailsWith<IOException> { library.trash(CloudService.PCLOUD, pcloud, "11") }

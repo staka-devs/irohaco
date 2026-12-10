@@ -188,7 +188,10 @@ class HttpCloudLibrary(
         }
     }
 
-    /** pCloud lists the whole tree in one answer; its photos are category 1. */
+    /**
+     * pCloud refuses an app's token a recursive listing of the root (1101, "Invalid request"), so the root is listed
+     * alone and each folder in it whole. Its photos are category 1.
+     */
     private fun pcloudPhotos(access: CloudAccess): List<CloudFile> {
         val files = mutableListOf<CloudFile>()
         fun walk(folder: JSONObject, path: String) {
@@ -196,7 +199,9 @@ class HttpCloudLibrary(
             for (i in 0 until contents.length()) {
                 val e = contents.getJSONObject(i)
                 if (e.optBoolean("isfolder")) {
-                    walk(e, path + e.getString("name") + "/")
+                    // Only the root's own folders come without contents.
+                    val whole = if (e.has("contents")) e else pcloudGet(access, "listfolder", "folderid" to e.get("folderid").toString(), "recursive" to "1").getJSONObject("metadata")
+                    walk(whole, path + e.getString("name") + "/")
                 } else if (e.optInt("category") == 1) {
                     files += CloudFile(
                         id = e.get("fileid").toString(),
@@ -210,7 +215,7 @@ class HttpCloudLibrary(
                 }
             }
         }
-        walk(pcloudGet(access, "listfolder", "folderid" to "0", "recursive" to "1").getJSONObject("metadata"), "")
+        walk(pcloudGet(access, "listfolder", "folderid" to "0").getJSONObject("metadata"), "")
         return files
     }
 
