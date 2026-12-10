@@ -31,14 +31,7 @@ class CloudImageFetcher(
     private val cacheDir: File,
 ) : Fetcher {
     override suspend fun fetch(): FetchResult = withContext(LOADS) {
-        // shortcut: the cache grows until the system clears it; trim it by age if it turns out large.
-        val file = File(cacheDir, "cloud/" + sha(contentUri) + (sidePx?.let { "-$it" } ?: ""))
-        if (!file.exists()) {
-            val bytes = if (sidePx != null) media().thumbnail(contentUri, sidePx) else media().original(contentUri)
-            file.parentFile?.mkdirs()
-            val part = File(file.path + ".part").apply { writeBytes(bytes) }
-            part.renameTo(file)
-        }
+        val file = cached(contentUri, sidePx, media(), cacheDir)
         SourceFetchResult(ImageSource(file.toOkioPath(), FileSystem.SYSTEM), mimeType = null, dataSource = DataSource.NETWORK)
     }
 
@@ -55,9 +48,23 @@ class CloudImageFetcher(
             if (data.scheme != CloudUri.SCHEME) null else CloudImageFetcher(data.toString(), null, media, cacheDir)
     }
 
-    private companion object {
-        val LOADS = Dispatchers.IO.limitedParallelism(4)
+    companion object {
+        private val LOADS = Dispatchers.IO.limitedParallelism(4)
 
-        fun sha(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+        /** The cached copy, fetched the first time; the details sheet reads the viewer's original from here too. */
+        suspend fun cached(contentUri: String, sidePx: Int?, media: CloudMedia, cacheDir: File): File = withContext(Dispatchers.IO) {
+            // shortcut: the cache grows until the system clears it; trim it by age if it turns out large.
+            val file = File(cacheDir, "cloud/" + sha(contentUri) + (sidePx?.let { "-$it" } ?: ""))
+            if (!file.exists()) {
+                val bytes = if (sidePx != null) media.thumbnail(contentUri, sidePx) else media.original(contentUri)
+                file.parentFile?.mkdirs()
+                // Its own part file, as the viewer and the details sheet may fetch the same original at once.
+                val part = File.createTempFile(file.name, ".part", file.parentFile).apply { writeBytes(bytes) }
+                if (!part.renameTo(file)) part.delete()
+            }
+            file
+        }
+
+        private fun sha(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 }
