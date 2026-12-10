@@ -106,6 +106,8 @@ import dev.irohaco.infrastructure.ai.LiteRtEmbeddingRuntime
 import dev.irohaco.infrastructure.ai.MlKitTextRecognizer
 import dev.irohaco.infrastructure.media.AndroidIndexImageReader
 import dev.irohaco.infrastructure.media.AndroidMediaDetailsReader
+import dev.irohaco.core.application.CloudUri
+import dev.irohaco.ui.CloudImageFetcher
 import dev.irohaco.infrastructure.media.AndroidMediaFiles
 import dev.irohaco.infrastructure.media.AndroidMediaFormatProbe
 import dev.irohaco.infrastructure.media.AndroidMediaAccessCheck
@@ -257,7 +259,17 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
 
     val mediaFormatProbe by lazy { AndroidMediaFormatProbe(appContext) }
 
-    val getMediaDetails by lazy { GetMediaDetails(AndroidMediaDetailsReader(appContext)) }
+    val getMediaDetails by lazy {
+        GetMediaDetails(
+            AndroidMediaDetailsReader(appContext) { uri ->
+                val (volumeId, itemId) = CloudUri.parse(uri) ?: return@AndroidMediaDetailsReader null
+                val row = database.catalogDao().cloudFile(volumeId, itemId) ?: return@AndroidMediaDetailsReader null
+                AndroidMediaDetailsReader.CloudPhoto(row.name, row.folder, row.sizeBytes, row.mimeType) {
+                    CloudImageFetcher.cached(uri, null, cloudMedia, appContext.cacheDir)
+                }
+            },
+        )
+    }
 
     val prepareShare by lazy { PrepareShare(AndroidMediaDetailsReader(appContext), AndroidShareFiles(appContext)) }
 

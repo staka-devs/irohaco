@@ -24,6 +24,12 @@ interface CatalogDao {
     )
     suspend fun sources(volumeId: String): List<SourceRow>
 
+    @Query(
+        """SELECT display_name AS name, relative_path AS folder, mime_type AS mimeType, file_size_bytes AS sizeBytes
+           FROM media_sources WHERE volume_id = :volumeId AND provider_item_id = :itemId""",
+    )
+    suspend fun cloudFile(volumeId: String, itemId: String): CloudFileRow?
+
     @Query("SELECT asset_id FROM media_sources WHERE media_store_id = :mediaStoreId AND access_state = 'AVAILABLE' LIMIT 1")
     suspend fun assetOf(mediaStoreId: Long): String?
 
@@ -89,6 +95,8 @@ interface CatalogDao {
 }
 
 data class CloudVolumeRow(val volumeId: String, val volumeKind: String, val accountName: String?, val state: String)
+
+data class CloudFileRow(val name: String, val folder: String?, val mimeType: String, val sizeBytes: Long)
 
 data class VolumeRow(val volumeId: String, val providerVolumeName: String, val mediaStoreVersion: String?, val lastGeneration: Long?)
 
