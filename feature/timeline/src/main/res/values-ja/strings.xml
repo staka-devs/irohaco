@@ -390,6 +390,10 @@
     <string name="ask_model_at">%1$s</string>
     <string name="viewer_asking">この写真や場面を見て答えを作っています</string>
     <string name="viewer_ask_caution">%1$s はAIであり、間違いを犯すことがあります。回答を必ずご確認ください。</string>
+    <string name="ask_new_conversation">新しい会話</string>
+    <string name="ask_conversations">会話</string>
+    <string name="ask_conversations_empty">AI に聞いた会話は、ここに残ります。</string>
+    <string name="ask_conversation_delete">「%1$s」を削除</string>
     <string name="ask_title">AI に聞く</string>
     <string name="ask_found">こちらが検索結果です。</string>
     <string name="ask_found_nothing">条件に合う写真は見つかりませんでした。</string>

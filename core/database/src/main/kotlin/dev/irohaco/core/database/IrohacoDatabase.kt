@@ -13,6 +13,9 @@ import androidx.room.RoomDatabase
         AlbumItemsEntity::class,
         AlbumsEntity::class,
         AnnotationSubjectsEntity::class,
+        AskConversationsEntity::class,
+        AskTurnMediaEntity::class,
+        AskTurnsEntity::class,
         AssetCurrentRevisionsEntity::class,
         AssetPrivacyRulesEntity::class,
         BackupArchiveEntriesEntity::class,
@@ -69,6 +72,7 @@ import androidx.room.RoomDatabase
     exportSchema = true,
 )
 abstract class IrohacoDatabase : RoomDatabase() {
+    abstract fun askHistoryDao(): AskHistoryDao
     abstract fun catalogDao(): CatalogDao
     abstract fun timelineDao(): TimelineDao
     abstract fun libraryDao(): LibraryDao
@@ -130,6 +134,62 @@ data class AnnotationSubjectsEntity(
     @ColumnInfo(name = "subject_id") val subjectId: String,
     @ColumnInfo(name = "asset_id") val assetId: String? = null,
     @ColumnInfo(name = "segment_id") val segmentId: String? = null,
+)
+
+@Entity(
+    tableName = "ask_conversations",
+    primaryKeys = ["conversation_id"],
+    indices = [
+        Index(value = ["updated_at"], name = "ix_ask_conversations_updated", unique = false),
+    ],
+)
+data class AskConversationsEntity(
+    @ColumnInfo(name = "conversation_id") val conversationId: String,
+    @ColumnInfo(name = "title") val title: String,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+)
+
+@Entity(
+    tableName = "ask_turn_media",
+    primaryKeys = ["conversation_id", "position", "ordinal"],
+    foreignKeys = [
+        ForeignKey(entity = AskTurnsEntity::class, parentColumns = ["conversation_id", "position"], childColumns = ["conversation_id", "position"], onDelete = ForeignKey.CASCADE, onUpdate = ForeignKey.NO_ACTION),
+    ],
+)
+data class AskTurnMediaEntity(
+    @ColumnInfo(name = "conversation_id") val conversationId: String,
+    @ColumnInfo(name = "position") val position: Long,
+    @ColumnInfo(name = "ordinal") val ordinal: Long,
+    @ColumnInfo(name = "asset_id") val assetId: String,
+    @ColumnInfo(name = "timestamp_ms") val timestampMs: Long? = null,
+    @ColumnInfo(name = "basis") val basis: String? = null,
+    @ColumnInfo(name = "citation_number") val citationNumber: Long? = null,
+)
+
+@Entity(
+    tableName = "ask_turns",
+    primaryKeys = ["conversation_id", "position"],
+    foreignKeys = [
+        ForeignKey(entity = AskConversationsEntity::class, parentColumns = ["conversation_id"], childColumns = ["conversation_id"], onDelete = ForeignKey.CASCADE, onUpdate = ForeignKey.NO_ACTION),
+    ],
+)
+data class AskTurnsEntity(
+    @ColumnInfo(name = "conversation_id") val conversationId: String,
+    @ColumnInfo(name = "position") val position: Long,
+    @ColumnInfo(name = "question") val question: String,
+    @ColumnInfo(name = "shows_photos") val showsPhotos: Long,
+    @ColumnInfo(name = "answer_text") val answerText: String? = null,
+    @ColumnInfo(name = "answer_known") val answerKnown: Long? = null,
+    @ColumnInfo(name = "remote_model") val remoteModel: String? = null,
+    @ColumnInfo(name = "thought") val thought: String? = null,
+    @ColumnInfo(name = "read_rest") val readRest: String? = null,
+    @ColumnInfo(name = "read_from") val readFrom: Long? = null,
+    @ColumnInfo(name = "read_until") val readUntil: Long? = null,
+    @ColumnInfo(name = "read_kind") val readKind: String? = null,
+    @ColumnInfo(name = "read_has_words") val readHasWords: Long? = null,
+    @ColumnInfo(name = "read_place") val readPlace: String? = null,
+    @ColumnInfo(name = "asked_at") val askedAt: Long,
 )
 
 @Entity(
