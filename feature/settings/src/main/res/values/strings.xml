@@ -220,6 +220,7 @@
     <string name="settings_remote_model_done">Done</string>
     <string name="settings_remote_cap_image">reads images</string>
     <string name="settings_remote_cap_streaming">answers as it writes</string>
+    <string name="settings_remote_cap_tools">looks the library up</string>
     <string name="settings_remote_cap_text_only">Text only</string>
     <string name="settings_remote_cap_embedding">Embedding</string>
     <string name="settings_remote_model_cannot_index">It cannot read images, so it cannot index your photos.</string>

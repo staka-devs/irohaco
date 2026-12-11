@@ -3,9 +3,12 @@ package dev.irohaco.core.application
 import dev.irohaco.core.contracts.AgentMessage
 import dev.irohaco.core.contracts.AgentTool
 import dev.irohaco.core.contracts.AiBackend
+import dev.irohaco.core.contracts.Album
 import dev.irohaco.core.contracts.AnswerModelSettings
 import dev.irohaco.core.contracts.AnswerRuntime
 import dev.irohaco.core.contracts.AnswerSession
+import dev.irohaco.core.contracts.CapabilityProbe
+import dev.irohaco.core.contracts.CollectionsStore
 import dev.irohaco.core.contracts.CredentialStore
 import dev.irohaco.core.contracts.EgressDecision
 import dev.irohaco.core.contracts.EgressPayload
@@ -21,11 +24,9 @@ import dev.irohaco.core.contracts.RemoteModelStore
 import dev.irohaco.core.contracts.RemoteProtocol
 import dev.irohaco.core.contracts.RemoteSessions
 import dev.irohaco.core.contracts.SpaceState
+import dev.irohaco.core.contracts.Tag
 import dev.irohaco.core.contracts.TaskType
 import dev.irohaco.core.contracts.TextIndexStore
-import dev.irohaco.core.contracts.Album
-import dev.irohaco.core.contracts.Tag
-import dev.irohaco.core.contracts.CollectionsStore
 import dev.irohaco.core.contracts.TextMatch
 import dev.irohaco.core.contracts.TimedPoint
 import dev.irohaco.core.contracts.TimelineItem
@@ -38,18 +39,18 @@ import dev.irohaco.core.contracts.VectorHit
 import dev.irohaco.core.contracts.VectorSearchStore
 import dev.irohaco.core.domain.GeoPoint
 import dev.irohaco.core.domain.MediaKind
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.runTest
 import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
 
 /** A remote model looks the library up with tools before it answers (ADR-0034). */
 class AskWithToolsTest {
@@ -112,7 +113,7 @@ class AskWithToolsTest {
     }
     private fun tools() = LibraryTools(search, timeline, places, images, zone = ZoneOffset.UTC, collections = collections, text = texts)
 
-    private val claude = RemoteModel("claude", "anthropic", "claude-x", "Claude", RemoteAnswering.NEEDED)
+    private val claude = RemoteModel("claude", "anthropic", "claude-x", "Claude", RemoteAnswering.NEEDED + ModelCapability.TOOLS)
 
     /** The model's replies, one per step; it is given every message so far each time. */
     private var script: (Int) -> AgentMessage.Reply = { AgentMessage.Reply("ANSWER: no idea\nKNOWN: no", emptyList(), "[]") }
@@ -251,6 +252,41 @@ class AskWithToolsTest {
         assertEquals(AskLibrary.MAX_CALLS, answer.steps.size)
         assertEquals(AskLibrary.MAX_CALLS + 1, seen.size)
         assertTrue("No more tools" in assertIs<AgentMessage.Results>(seen.last().last()).results.single().text)
+    }
+
+    @Test
+    fun `a model added before the tool test is tested once, and one that calls no tool answers in one step`() = runTest {
+        val older = claude.copy(capabilities = RemoteAnswering.NEEDED)
+        var tested = 0
+        val added = mutableListOf<ModelCapability>()
+        fun answering(passes: Boolean) = RemoteAnswering(
+            object : RemoteModelStore {
+                override val models = flowOf(listOf(older))
+                override suspend fun model(profileId: String) = older
+                override suspend fun connection(id: String) = RemoteConnection(id, RemoteProtocol.ANTHROPIC_MESSAGES, "https://api.anthropic.com/v1")
+                override suspend fun credentialRef(connectionId: String) = "ref"
+                override suspend fun addModel(model: RemoteModel) = Unit
+                override suspend fun addCapability(profileId: String, capability: ModelCapability) { added += capability }
+                override suspend fun removeModel(profileId: String) = Unit
+            },
+            object : CredentialStore {
+                override fun save(secret: String) = "ref"
+                override fun read(ref: String) = "key"
+                override fun delete(ref: String) = Unit
+            },
+            sessions,
+            policy,
+            probe = object : CapabilityProbe {
+                override suspend fun probe(connection: RemoteConnection, apiKey: String, modelId: String) = error("unused")
+                override suspend fun callsTools(connection: RemoteConnection, apiKey: String, modelId: String) = passes.also { tested++ }
+            },
+        )
+        val fails = answering(passes = false)
+        assertFalse(fails.callsTools(older))
+        assertFalse(fails.callsTools(older))
+        assertEquals(1, tested)
+        assertTrue(answering(passes = true).callsTools(older))
+        assertEquals(listOf(ModelCapability.TOOLS), added)
     }
 
     @Test

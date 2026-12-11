@@ -353,6 +353,8 @@ class AskLibrary(
     suspend fun askWithTools(question: String, earlier: List<Pair<String, String>>, tools: LibraryTools, onText: (AskPartial) -> Unit = {}): AskResult? {
         val model = remoteModel() ?: return null
         val remote = checkNotNull(remote)
+        // A model that does not call tools answers in one step instead.
+        if (!remote.callsTools(model)) return null
         if (question.isBlank()) return AskResult.NothingFound
         if (model.profileId !in consented) {
             val service = remote.connection(model)?.serviceName.orEmpty()

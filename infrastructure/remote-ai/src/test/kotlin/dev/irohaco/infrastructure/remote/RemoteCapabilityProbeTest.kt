@@ -22,13 +22,15 @@ class RemoteCapabilityProbeTest {
     private var imageStatus = 200
     private var streams = true
     private var textStatus = 200
+    private var callsTools = true
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { exchange ->
             val body = JSONObject(exchange.requestBody.bufferedReader().readText())
             val hasImage = "image_url" in body.toString()
-            val stream = body.getBoolean("stream")
+            val stream = body.optBoolean("stream")
             val (status, reply) = when {
                 textStatus != 200 -> textStatus to "{}"
+                body.has("tools") -> if (callsTools) 200 to TOOL_CALL else 400 to """{"error":{"message":"tools are not supported"}}"""
                 hasImage -> imageStatus to """{"choices":[{"message":{"content":"Red"}}]}"""
                 stream && streams -> 200 to "data: {\"choices\":[{\"delta\":{\"content\":\"OK\"}}]}\n\ndata: [DONE]\n\n"
                 stream -> 400 to """{"error":{"message":"stream is not supported"}}"""
@@ -54,6 +56,7 @@ class RemoteCapabilityProbeTest {
     fun `what the model refuses is left out`() = runTest {
         imageStatus = 400
         streams = false
+        callsTools = false
         assertEquals(setOf(ModelCapability.INPUT_TEXT, ModelCapability.OUTPUT_TEXT), RemoteCapabilityProbe().probe(connection, "k", "m").capabilities)
     }
 
@@ -61,5 +64,9 @@ class RemoteCapabilityProbeTest {
     fun `a refused key fails the test`() = runTest {
         textStatus = 401
         assertEquals(RemoteFailure.Unauthorized, assertFailsWith<RemoteCallException> { RemoteCapabilityProbe().probe(connection, "k", "m") }.failure)
+    }
+
+    private companion object {
+        const val TOOL_CALL = """{"choices":[{"message":{"content":"","tool_calls":[{"id":"1","type":"function","function":{"name":"get_time","arguments":"{}"}}]}}]}"""
     }
 }

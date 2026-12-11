@@ -79,7 +79,7 @@ interface EgressDao {
     )
     suspend fun addProfile(id: String, connectionId: String, modelId: String, name: String, dimension: Int?)
 
-    @Query("INSERT INTO model_capabilities(model_profile_id, capability_code) VALUES (:id, :code)")
+    @Query("INSERT OR IGNORE INTO model_capabilities(model_profile_id, capability_code) VALUES (:id, :code)")
     suspend fun addCapability(id: String, code: String)
 
     @Transaction
@@ -180,6 +180,8 @@ class RoomEgressGrantStore(db: IrohacoDatabase, private val now: () -> Long = Sy
     override suspend fun credentialRef(connectionId: String) = dao.credentialRef(connectionId)
 
     override suspend fun addModel(model: RemoteModel) = with(model) { dao.addModel(profileId, connectionId, modelId, displayName, dimension, capabilities.map { it.name }) }
+
+    override suspend fun addCapability(profileId: String, capability: ModelCapability) = dao.addCapability(profileId, capability.name)
 
     override suspend fun removeModel(profileId: String) = dao.removeModel(profileId)
 }

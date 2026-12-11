@@ -1,6 +1,7 @@
 package dev.irohaco.core.application
 
 import dev.irohaco.core.contracts.AnswerSession
+import dev.irohaco.core.contracts.CapabilityProbe
 import dev.irohaco.core.contracts.ConnectionNames
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -26,14 +27,30 @@ class RemoteAnswering(
     val policy: EgressPolicy,
     private val names: ConnectionNames? = null,
     private val parameters: ModelParameters? = null,
+    private val probe: CapabilityProbe? = null,
 ) {
     val models = store.models
+
+    /** Models whose tool test failed in this run, so each question does not test them again. */
+    private val noTools = mutableSetOf<String>()
 
     /** The names the user gave the services; a change shows at once where they are listed. */
     val serviceNames: Flow<Map<String, String>> = names?.names ?: flowOf(emptyMap())
 
     /** The model [id] names, when it is remote and its test found all that answering needs. */
     suspend fun model(id: String): RemoteModel? = store.model(id)?.takeIf { it.capabilities.containsAll(NEEDED) }
+
+    /**
+     * Whether [model] can look the library up with tools. One added before the connection test tried a tool is tested
+     * now, with the sample tool only, and a pass is kept; a refused key or a rate limit is thrown, as in the test.
+     */
+    suspend fun callsTools(model: RemoteModel): Boolean {
+        if (ModelCapability.TOOLS in model.capabilities) return true
+        if (probe == null || model.profileId in noTools) return false
+        val connection = store.connection(model.connectionId) ?: return false
+        val key = store.credentialRef(connection.id)?.let(credentials::read) ?: return false
+        return probe.callsTools(connection, key, model.modelId).also { if (it) store.addCapability(model.profileId, ModelCapability.TOOLS) else noTools += model.profileId }
+    }
 
     suspend fun connection(model: RemoteModel): RemoteConnection? =
         store.connection(model.connectionId)?.let { it.copy(name = serviceNames.first()[it.id]) }

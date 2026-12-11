@@ -215,7 +215,7 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
     }
 
     /** Remote models the user registered for questions, each request checked by the egress policy (API-007). */
-    val remoteAnswering by lazy { RemoteAnswering(egressStore, credentials, RemoteAnswerSessions, GrantedEgressPolicy(egressStore), connectionNames, modelParameters) }
+    val remoteAnswering by lazy { RemoteAnswering(egressStore, credentials, RemoteAnswerSessions, GrantedEgressPolicy(egressStore), connectionNames, modelParameters, RemoteCapabilityProbe()) }
 
     /** Remote models the user registered to index and search photos with, each request checked first (API-007). */
     val remoteEmbedding by lazy { RemoteEmbedding(egressStore, credentials, RemoteEmbeddingSessionFactory, GrantedEgressPolicy(egressStore)) }
