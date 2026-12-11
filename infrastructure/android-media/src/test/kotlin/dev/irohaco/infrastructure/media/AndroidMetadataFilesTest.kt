@@ -6,6 +6,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ApplicationProvider
+import dev.irohaco.core.contracts.CloudFileBytes
 import dev.irohaco.core.contracts.MetadataField
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -25,7 +26,7 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 class AndroidMetadataFilesTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private val files = AndroidMetadataFiles(context) { ZoneOffset.ofHours(9) }
+    private val files = AndroidMetadataFiles(context, { ZoneOffset.ofHours(9) })
     private val values = mapOf(
         MetadataField.TAKEN to "2025-10-29T08:30",
         MetadataField.LOCATION to "34.69,135.5",
@@ -68,6 +69,46 @@ class AndroidMetadataFilesTest {
         assertContentEquals(before, file.readBytes())
         files.discard("op")
         assertFalse(files.restore("op", uri))
+    }
+
+    /** A service that writes only over the version it was given, counting versions up. */
+    private class Cloud(var bytes: ByteArray) : CloudFileBytes {
+        var version = 1
+        override suspend fun original(contentUri: String) = bytes
+        override suspend fun version(contentUri: String) = "v$version"
+        override suspend fun replace(contentUri: String, bytes: ByteArray, version: String): String? {
+            if (version != "v${this.version}") return null
+            this.bytes = bytes
+            return "v${++this.version}"
+        }
+    }
+
+    @Test
+    fun `a cloud photo is replaced at its service while unchanged, and restored only over the app's own write`() = runTest {
+        val before = original().first.readBytes()
+        val cloud = Cloud(before)
+        val files = AndroidMetadataFiles(context, { ZoneOffset.ofHours(9) }, cloud)
+        val uri = "irohaco-cloud://v1/a"
+        assertTrue(files.stage("op", uri, values))
+        assertTrue(files.replace("op", uri))
+        assertTrue(files.verify("op", uri, values))
+        assertTrue(sameImage(before, cloud.bytes))
+        assertTrue(files.restore("op", uri))
+        assertContentEquals(before, cloud.bytes)
+
+        // Changed elsewhere between staging and replacing: nothing is written, and restoring leaves it as it is.
+        assertTrue(files.stage("op2", uri, values))
+        cloud.version++
+        assertFalse(files.replace("op2", uri))
+        assertContentEquals(before, cloud.bytes)
+        assertTrue(files.restore("op2", uri).not() && cloud.bytes.contentEquals(before))
+        // Written, then changed by someone else: the backup does not go over their change.
+        assertTrue(files.stage("op3", uri, values))
+        assertTrue(files.replace("op3", uri))
+        cloud.version++
+        val theirs = cloud.bytes
+        assertFalse(files.restore("op3", uri))
+        assertContentEquals(theirs, cloud.bytes)
     }
 
     @Test

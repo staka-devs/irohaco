@@ -327,7 +327,7 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
         LocationHistory(locationStore, AndroidLocationHistory(appContext), { assetId, point -> editMetadata.setLocation(assetId, FieldEdit.Set(point)) })
     }
 
-    val writeMetadataToFile by lazy { WriteMetadataToFile(metadataEdits, metadataEdits, AndroidMetadataFiles(appContext)) }
+    val writeMetadataToFile by lazy { WriteMetadataToFile(metadataEdits, metadataEdits, AndroidMetadataFiles(appContext, cloud = cloudMedia)) }
 
     val manageCollections by lazy { ManageCollections(RoomCollectionsStore(database)) }
 
