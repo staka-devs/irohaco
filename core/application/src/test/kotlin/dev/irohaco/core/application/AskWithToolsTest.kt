@@ -15,6 +15,7 @@ import dev.irohaco.core.contracts.EgressPayload
 import dev.irohaco.core.contracts.EgressPolicy
 import dev.irohaco.core.contracts.IndexImageReader
 import dev.irohaco.core.contracts.InferredPlace
+import dev.irohaco.core.contracts.ModelArtifact
 import dev.irohaco.core.contracts.ModelCapability
 import dev.irohaco.core.contracts.PlaceEvidenceStore
 import dev.irohaco.core.contracts.PlaceMatch
@@ -155,13 +156,25 @@ class AskWithToolsTest {
         policy,
     )
 
-    private fun TestScope.library(picked: String? = "claude") = AskLibrary(
-        installed = { null },
+    /** A model on this device that steps through [script] as the remote one does. */
+    private val local = object : AnswerSession {
+        override suspend fun answer(instruction: String, images: List<ByteArray>, question: String, think: Boolean, onText: (String) -> Unit) = error("unused")
+        override suspend fun step(instruction: String, tools: List<AgentTool>, messages: List<AgentMessage>): AgentMessage.Reply {
+            seen += messages.toList()
+            return script(seen.size)
+        }
+        override suspend fun warm() = Unit
+        override fun close() = Unit
+    }
+
+    private fun TestScope.library(picked: String? = "claude", onDevice: Boolean = false, tools: Boolean = true) = AskLibrary(
+        installed = { id -> "path".takeIf { onDevice && id == "g" } },
         settings = object : AnswerModelSettings {
             override val answerModel = MutableStateFlow(picked)
             override suspend fun setAnswerModel(id: String) = Unit
         },
-        runtime = AnswerRuntime { _, _ -> error("unused") },
+        runtime = AnswerRuntime { _, _ -> local },
+        catalog = listOf(ModelArtifact("g", "G", "", 0, "", tools = tools)),
         images = images,
         io = StandardTestDispatcher(testScheduler),
         scope = backgroundScope,
@@ -287,6 +300,23 @@ class AskWithToolsTest {
         assertEquals(1, tested)
         assertTrue(answering(passes = true).callsTools(older))
         assertEquals(listOf(ModelCapability.TOOLS), added)
+    }
+
+    @Test
+    fun `a model on this device that calls tools looks the library up too, with nothing left out`() = runTest {
+        memosAllowed = false
+        script = { step ->
+            if (step == 1) AgentMessage.Reply("", listOf(call(1, LibraryTools.SEARCH, "words" to "birthday")), "")
+            else AgentMessage.Reply("ANSWER: Grandma's 80th [2].\nKNOWN: yes\nSOURCES: 2=USER_STATED", emptyList(), "")
+        }
+        val answer = assertIs<AskResult.Answered>(library(picked = null, onDevice = true).askWithTools("Whose birthday?", emptyList(), tools()))
+
+        assertEquals(listOf("cake"), answer.citations.map { it.hit.item.assetId })
+        assertEquals(null, answer.remoteModel)
+        val found = assertIs<AgentMessage.Results>(seen[1].last()).results.single().text
+        // Nothing leaves the device, so the memo and when it was taken are given.
+        assertTrue("Grandma's 80th birthday" in found && "2024" in found, found)
+        assertEquals(null, library(picked = null, onDevice = true, tools = false).askWithTools("Whose birthday?", emptyList(), tools()))
     }
 
     @Test

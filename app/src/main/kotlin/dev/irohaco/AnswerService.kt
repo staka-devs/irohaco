@@ -9,6 +9,8 @@ import android.os.Binder
 import android.os.IBinder
 import android.os.Parcel
 import android.os.Process
+import dev.irohaco.core.contracts.AgentMessage
+import dev.irohaco.core.contracts.AgentTool
 import dev.irohaco.core.contracts.AiBackend
 import dev.irohaco.core.contracts.AnswerRuntime
 import dev.irohaco.core.contracts.AnswerSession
@@ -60,6 +62,14 @@ class AnswerService : Service() {
                         }
                     }
                     return@runCatching { writeString(text) }
+                }
+                STEP -> runCatching {
+                    val instruction = data.readString().orEmpty()
+                    val tools = List(data.readInt()) { AgentTool(data.readString().orEmpty(), data.readString().orEmpty(), data.readString().orEmpty()) }
+                    val json = data.readString().orEmpty()
+                    val images = List(data.readInt()) { data.createByteArray() ?: ByteArray(0) }
+                    val step = runBlocking { checkNotNull(session).step(instruction, tools, Wire.messages(json, images)) }
+                    return@runCatching { writeString(Wire.reply(step)) }
                 }
                 else -> return super.onTransact(code, data, reply, flags)
             }
@@ -122,6 +132,19 @@ class AnswerService : Service() {
                     }) { readString().orEmpty() }
                 }
 
+            override suspend fun step(instruction: String, tools: List<AgentTool>, messages: List<AgentMessage>): AgentMessage.Reply =
+                withContext(Dispatchers.IO) {
+                    val images = messages.filterIsInstance<AgentMessage.Results>().flatMap { r -> r.results.flatMap { it.images } }
+                    call(binder, STEP, {
+                        writeString(instruction)
+                        writeInt(tools.size)
+                        tools.forEach { writeString(it.name); writeString(it.description); writeString(it.schema) }
+                        writeString(Wire.messages(messages))
+                        writeInt(images.size)
+                        images.forEach(::writeByteArray)
+                    }) { Wire.reply(readString().orEmpty()) }
+                }
+
             override suspend fun warm() = withContext(Dispatchers.IO) { call(binder, WARM, {}) { } }
 
             override fun close() = end(connection, pid)
@@ -154,6 +177,7 @@ class AnswerService : Service() {
         const val WARM = IBinder.FIRST_CALL_TRANSACTION + 1
         const val ANSWER = IBinder.FIRST_CALL_TRANSACTION + 2
         const val TEXT = IBinder.FIRST_CALL_TRANSACTION + 3
+        const val STEP = IBinder.FIRST_CALL_TRANSACTION + 4
         const val CONNECT_S = 30L
     }
 }
