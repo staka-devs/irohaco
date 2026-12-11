@@ -74,6 +74,23 @@ class RoomCatalogStoreTest {
     }
 
     @Test
+    fun `refreshes and detaches more sources than SQLite takes in one statement`() = runTest {
+        store.apply(firstSync())
+        val many = (1..33_000).map { "x$it" }.toSet() + "s1"
+
+        store.apply(
+            CatalogChanges(
+                observedAtMs = 2,
+                detachedSourceIds = many,
+                refreshedSources = many.associateWith { entry(1, MediaKind.IMAGE).copy(displayName = "renamed.jpg") },
+            ),
+        )
+
+        assertNull(store.knownSources("v1").single { it.sourceId == "s1" }.mediaStoreId)
+        assertEquals(1, count("SELECT count(*) FROM media_sources WHERE source_id = 's1' AND display_name = 'renamed.jpg'"))
+    }
+
+    @Test
     fun `a detached source frees its MediaStore id for a new asset in the same transaction`() = runTest {
         store.apply(firstSync())
         store.apply(
