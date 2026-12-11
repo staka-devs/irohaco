@@ -13,6 +13,7 @@ import org.json.JSONObject
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
@@ -238,6 +239,37 @@ class HttpCloudLibraryTest {
         reply("""{"result":0}""")
         assertTrue(library.copy(CloudService.PCLOUD, pcloud, "11", "Trip/"))
         assertTrue("copyfile?fileid=11&tofolderid=9&noover=1" in sent[16].url, sent[16].url)
+    }
+
+    @Test
+    fun `a photo is replaced only while it is at the version read, keeping its id`() = runTest {
+        // Drive: checked just before, then sent through a resumable session.
+        reply("""{"md5Checksum":"m1"}""")
+        replies.addLast(CloudTransport.Reply(200, "{}".toByteArray(), location = "https://upload.example/s"))
+        reply("""{"md5Checksum":"m2"}""")
+        assertEquals("m2", library.replace(CloudService.GOOGLE_DRIVE, access, "a", byteArrayOf(1), "m1"))
+        assertEquals("PATCH", sent[1].headers["X-HTTP-Method-Override"])
+        assertEquals("PUT https://upload.example/s", "${sent[2].method} ${sent[2].url}")
+        reply("""{"md5Checksum":"m3"}""")
+        assertNull(library.replace(CloudService.GOOGLE_DRIVE, access, "a", byteArrayOf(1), "m1"))
+        assertEquals(4, sent.size)
+
+        reply("""{"rev":"r2"}""")
+        assertEquals("r2", library.replace(CloudService.DROPBOX, access, "id:1", byteArrayOf(1), "r1"))
+        val arg = JSONObject(sent[4].headers.getValue("Dropbox-API-Arg"))
+        assertEquals("r1", arg.getJSONObject("mode").getString("update"))
+        assertFalse(arg.getBoolean("autorename"))
+        reply("""{"error_summary":"path/conflict/file/"}""", status = 409)
+        assertNull(library.replace(CloudService.DROPBOX, access, "id:1", byteArrayOf(1), "r1"))
+
+        reply("""{"eTag":"e2"}""")
+        assertEquals("e2", library.replace(CloudService.ONEDRIVE, access, "f", byteArrayOf(1), "e1"))
+        assertEquals("e1", sent[6].headers["If-Match"])
+        reply("", status = 412)
+        assertNull(library.replace(CloudService.ONEDRIVE, access, "f", byteArrayOf(1), "e1"))
+
+        // Not replaced on pCloud yet, so there is no version to start from.
+        assertNull(library.version(CloudService.PCLOUD, CloudAccess("tok", "stored", "api.pcloud.com"), "11"))
     }
 
     @Test

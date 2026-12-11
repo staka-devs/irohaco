@@ -232,12 +232,9 @@ fun MediaViewerScreen(viewModel: ViewerViewModel, onBack: () -> Unit, onFindSimi
         if (result.resultCode == Activity.RESULT_OK) afterGrant?.invoke() else scope.launch { snackbar.showSnackbar(deniedMessage) }
         afterGrant = null
     }
-    val cloudMessage = stringResource(R.string.timeline_cloud_unsupported)
     fun withWriteGrant(item: TimelineItem, action: () -> Unit) {
-        if (item.inCloud()) {
-            scope.launch { snackbar.showSnackbar(cloudMessage) }
-            return
-        }
+        // A cloud photo is written at its service, which needs no grant from the system.
+        if (item.inCloud()) return action()
         afterGrant = action
         grant.launch(writeRequest(context, listOf(Uri.parse(item.contentUri))))
     }

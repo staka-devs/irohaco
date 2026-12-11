@@ -195,7 +195,8 @@ class WriteMetadataToFile(
     fun canWriteFile(item: TimelineItem, format: MediaFormat) = item.mimeType == JPEG && !format.motionPhoto && !format.hdr
 
     /** The formats whose EXIF the app can write. */
-    fun canSaveCopy(item: TimelineItem) = item.mimeType in setOf(JPEG, "image/png", "image/webp")
+    // shortcut: a copy is saved beside the original on this device only; save cloud copies at their service when asked for.
+    fun canSaveCopy(item: TimelineItem) = item.mimeType in setOf(JPEG, "image/png", "image/webp") && CloudUri.parse(item.contentUri) == null
 
     private val settling = Mutex()
     private var settled = false

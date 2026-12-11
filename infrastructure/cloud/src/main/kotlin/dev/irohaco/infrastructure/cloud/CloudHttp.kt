@@ -13,7 +13,7 @@ fun interface CloudHttp {
 
 /** One HTTPS request whose body and answer are bytes, for listing and downloading files; tests put a fake in its place. */
 fun interface CloudTransport {
-    class Reply(val status: Int, val bytes: ByteArray) {
+    class Reply(val status: Int, val bytes: ByteArray, val location: String? = null) {
         val text: String get() = bytes.decodeToString()
     }
 
@@ -44,7 +44,7 @@ internal object UrlConnectionHttp : CloudHttp, CloudTransport {
             }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            return CloudTransport.Reply(status, stream?.use { it.readBytes() } ?: ByteArray(0))
+            return CloudTransport.Reply(status, stream?.use { it.readBytes() } ?: ByteArray(0), connection.getHeaderField("Location"))
         } finally {
             connection.disconnect()
         }

@@ -6,11 +6,13 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
+import dev.irohaco.core.contracts.CloudFileBytes
 import dev.irohaco.core.contracts.FileOperationResult
 import dev.irohaco.core.contracts.MetadataField
 import dev.irohaco.core.contracts.MetadataFiles
 import dev.irohaco.core.contracts.geoPointOfMetadataText
 import dev.irohaco.core.domain.Detail
+import dev.irohaco.core.domain.detectFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -25,8 +27,13 @@ import kotlin.math.abs
  * Writes edits into a photo's EXIF (ADR-0030). The original is copied aside, the values go into a working copy
  * that is read back first, and only then does the working copy replace the original, which is read back again.
  * Both copies stay in the app's own files until [discard], so a stopped process can still restore the original.
+ * A cloud photo is read and replaced at its service through [cloud], only while no one else changed it (ADR-0035).
  */
-class AndroidMetadataFiles(private val context: Context, private val zone: () -> ZoneId = ZoneId::systemDefault) : MetadataFiles {
+class AndroidMetadataFiles(
+    private val context: Context,
+    private val zone: () -> ZoneId = ZoneId::systemDefault,
+    private val cloud: CloudFileBytes? = null,
+) : MetadataFiles {
     private val resolver get() = context.contentResolver
     private val dir: File get() = File(context.filesDir, "metadata-writes").apply { mkdirs() }
 
@@ -34,32 +41,64 @@ class AndroidMetadataFiles(private val context: Context, private val zone: () ->
 
     private fun work(operationId: String) = File(dir, "$operationId.work")
 
+    /** A cloud file's version as staged, then as written. */
+    private fun versions(operationId: String) = File(dir, "$operationId.ver")
+
+    private fun inCloud(contentUri: String) = Uri.parse(contentUri).scheme == CLOUD_SCHEME
+
     override suspend fun stage(operationId: String, contentUri: String, values: Map<MetadataField, String?>) = io {
-        // Without the permission the OS hands over the file with its GPS removed, which would then replace the original.
-        if (!locationAllowed()) return@io false
         val backup = backup(operationId)
         val work = work(operationId)
-        openOriginal(contentUri)?.use { input -> backup.outputStream().use { input.copyTo(it) } } ?: return@io false
+        if (inCloud(contentUri)) {
+            // Read before the bytes, so a change after it is caught when the file is replaced.
+            val version = cloud?.version(contentUri) ?: return@io false
+            val bytes = cloud.original(contentUri)
+            // The catalog does not know a cloud JPEG's motion video or gain map, which a longer header would move (ADR-0030).
+            val xmp = ExifInterface(bytes.inputStream()).getAttributeBytes(ExifInterface.TAG_XMP)?.decodeToString()
+            if (detectFormat(JPEG, null, xmp).let { it.motionPhoto || it.hdr }) return@io false
+            versions(operationId).writeText(version)
+            backup.writeBytes(bytes)
+        } else {
+            // Without the permission the OS hands over the file with its GPS removed, which would then replace the original.
+            if (!locationAllowed()) return@io false
+            openOriginal(contentUri)?.use { input -> backup.outputStream().use { input.copyTo(it) } } ?: return@io false
+        }
         backup.copyTo(work, overwrite = true)
         write(work, values, removeLocation = false)
         holds(work.readBytes(), values) && sameImage(work.readBytes(), backup.readBytes())
     }
 
-    override suspend fun replace(operationId: String, contentUri: String) = io { put(work(operationId), contentUri) }
+    override suspend fun replace(operationId: String, contentUri: String) = io {
+        if (!inCloud(contentUri)) return@io put(work(operationId), contentUri)
+        val written = cloud?.replace(contentUri, work(operationId).readBytes(), versions(operationId).readLines().first()) ?: return@io false
+        versions(operationId).appendText("\n$written")
+        true
+    }
 
     override suspend fun verify(operationId: String, contentUri: String, values: Map<MetadataField, String?>) = io {
-        val written = openOriginal(contentUri)?.use { it.readBytes() } ?: return@io false
+        val written = (if (inCloud(contentUri)) cloud?.original(contentUri) else openOriginal(contentUri)?.use { it.readBytes() }) ?: return@io false
         holds(written, values) && sameImage(written, backup(operationId).readBytes())
     }
 
     override suspend fun restore(operationId: String, contentUri: String) = io {
-        backup(operationId).exists() && put(backup(operationId), contentUri)
+        if (!backup(operationId).exists()) return@io false
+        if (!inCloud(contentUri)) return@io put(backup(operationId), contentUri)
+        val cloud = cloud ?: return@io false
+        val (staged, written) = versions(operationId).readLines().let { it.first() to it.getOrNull(1) }
+        when (cloud.version(contentUri)) {
+            // The write never reached the file, so it is as it was.
+            staged -> true
+            written -> cloud.replace(contentUri, backup(operationId).readBytes(), written!!) != null
+            // Someone changed it since; their change is kept over the backup.
+            else -> false
+        }
     }
 
     override suspend fun discard(operationId: String) {
         withContext(Dispatchers.IO) {
             backup(operationId).delete()
             work(operationId).delete()
+            versions(operationId).delete()
         }
     }
 
@@ -146,6 +185,10 @@ class AndroidMetadataFiles(private val context: Context, private val zone: () ->
     }
 }
 
+private const val JPEG = "image/jpeg"
+
+/** CloudUri's scheme; this module does not see the application layer. */
+private const val CLOUD_SCHEME = "irohaco-cloud"
 private val EXIF_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")
 private val OFFSET: DateTimeFormatter = DateTimeFormatter.ofPattern("xxx")
 

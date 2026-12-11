@@ -3,6 +3,7 @@ package dev.irohaco.core.application
 import dev.irohaco.core.contracts.CatalogChanges
 import dev.irohaco.core.contracts.CatalogStore
 import dev.irohaco.core.contracts.CloudAccess
+import dev.irohaco.core.contracts.CloudFileBytes
 import dev.irohaco.core.contracts.CloudAccount
 import dev.irohaco.core.contracts.CloudFile
 import dev.irohaco.core.contracts.CloudLibrary
@@ -170,7 +171,7 @@ class SyncCloudCatalog(
 }
 
 /** Reads a cloud file's small copy and original by its content URI, for the screens and the index, and trashes it (ADR-0035). */
-class CloudMedia(private val accounts: CloudAccounts, private val library: CloudLibrary, private val now: () -> Long) {
+class CloudMedia(private val accounts: CloudAccounts, private val library: CloudLibrary, private val now: () -> Long) : CloudFileBytes {
     private class Held(val account: CloudAccount, val access: CloudAccess, val atMs: Long)
 
     // Each grid cell asks for a token; reading it from the Keystore every time is slow.
@@ -180,8 +181,16 @@ class CloudMedia(private val accounts: CloudAccounts, private val library: Cloud
         library.thumbnail(account.service, access, id, sidePx)
     }
 
-    suspend fun original(contentUri: String): ByteArray = read(contentUri) { account, access, id ->
+    override suspend fun original(contentUri: String): ByteArray = read(contentUri) { account, access, id ->
         library.original(account.service, access, id)
+    }
+
+    override suspend fun version(contentUri: String): String? = read(contentUri) { account, access, id ->
+        library.version(account.service, access, id)
+    }
+
+    override suspend fun replace(contentUri: String, bytes: ByteArray, version: String): String? = read(contentUri) { account, access, id ->
+        library.replace(account.service, access, id, bytes, version)
     }
 
     suspend fun stream(contentUri: String): CloudStream = read(contentUri) { account, access, id ->

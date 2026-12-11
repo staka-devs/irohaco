@@ -104,6 +104,47 @@ class HttpCloudLibrary(
         }
     }
 
+    override suspend fun version(service: CloudService, access: CloudAccess, id: String): String? = withContext(Dispatchers.IO) {
+        when (service) {
+            CloudService.GOOGLE_DRIVE -> get("$DRIVE/files/${id.encoded()}?fields=md5Checksum", access).json().getString("md5Checksum")
+            CloudService.DROPBOX -> rpc("files/get_metadata", JSONObject().put("path", id), access).getString("rev")
+            CloudService.ONEDRIVE -> get("$GRAPH/me/drive/items/${id.encoded()}?select=id,eTag", access).json().getString("eTag")
+            // shortcut: pCloud does not document that an upload over a file keeps its id, so its files are not replaced; add it once tried.
+            CloudService.PCLOUD -> null
+        }
+    }
+
+    override suspend fun replace(service: CloudService, access: CloudAccess, id: String, bytes: ByteArray, version: String): String? =
+        withContext(Dispatchers.IO) {
+            when (service) {
+                // Drive's upload takes no condition, so the version is read just before; Drive keeps the old content as a revision.
+                // A simple upload stops at 5 MB, so a resumable one sends the photo.
+                CloudService.GOOGLE_DRIVE -> {
+                    if (get("$DRIVE/files/${id.encoded()}?fields=md5Checksum", access).json().getString("md5Checksum") != version) return@withContext null
+                    val session = transport.send(
+                        "POST", "$DRIVE_UPLOAD/files/${id.encoded()}?uploadType=resumable&fields=md5Checksum",
+                        bearer(access) + mapOf("X-HTTP-Method-Override" to "PATCH", "Content-Type" to "application/json"), "{}".toByteArray(),
+                    ).checked("upload").location ?: throw IOException("upload answered no session")
+                    transport.send("PUT", session, bearer(access) + ("Content-Type" to "image/jpeg"), bytes).checked("upload").json().getString("md5Checksum")
+                }
+                // Dropbox writes only over the given rev, refusing with 409 conflict otherwise.
+                CloudService.DROPBOX -> {
+                    val mode = JSONObject().put(".tag", "update").put("update", version)
+                    val reply = upload(JSONObject().put("path", id).put("mode", mode).put("autorename", false).put("mute", true).put("strict_conflict", true), bytes, access)
+                    if (reply.status == 409 && "conflict" in reply.text) null else reply.checked("upload").json().getString("rev")
+                }
+                // If-Match makes OneDrive refuse with 412 once the file changed.
+                CloudService.ONEDRIVE -> {
+                    val reply = transport.send(
+                        "PUT", "$GRAPH/me/drive/items/${id.encoded()}/content",
+                        bearer(access) + mapOf("If-Match" to version, "Content-Type" to "application/octet-stream"), bytes,
+                    )
+                    if (reply.status == 412) null else reply.checked("upload").json().getString("eTag")
+                }
+                CloudService.PCLOUD -> throw UnsupportedOperationException()
+            }
+        }
+
     override suspend fun stream(service: CloudService, access: CloudAccess, id: String): CloudStream = withContext(Dispatchers.IO) {
         when (service) {
             // Drive has no signed link, so the token goes along, to Google's API host only.
@@ -445,6 +486,11 @@ class HttpCloudLibrary(
         return transport.send("POST", "$DROPBOX_CONTENT/files/$path", headers, ByteArray(0)).checked(path).bytes
     }
 
+    private fun upload(args: JSONObject, bytes: ByteArray, access: CloudAccess): CloudTransport.Reply {
+        val arg = args.toString().map { if (it.code < 0x80) it.toString() else "\\u%04x".format(it.code) }.joinToString("")
+        return transport.send("POST", "$DROPBOX_CONTENT/files/upload", bearer(access) + mapOf("Dropbox-API-Arg" to arg, "Content-Type" to "application/octet-stream"), bytes)
+    }
+
     private fun bearer(access: CloudAccess) = mapOf("Authorization" to "Bearer ${access.accessToken}")
 
     private fun CloudTransport.Reply.checked(what: String): CloudTransport.Reply =
@@ -466,6 +512,7 @@ class HttpCloudLibrary(
         const val DRIVE = "https://www.googleapis.com/drive/v3"
         const val DROPBOX_API = "https://api.dropboxapi.com/2"
         const val DROPBOX_CONTENT = "https://content.dropboxapi.com/2"
+        const val DRIVE_UPLOAD = "https://www.googleapis.com/upload/drive/v3"
         const val GRAPH = "https://graph.microsoft.com/v1.0"
         const val DRIVE_FOLDER = "application/vnd.google-apps.folder"
         val PCLOUD_HOSTS = setOf("api.pcloud.com", "eapi.pcloud.com")

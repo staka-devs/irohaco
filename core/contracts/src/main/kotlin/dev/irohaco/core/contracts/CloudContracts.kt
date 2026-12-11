@@ -62,6 +62,17 @@ data class CloudFile(
 )
 
 /** Where a player reads a cloud video from, with the headers the service wants (ADR-0035). */
+/** A cloud photo's bytes, read and replaced at its service, for writing edits into it (ADR-0035). */
+interface CloudFileBytes {
+    suspend fun original(contentUri: String): ByteArray
+
+    /** null where the app does not replace the file. */
+    suspend fun version(contentUri: String): String?
+
+    /** As [CloudLibrary.replace]. */
+    suspend fun replace(contentUri: String, bytes: ByteArray, version: String): String?
+}
+
 class CloudStream(val url: String, val headers: Map<String, String> = emptyMap())
 
 /** Lists and reads each service's photos (ADR-0035); a call that cannot reach the service throws an IOException. */
@@ -81,6 +92,16 @@ interface CloudLibrary {
     suspend fun thumbnail(service: CloudService, access: CloudAccess, id: String, sidePx: Int): ByteArray
 
     suspend fun original(service: CloudService, access: CloudAccess, id: String): ByteArray
+
+    /** The file's content version, to tell a change made meanwhile; null where the app does not replace files there. */
+    suspend fun version(service: CloudService, access: CloudAccess, id: String): String? = null
+
+    /**
+     * Puts [bytes] in place of the file while it is still at [version], keeping its id, and gives the new version;
+     * null when it changed meanwhile and nothing was written.
+     */
+    suspend fun replace(service: CloudService, access: CloudAccess, id: String, bytes: ByteArray, version: String): String? =
+        throw UnsupportedOperationException()
 
     /** A link a player can read a video from piece by piece, without downloading it whole first. */
     suspend fun stream(service: CloudService, access: CloudAccess, id: String): CloudStream
