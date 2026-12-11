@@ -90,6 +90,15 @@ interface CloudLibrary {
 
     /** Gives the file [name], in the folder it is in; false when another file there has that name. */
     suspend fun rename(service: CloudService, access: CloudAccess, id: String, name: String): Boolean
+
+    /**
+     * Moves the file into [folder], a path such as `Photos/Trip/` (empty for the top), making the folders it lacks;
+     * false when a file there has its name. Nothing is overwritten.
+     */
+    suspend fun move(service: CloudService, access: CloudAccess, id: String, folder: String): Boolean
+
+    /** Copies the file into [folder] as [move] does; the copy is a new file, which the next listing finds. */
+    suspend fun copy(service: CloudService, access: CloudAccess, id: String, folder: String): Boolean
 }
 
 /** The tokens of each account, kept encrypted and out of backups (ADR-0035, ARCHITECTURE §9.2). */

@@ -294,6 +294,9 @@ interface MediaFiles {
     /** Folders in the library that accept both photos and videos. */
     suspend fun folders(): List<String>
 
+    /** The folders [contentUris] can go to: those of the place they are in. */
+    suspend fun folders(contentUris: List<String>): List<String> = folders()
+
     /** The current file name, or null when the file is gone. */
     suspend fun name(contentUri: String): String?
 

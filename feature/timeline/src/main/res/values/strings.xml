@@ -485,6 +485,7 @@
     <string name="timeline_sources_dropbox">Dropbox</string>
     <string name="timeline_sources_onedrive">OneDrive</string>
     <string name="timeline_sources_pcloud">pCloud</string>
+    <string name="timeline_spread_places">Photos on this device and in an account, or in two accounts, cannot be moved or copied together; pick them one place at a time</string>
     <string name="timeline_cloud_unsupported">Cloud photos cannot be moved or changed yet</string>
     <plurals name="timeline_cloud_trash_confirm">
         <item quantity="one">Move this photo to the trash?</item>

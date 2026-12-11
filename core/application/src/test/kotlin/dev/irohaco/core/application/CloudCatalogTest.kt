@@ -131,7 +131,7 @@ class CloudCatalogTest {
             override suspend fun copy(contentUri: String, folder: String) = FileOperationResult.DONE
             override suspend fun rename(contentUri: String, fileName: String) = FileOperationResult.DONE.also { renamed += fileName }
         }
-        val files = CloudAwareMediaFiles(device, CloudMedia(accounts, library, now = { clock }), name = { "a.jpg" }, changed = { listed++ })
+        val files = CloudAwareMediaFiles(device, CloudMedia(accounts, library, now = { clock }), name = { "a.jpg" }, folders = { listOf("$it/Trip/") }, changed = { listed++ })
 
         assertEquals("a.jpg", files.name("irohaco-cloud://v1/a"))
         assertEquals(FileOperationResult.DONE, files.rename("irohaco-cloud://v1/a", "sea.jpg"))
@@ -140,8 +140,14 @@ class CloudCatalogTest {
         assertEquals(FileOperationResult.NAME_TAKEN, files.rename("irohaco-cloud://v1/a", "b.jpg"))
         library.failing = true
         assertEquals(FileOperationResult.FAILED, files.rename("irohaco-cloud://v1/a", "c.jpg"))
-        assertEquals(FileOperationResult.FAILED, files.move("irohaco-cloud://v1/a", "Pictures"))
-        assertEquals(1, listed)
+        library.failing = false
+        assertEquals(FileOperationResult.DONE, files.move("irohaco-cloud://v1/a", "Trip/"))
+        assertEquals(FileOperationResult.DONE, files.copy("irohaco-cloud://v1/b", "Trip/"))
+        assertEquals(listOf("Trip/", "/Photos", "Trip/"), library.files.map { it.folder })
+        assertEquals(3, listed)
+        // One account's folders for its files; none for files spread over places.
+        assertEquals(listOf("v1/Trip/"), files.folders(listOf("irohaco-cloud://v1/a")))
+        assertEquals(emptyList(), files.folders(listOf("irohaco-cloud://v1/a", "content://media/external/images/media/1")))
 
         assertEquals(FileOperationResult.DONE, files.rename("content://media/external/images/media/1", "d.jpg"))
         assertEquals(listOf("d.jpg"), device.renamed)
@@ -203,6 +209,18 @@ class CloudCatalogTest {
             if (failing) throw IOException("offline")
             if (files.any { it.name == name }) return false
             files = files.map { if (it.id == id) it.copy(name = name) else it }
+            return true
+        }
+
+        override suspend fun move(service: CloudService, access: CloudAccess, id: String, folder: String): Boolean {
+            val file = files.first { it.id == id }
+            if (files.any { it.folder == folder && it.name == file.name }) return false
+            files = files.map { if (it.id == id) it.copy(folder = folder) else it }
+            return true
+        }
+
+        override suspend fun copy(service: CloudService, access: CloudAccess, id: String, folder: String): Boolean {
+            files = files + files.first { it.id == id }.copy(id = "$id copy", folder = folder)
             return true
         }
     }

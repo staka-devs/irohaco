@@ -226,8 +226,10 @@ class TimelineViewModel(
     private val _folders = MutableStateFlow<List<String>>(emptyList())
     val folders: StateFlow<List<String>> = _folders.asStateFlow()
 
-    fun loadFolders() {
-        viewModelScope.launch { _folders.value = organize.folders() }
+    /** The folders [items] can go to: an account's own for cloud files. */
+    fun loadFolders(items: List<TimelineItem>) {
+        _folders.value = emptyList()
+        viewModelScope.launch { _folders.value = organize.folders(items) }
     }
 
     suspend fun currentName(item: TimelineItem): String? = organize.currentName(item)

@@ -33,6 +33,9 @@ interface CatalogDao {
     )
     suspend fun cloudFile(volumeId: String, itemId: String): CloudFileRow?
 
+    @Query("SELECT DISTINCT relative_path FROM media_sources WHERE volume_id = :volumeId AND relative_path IS NOT NULL ORDER BY relative_path")
+    suspend fun cloudFolders(volumeId: String): List<String>
+
     @Query("SELECT asset_id FROM media_sources WHERE media_store_id = :mediaStoreId AND access_state = 'AVAILABLE' LIMIT 1")
     suspend fun assetOf(mediaStoreId: Long): String?
 

@@ -151,29 +151,129 @@ class HttpCloudLibrary(
                 // A file already there comes back as 409 with to/conflict.
                 if (reply.status == 409 && "conflict" in reply.text) false else reply.checked("move_v2").let { true }
             }
-            // HttpURLConnection has no PATCH, so it goes inside a JSON batch, which Graph documents for any method.
-            CloudService.ONEDRIVE -> {
-                val patch = JSONObject().put("id", "1").put("method", "PATCH").put("url", "/me/drive/items/${id.encoded()}")
-                    .put("headers", JSONObject().put("Content-Type", "application/json")).put("body", JSONObject().put("name", name))
-                val reply = transport.send(
-                    "POST", "$GRAPH/\$batch", bearer(access) + ("Content-Type" to "application/json"),
-                    JSONObject().put("requests", JSONArray().put(patch)).toString().toByteArray(),
-                ).checked("batch").json().getJSONArray("responses").getJSONObject(0)
-                when (val status = reply.optInt("status")) {
-                    in 200..299 -> true
-                    409 -> false
-                    else -> throw IOException("rename answered $status: ${reply.optJSONObject("body")?.toString()?.take(200)}")
-                }
-            }
+            CloudService.ONEDRIVE -> graphPatch(access, id, JSONObject().put("name", name))
             // renamefile is not documented to refuse a taken name, so the folder is read first and nothing is overwritten.
             CloudService.PCLOUD -> {
                 val parent = pcloudGet(access, "stat", "fileid" to id).getJSONObject("metadata").getString("parentfolderid")
-                val names = pcloudGet(access, "listfolder", "folderid" to parent).getJSONObject("metadata").optJSONArray("contents")
-                if (names != null && (0 until names.length()).any { names.getJSONObject(it).optString("name") == name }) return@withContext false
+                if (pcloudNames(access, parent).contains(name)) return@withContext false
                 pcloudGet(access, "renamefile", "fileid" to id, "toname" to name)
                 true
             }
         }
+    }
+
+    override suspend fun move(service: CloudService, access: CloudAccess, id: String, folder: String) = place(service, access, id, folder, copy = false)
+
+    override suspend fun copy(service: CloudService, access: CloudAccess, id: String, folder: String) = place(service, access, id, folder, copy = true)
+
+    private suspend fun place(service: CloudService, access: CloudAccess, id: String, folder: String, copy: Boolean): Boolean = withContext(Dispatchers.IO) {
+        val path = folder.split('/').filter { it.isNotBlank() }
+        when (service) {
+            // Drive lets two files in a folder share a name, so nothing is refused or overwritten.
+            CloudService.GOOGLE_DRIVE -> {
+                val target = driveFolder(access, path)
+                if (copy) {
+                    transport.send(
+                        "POST", "$DRIVE/files/${id.encoded()}/copy", bearer(access) + ("Content-Type" to "application/json"),
+                        JSONObject().put("parents", JSONArray().put(target)).toString().toByteArray(),
+                    ).checked("copy")
+                } else {
+                    val old = get("$DRIVE/files/${id.encoded()}?fields=parents", access).json().optJSONArray("parents")
+                    val from = (0 until (old?.length() ?: 0)).joinToString(",") { old!!.getString(it) }
+                    transport.send(
+                        "POST", "$DRIVE/files/${id.encoded()}?addParents=${target.encoded()}&removeParents=${from.encoded()}",
+                        bearer(access) + mapOf("X-HTTP-Method-Override" to "PATCH", "Content-Type" to "application/json"), "{}".toByteArray(),
+                    ).checked("move")
+                }
+                true
+            }
+            // Dropbox makes the folders a path lacks, and refuses a taken name with 409 to/conflict.
+            CloudService.DROPBOX -> {
+                val name = rpc("files/get_metadata", JSONObject().put("path", id), access).getString("path_display").substringAfterLast('/')
+                val to = "/" + (path + name).joinToString("/")
+                val reply = transport.send(
+                    "POST", "$DROPBOX_API/files/${if (copy) "copy_v2" else "move_v2"}", bearer(access) + ("Content-Type" to "application/json"),
+                    JSONObject().put("from_path", id).put("to_path", to).toString().toByteArray(),
+                )
+                if (reply.status == 409 && "conflict" in reply.text) false else reply.checked("place").let { true }
+            }
+            CloudService.ONEDRIVE -> {
+                val target = graphFolder(access, path)
+                val parent = JSONObject().put("id", target.getString("id"))
+                target.optJSONObject("parentReference")?.optString("driveId")?.takeIf { it.isNotEmpty() }?.let { parent.put("driveId", it) }
+                if (copy) {
+                    // The copy runs after the reply; a name taken there then fails it, and nothing is overwritten.
+                    transport.send(
+                        "POST", "$GRAPH/me/drive/items/${id.encoded()}/copy?@microsoft.graph.conflictBehavior=fail",
+                        bearer(access) + ("Content-Type" to "application/json"), JSONObject().put("parentReference", parent).toString().toByteArray(),
+                    ).checked("copy")
+                    true
+                } else {
+                    graphPatch(access, id, JSONObject().put("parentReference", parent))
+                }
+            }
+            CloudService.PCLOUD -> {
+                val target = pcloudFolder(access, path)
+                val name = pcloudGet(access, "stat", "fileid" to id).getJSONObject("metadata").getString("name")
+                if (pcloudNames(access, target).contains(name)) return@withContext false
+                if (copy) pcloudGet(access, "copyfile", "fileid" to id, "tofolderid" to target, "noover" to "1")
+                else pcloudGet(access, "renamefile", "fileid" to id, "tofolderid" to target)
+                true
+            }
+        }
+    }
+
+    /** The id of the Drive folder at [path] under My Drive, made where missing. */
+    private fun driveFolder(access: CloudAccess, path: List<String>): String = path.fold("root") { parent, name ->
+        val q = "name = '${name.replace("\\", "\\\\").replace("'", "\\'")}' and '$parent' in parents and mimeType = '$DRIVE_FOLDER' and trashed = false"
+        get("$DRIVE/files?q=${q.encoded()}&fields=files(id)", access).json().getJSONArray("files").optJSONObject(0)?.getString("id")
+            ?: transport.send(
+                "POST", "$DRIVE/files?fields=id", bearer(access) + ("Content-Type" to "application/json"),
+                JSONObject().put("name", name).put("mimeType", DRIVE_FOLDER).put("parents", JSONArray().put(parent)).toString().toByteArray(),
+            ).checked("folder").json().getString("id")
+    }
+
+    /** The OneDrive folder at [path], made where missing, with its drive. */
+    private fun graphFolder(access: CloudAccess, path: List<String>): JSONObject {
+        var folder = get("$GRAPH/me/drive/root?select=id,parentReference", access).json()
+        for (name in path) {
+            val children = get("$GRAPH/me/drive/items/${folder.getString("id").encoded()}/children?select=id,name,folder,parentReference&top=999", access).json()
+                .getJSONArray("value")
+            folder = (0 until children.length()).map { children.getJSONObject(it) }.firstOrNull { it.has("folder") && it.optString("name") == name }
+                ?: transport.send(
+                    "POST", "$GRAPH/me/drive/items/${folder.getString("id").encoded()}/children", bearer(access) + ("Content-Type" to "application/json"),
+                    JSONObject().put("name", name).put("folder", JSONObject()).put("@microsoft.graph.conflictBehavior", "fail").toString().toByteArray(),
+                ).checked("folder").json()
+        }
+        return folder
+    }
+
+    /** HttpURLConnection has no PATCH, so it goes inside a JSON batch, which Graph documents for any method; false on 409. */
+    private fun graphPatch(access: CloudAccess, id: String, body: JSONObject): Boolean {
+        val patch = JSONObject().put("id", "1").put("method", "PATCH").put("url", "/me/drive/items/${id.encoded()}")
+            .put("headers", JSONObject().put("Content-Type", "application/json")).put("body", body)
+        val reply = transport.send(
+            "POST", "$GRAPH/\$batch", bearer(access) + ("Content-Type" to "application/json"),
+            JSONObject().put("requests", JSONArray().put(patch)).toString().toByteArray(),
+        ).checked("batch").json().getJSONArray("responses").getJSONObject(0)
+        return when (val status = reply.optInt("status")) {
+            in 200..299 -> true
+            409 -> false
+            else -> throw IOException("PATCH answered $status: ${reply.optJSONObject("body")?.toString()?.take(200)}")
+        }
+    }
+
+    /** The id of the pCloud folder at [path], made where missing. */
+    private fun pcloudFolder(access: CloudAccess, path: List<String>): String = path.fold("0") { parent, name ->
+        val contents = pcloudGet(access, "listfolder", "folderid" to parent).getJSONObject("metadata").optJSONArray("contents")
+        (0 until (contents?.length() ?: 0)).map { contents!!.getJSONObject(it) }.firstOrNull { it.optBoolean("isfolder") && it.optString("name") == name }
+            ?.getString("folderid")
+            ?: pcloudGet(access, "createfolder", "folderid" to parent, "name" to name).getJSONObject("metadata").getString("folderid")
+    }
+
+    private fun pcloudNames(access: CloudAccess, folderId: String): Set<String> {
+        val contents = pcloudGet(access, "listfolder", "folderid" to folderId).getJSONObject("metadata").optJSONArray("contents")
+        return (0 until (contents?.length() ?: 0)).map { contents!!.getJSONObject(it).optString("name") }.toSet()
     }
 
     /** Drive gives parent ids, not paths, so the folders are listed too and the paths put together from them. */
@@ -367,6 +467,7 @@ class HttpCloudLibrary(
         const val DROPBOX_API = "https://api.dropboxapi.com/2"
         const val DROPBOX_CONTENT = "https://content.dropboxapi.com/2"
         const val GRAPH = "https://graph.microsoft.com/v1.0"
+        const val DRIVE_FOLDER = "application/vnd.google-apps.folder"
         val PCLOUD_HOSTS = setOf("api.pcloud.com", "eapi.pcloud.com")
         val EXIF: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")
 
