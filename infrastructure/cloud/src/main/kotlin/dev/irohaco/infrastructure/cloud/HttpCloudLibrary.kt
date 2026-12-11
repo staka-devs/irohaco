@@ -7,6 +7,7 @@ import dev.irohaco.core.contracts.CloudService
 import dev.irohaco.core.contracts.CloudStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.URLEncoder
@@ -130,6 +131,46 @@ class HttpCloudLibrary(
             CloudService.PCLOUD -> pcloudGet(access, "deletefile", "fileid" to id)
         }
         Unit
+    }
+
+    override suspend fun rename(service: CloudService, access: CloudAccess, id: String, name: String): Boolean = withContext(Dispatchers.IO) {
+        when (service) {
+            // Drive lets two files in a folder share a name, so nothing is refused.
+            CloudService.GOOGLE_DRIVE -> transport.send(
+                "POST", "$DRIVE/files/${id.encoded()}",
+                bearer(access) + mapOf("X-HTTP-Method-Override" to "PATCH", "Content-Type" to "application/json"),
+                JSONObject().put("name", name).toString().toByteArray(),
+            ).checked("rename").let { true }
+            CloudService.DROPBOX -> {
+                val path = rpc("files/get_metadata", JSONObject().put("path", id), access).getString("path_display")
+                val to = path.substringBeforeLast('/') + "/" + name
+                val reply = transport.send(
+                    "POST", "$DROPBOX_API/files/move_v2", bearer(access) + ("Content-Type" to "application/json"),
+                    JSONObject().put("from_path", id).put("to_path", to).toString().toByteArray(),
+                )
+                // A file already there comes back as 409 with to/conflict.
+                if (reply.status == 409 && "conflict" in reply.text) false else reply.checked("move_v2").let { true }
+            }
+            // HttpURLConnection has no PATCH, so it goes inside a JSON batch, which Graph documents for any method.
+            CloudService.ONEDRIVE -> {
+                val patch = JSONObject().put("id", "1").put("method", "PATCH").put("url", "/me/drive/items/${id.encoded()}")
+                    .put("headers", JSONObject().put("Content-Type", "application/json")).put("body", JSONObject().put("name", name))
+                val reply = transport.send(
+                    "POST", "$GRAPH/\$batch", bearer(access) + ("Content-Type" to "application/json"),
+                    JSONObject().put("requests", JSONArray().put(patch)).toString().toByteArray(),
+                ).checked("batch").json().getJSONArray("responses").getJSONObject(0)
+                when (val status = reply.optInt("status")) {
+                    in 200..299 -> true
+                    409 -> false
+                    else -> throw IOException("rename answered $status: ${reply.optJSONObject("body")?.toString()?.take(200)}")
+                }
+            }
+            CloudService.PCLOUD -> {
+                val reply = transport.send("GET", pcloud(access, "renamefile", "fileid" to id, "toname" to name), emptyMap(), null).checked("renamefile").json()
+                // 2004: a file or folder by that name already exists.
+                if (reply.optInt("result") == 2004) false else reply.pcloudChecked("renamefile").let { true }
+            }
+        }
     }
 
     /** Drive gives parent ids, not paths, so the folders are listed too and the paths put together from them. */

@@ -9,6 +9,7 @@ import java.time.ZoneOffset
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.json.JSONObject
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
@@ -157,6 +158,39 @@ class HttpCloudLibraryTest {
 
         reply("""{"error":"missing_scope"}""", status = 401)
         assertFailsWith<IOException> { library.trash(CloudService.DROPBOX, access, "id:1") }
+    }
+
+    @Test
+    fun `renaming keeps the file in its folder, and a name already there comes back as false`() = runTest {
+        reply("{}")
+        assertTrue(library.rename(CloudService.GOOGLE_DRIVE, access, "a", "sea.jpg"))
+        assertEquals("""{"name":"sea.jpg"}""", sent[0].body)
+
+        reply("""{"path_display":"/Photos/Trip/old.jpg"}""")
+        reply("{}")
+        assertTrue(library.rename(CloudService.DROPBOX, access, "id:1", "sea.jpg"))
+        assertEquals("https://api.dropboxapi.com/2/files/move_v2", sent[2].url)
+        assertEquals("/Photos/Trip/sea.jpg", JSONObject(sent[2].body!!).getString("to_path"))
+        reply("""{"path_display":"/old.jpg"}""")
+        reply("""{"error_summary":"to/conflict/file/.."}""", status = 409)
+        assertFalse(library.rename(CloudService.DROPBOX, access, "id:1", "taken.jpg"))
+        assertEquals("/taken.jpg", JSONObject(sent[4].body!!).getString("to_path"))
+
+        reply("""{"responses":[{"id":"1","status":200,"body":{}}]}""")
+        assertTrue(library.rename(CloudService.ONEDRIVE, access, "x!1", "sea.jpg"))
+        assertEquals("https://graph.microsoft.com/v1.0/\$batch", sent[5].url)
+        assertTrue("\"method\":\"PATCH\"" in sent[5].body!! && "\"name\":\"sea.jpg\"" in sent[5].body!!, sent[5].body)
+        reply("""{"responses":[{"id":"1","status":409,"body":{"error":{"code":"nameAlreadyExists"}}}]}""")
+        assertFalse(library.rename(CloudService.ONEDRIVE, access, "x!1", "taken.jpg"))
+
+        val pcloud = CloudAccess("tok", "stored", "api.pcloud.com")
+        reply("""{"result":0}""")
+        assertTrue(library.rename(CloudService.PCLOUD, pcloud, "11", "sea.jpg"))
+        assertTrue("renamefile?fileid=11&toname=sea.jpg" in sent[7].url, sent[7].url)
+        reply("""{"result":2004,"error":"File or folder alredy exists."}""")
+        assertFalse(library.rename(CloudService.PCLOUD, pcloud, "11", "taken.jpg"))
+        reply("""{"result":2009,"error":"File not found."}""")
+        assertFailsWith<IOException> { library.rename(CloudService.PCLOUD, pcloud, "11", "x.jpg") }
     }
 
     @Test

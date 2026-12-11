@@ -71,6 +71,7 @@ import dev.irohaco.core.database.RoomAnnotationStore
 import dev.irohaco.core.database.RoomCatalogStore
 import dev.irohaco.core.database.RoomCloudAccountStore
 import dev.irohaco.core.application.CloudAccounts
+import dev.irohaco.core.application.CloudAwareMediaFiles
 import dev.irohaco.core.application.CloudIndexImageReader
 import dev.irohaco.core.application.ImportGooglePhotos
 import dev.irohaco.core.application.CloudMedia
@@ -330,7 +331,16 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
 
     val manageCollections by lazy { ManageCollections(RoomCollectionsStore(database)) }
 
-    val organizeMedia by lazy { OrganizeMedia(AndroidMediaFiles(appContext)) }
+    val organizeMedia by lazy {
+        OrganizeMedia(
+            CloudAwareMediaFiles(
+                AndroidMediaFiles(appContext),
+                cloudMedia,
+                name = { uri -> CloudUri.parse(uri)?.let { (volumeId, itemId) -> database.catalogDao().cloudFile(volumeId, itemId)?.name } },
+                changed = { syncCloudCatalog(force = true) },
+            ),
+        )
+    }
 
     val syncMediaCatalog: SyncMediaCatalog by lazy {
         SyncMediaCatalog(

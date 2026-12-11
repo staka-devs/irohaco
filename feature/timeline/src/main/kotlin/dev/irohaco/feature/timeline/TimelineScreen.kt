@@ -231,7 +231,7 @@ fun TimelineScreen(
     }
     val cloudMessage = stringResource(R.string.timeline_cloud_unsupported)
     fun withWriteGrant(items: List<TimelineItem>, action: () -> Unit) {
-        // shortcut: cloud photos cannot be moved or renamed yet; send them to the service's API as ADR-0035 decides.
+        // shortcut: cloud photos cannot be moved yet; send them to the service's API as ADR-0035 decides.
         if (items.any { it.inCloud() }) {
             scope.launch { snackbar.showSnackbar(cloudMessage) }
             return
@@ -301,7 +301,8 @@ fun TimelineScreen(
             currentName = p.name,
             onRename = { base ->
                 pending = null
-                withWriteGrant(listOf(p.item)) { viewModel.rename(p.item, base) }
+                // A cloud file is renamed at its service, which needs no grant from the system.
+                if (p.item.inCloud()) viewModel.rename(p.item, base) else withWriteGrant(listOf(p.item)) { viewModel.rename(p.item, base) }
             },
             onDismiss = { pending = null },
         )

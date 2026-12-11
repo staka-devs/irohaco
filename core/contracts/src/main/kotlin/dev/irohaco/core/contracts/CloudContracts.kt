@@ -87,6 +87,9 @@ interface CloudLibrary {
 
     /** Moves the file to the service's own trash, from which the user can restore it there. */
     suspend fun trash(service: CloudService, access: CloudAccess, id: String)
+
+    /** Gives the file [name], in the folder it is in; false when another file there has that name. */
+    suspend fun rename(service: CloudService, access: CloudAccess, id: String, name: String): Boolean
 }
 
 /** The tokens of each account, kept encrypted and out of backups (ADR-0035, ARCHITECTURE §9.2). */
