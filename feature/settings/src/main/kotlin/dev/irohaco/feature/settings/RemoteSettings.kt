@@ -185,6 +185,7 @@ private fun addressColor(connection: RemoteConnection): Color =
 internal fun capabilitiesText(capabilities: Set<ModelCapability>) = listOfNotNull(
     stringResource(R.string.settings_remote_cap_image).takeIf { ModelCapability.INPUT_IMAGE in capabilities },
     stringResource(R.string.settings_remote_cap_streaming).takeIf { ModelCapability.STREAMING in capabilities },
+    stringResource(R.string.settings_remote_cap_tools).takeIf { ModelCapability.TOOLS in capabilities },
     stringResource(R.string.settings_remote_cap_embedding).takeIf { ModelCapability.OUTPUT_EMBEDDING in capabilities },
 ).ifEmpty { listOf(stringResource(R.string.settings_remote_cap_text_only)) }.joinToString(" · ")
 

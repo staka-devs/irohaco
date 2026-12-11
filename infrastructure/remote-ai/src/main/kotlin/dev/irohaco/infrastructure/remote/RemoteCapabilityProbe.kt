@@ -2,6 +2,8 @@ package dev.irohaco.infrastructure.remote
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import dev.irohaco.core.contracts.AgentMessage
+import dev.irohaco.core.contracts.AgentTool
 import dev.irohaco.core.contracts.CapabilityProbe
 import dev.irohaco.core.contracts.EgressDecision
 import dev.irohaco.core.contracts.ModelCapability
@@ -29,6 +31,7 @@ class RemoteCapabilityProbe(private val timeoutMs: Int = 30_000) : CapabilityPro
         check(session(streaming = false).answer(INSTRUCTION, emptyList(), TEXT).isNotBlank()) { "The model sent back no text" }
         if (works { session(streaming = false).answer(INSTRUCTION, listOf(sampleImage()), IMAGE).isNotBlank() }) found += ModelCapability.INPUT_IMAGE
         if (works { session(streaming = true).answer(INSTRUCTION, emptyList(), TEXT).isNotBlank() }) found += ModelCapability.STREAMING
+        if (callsTools(connection, apiKey, modelId)) found += ModelCapability.TOOLS
         return ProbedModel(found)
     }
 
@@ -40,6 +43,15 @@ class RemoteCapabilityProbe(private val timeoutMs: Int = 30_000) : CapabilityPro
         if (connection.protocol == RemoteProtocol.GEMINI_EMBED_CONTENT && works { session.embedImage(sampleImage()).isNotEmpty() }) found += ModelCapability.INPUT_IMAGE
         ProbedModel(found, dimension)
     }
+
+    /** The sample tool, which takes nothing and returns nothing: the model passes if it calls it. */
+    override suspend fun callsTools(connection: RemoteConnection, apiKey: String, modelId: String): Boolean =
+        connection.protocol in TOOL_PROTOCOLS && works { calls(connection, apiKey, modelId) }
+
+    private suspend fun calls(connection: RemoteConnection, apiKey: String, modelId: String): Boolean =
+        RemoteToolSession(connection.protocol, connection.baseUrl, apiKey, modelId, { EgressDecision.Allowed }, timeoutMs = timeoutMs)
+            .step(INSTRUCTION, listOf(AgentTool(TOOL, "Says the current time.", """{"type": "object", "properties": {}}""")), listOf(AgentMessage.Question("Call $TOOL.")))
+            .calls.any { it.name == TOOL }
 
     /** A refused image or stream only leaves that capability out; a rate limit or a cancel is still thrown. */
     private suspend fun works(call: suspend () -> Boolean): Boolean = try {
@@ -55,6 +67,8 @@ class RemoteCapabilityProbe(private val timeoutMs: Int = 30_000) : CapabilityPro
         const val INSTRUCTION = "Answer in one short line."
         const val TEXT = "Reply with the word OK."
         const val IMAGE = "What color is the left half of this image?"
+        const val TOOL = "get_time"
+        val TOOL_PROTOCOLS = setOf(RemoteProtocol.OPENAI_CHAT, RemoteProtocol.OPENAI_RESPONSES, RemoteProtocol.ANTHROPIC_MESSAGES)
 
         /** Red on the left, blue on the right: the app's own sample, not one of the user's photos. */
         fun sampleImage(): ByteArray {

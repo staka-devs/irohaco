@@ -178,7 +178,8 @@ class RemoteCallException(val failure: RemoteFailure) : java.io.IOException(fail
 class EgressDeniedException(val decision: EgressDecision.Denied) : IllegalStateException(decision.toString())
 
 /** What a model was found to do in its connection test; only these are stored (ADR-0032). */
-enum class ModelCapability { INPUT_TEXT, INPUT_IMAGE, INPUT_VIDEO, OUTPUT_TEXT, OUTPUT_EMBEDDING, STREAMING }
+/** [TOOLS]: the model called the sample tool in its test, so it may look the library up itself (ADR-0034). */
+enum class ModelCapability { INPUT_TEXT, INPUT_IMAGE, INPUT_VIDEO, OUTPUT_TEXT, OUTPUT_EMBEDDING, STREAMING, TOOLS }
 
 /** A model registered on a remote connection, with the capabilities its test confirmed. */
 data class RemoteModel(
@@ -204,6 +205,8 @@ interface RemoteModelStore {
 
     suspend fun addModel(model: RemoteModel)
 
+    suspend fun addCapability(profileId: String, capability: ModelCapability) = Unit
+
     suspend fun removeModel(profileId: String)
 }
 
@@ -214,6 +217,9 @@ data class ProbedModel(val capabilities: Set<ModelCapability>, val dimension: In
 fun interface CapabilityProbe {
     /** Throws [RemoteCallException] when not even a text answer comes back. */
     suspend fun probe(connection: RemoteConnection, apiKey: String, modelId: String): ProbedModel
+
+    /** Whether the model calls the sample tool; the part of the test a model added before it had one has not had. */
+    suspend fun callsTools(connection: RemoteConnection, apiKey: String, modelId: String): Boolean = false
 }
 
 /** Opens a remote model as an [AnswerSession]; [authorize] runs before each request and can stop it. */
