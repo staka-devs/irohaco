@@ -74,6 +74,7 @@ class RoomCollectionsStoreTest {
         val album = store.createAlbum("Holiday")
         store.addToAlbum(album, listOf("c", "a"))
         store.addToAlbum(album, listOf("a", "b")) // "a" keeps its place
+        assertEquals(listOf("Holiday"), store.albumsOf("a"))
         val query = TimelineQuery(albumId = album)
         assertEquals(listOf("c", "a", "b"), timeline.page(query, 0, 10).map { it.assetId })
         assertEquals(2, timeline.indexOf(query, "b"))

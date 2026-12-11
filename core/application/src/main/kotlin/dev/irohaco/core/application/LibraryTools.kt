@@ -1,6 +1,13 @@
 package dev.irohaco.core.application
 
 import dev.irohaco.core.contracts.AgentTool
+import dev.irohaco.core.contracts.AnnotationStore
+import dev.irohaco.core.contracts.CollectionsStore
+import dev.irohaco.core.contracts.MediaDetailsReader
+import dev.irohaco.core.contracts.TextIndexStore
+import dev.irohaco.core.domain.Detail
+import dev.irohaco.core.domain.MediaDetailsResult
+import kotlinx.coroutines.flow.first
 import dev.irohaco.core.contracts.EgressPayload
 import dev.irohaco.core.contracts.IndexImageReader
 import dev.irohaco.core.contracts.PlaceEvidenceStore
@@ -29,6 +36,10 @@ class LibraryTools(
     /** Files in hidden folders and unchecked places, which search leaves out too. */
     private val hidden: suspend () -> Set<String> = { emptySet() },
     private val zone: ZoneId = ZoneId.systemDefault(),
+    private val files: MediaDetailsReader? = null,
+    private val collections: CollectionsStore? = null,
+    private val memos: AnnotationStore? = null,
+    private val text: TextIndexStore? = null,
 ) {
     /** A result before it is checked against what may be sent: [render] writes it without [left]'s kinds and files. */
     class Output(val step: ToolStep, val payloads: Set<EgressPayload>, val assets: Set<String>, private val write: (Set<EgressPayload>, Set<String>) -> Pair<String, List<ByteArray>>) {
@@ -56,6 +67,7 @@ class LibraryTools(
         AgentTool(SEARCH, "Search the user's photos and videos. Returns how many match and up to `limit` of them, each as [n] with its place, memo and text read in it. Leave `words` out to list everything in the period or place.", SCHEMA_SEARCH),
         AgentTool(PLACES, "Count the photos and videos by the place they were taken, with the first and last day at each place.", SCHEMA_FILTER),
         AgentTool(DATES, "Count the photos and videos by day, month or year.", SCHEMA_DATES),
+        AgentTool(DETAILS, "Everything known about up to 4 files found before, by their numbers: place, tags, albums, the user's memos and the text read in them in full.", SCHEMA_LOOK),
         AgentTool(LOOK, "Look at up to 4 photos or video scenes found before, by their numbers.", SCHEMA_LOOK),
     )
 
@@ -65,6 +77,7 @@ class LibraryTools(
             SEARCH -> searchMedia(a, remote)
             PLACES -> summarizePlaces(a)
             DATES -> summarizeDates(a)
+            DETAILS -> details(a, remote)
             LOOK -> lookAt(a)
             else -> Output(ToolStep(call.name, "", null), setOf(EgressPayload.QUERY_TEXT), emptySet()) { _, _ -> "There is no tool named ${call.name}." to emptyList() }
         }
@@ -177,8 +190,53 @@ class LibraryTools(
         }
     }
 
+    private fun picked(a: Map<String, Any?>) =
+        (a["numbers"] as? List<*>).orEmpty().mapNotNull { (it as? Number)?.toInt() }.distinct().mapNotNull { n -> seen.getOrNull(n - 1)?.let { n to it } }.take(MAX_LOOK)
+
+    private class Facts(val camera: String?, val tags: List<String>, val albums: List<String>, val memos: List<String>, val text: String?)
+
+    /** The time taken and the camera come from the file, which only a model on the device gets, as with search_media. */
+    private suspend fun details(a: Map<String, Any?>, remote: Boolean): Output {
+        val picked = picked(a)
+        val named = places?.placesOf(picked.map { it.second.item.assetId }).orEmpty()
+        val facts = picked.associate { (n, hit) ->
+            val item = hit.item
+            val camera = if (remote) null else ((files?.read(item.contentUri, item.kind) as? MediaDetailsResult.Read)?.details?.camera as? Detail.Value)?.value
+            n to Facts(
+                camera = camera,
+                tags = collections?.tagsOf(item.assetId)?.first().orEmpty().map { it.name },
+                albums = collections?.albumsOf(item.assetId).orEmpty(),
+                memos = memos?.annotations(item.assetId)?.first().orEmpty().map { it.current.text },
+                text = text?.textIn(item.assetId),
+            )
+        }
+        val payloads = buildSet {
+            add(EgressPayload.QUERY_TEXT)
+            if (named.isNotEmpty()) add(EgressPayload.PLACE_NAME)
+            if (facts.values.any { it.tags.isNotEmpty() || it.albums.isNotEmpty() || it.memos.isNotEmpty() }) add(EgressPayload.USER_ANNOTATIONS)
+            if (facts.values.any { it.text != null }) add(EgressPayload.OCR_TEXT)
+        }
+        return Output(ToolStep(DETAILS, picked.joinToString(" ") { "[${it.first}]" }, picked.size), payloads, picked.map { it.second.item.assetId }.toSet()) { without, blocked ->
+            if (picked.isEmpty()) return@Output "No such numbers; search first." to emptyList()
+            val users = EgressPayload.USER_ANNOTATIONS !in without
+            buildString {
+                picked.filter { it.second.item.assetId !in blocked }.forEach { (n, hit) ->
+                    val f = facts.getValue(n)
+                    append('[').append(n).append("] ").append(if (hit.item.kind == MediaKind.VIDEO) "video" else "photo").append('\n')
+                    if (!remote) append("Taken: ").append(Instant.ofEpochMilli(hit.item.sortTimeMs).atZone(zone).toLocalDateTime()).append('\n')
+                    named[hit.item.assetId]?.takeIf { EgressPayload.PLACE_NAME !in without }?.let { append(if (it.inferred) "Place guessed: " else "Place: ").append(it.placeName).append('\n') }
+                    f.camera?.let { append("Camera: ").append(it).append('\n') }
+                    if (users && f.tags.isNotEmpty()) append("Tags: ").append(f.tags.joinToString()).append('\n')
+                    if (users && f.albums.isNotEmpty()) append("Albums: ").append(f.albums.joinToString()).append('\n')
+                    if (users) f.memos.forEach { append("User's memo: \"").append(it.take(FULL)).append("\"\n") }
+                    f.text?.takeIf { EgressPayload.OCR_TEXT !in without }?.let { append("Text read in it: \"").append(it.take(FULL)).append("\"\n") }
+                }
+            } to emptyList()
+        }
+    }
+
     private suspend fun lookAt(a: Map<String, Any?>): Output {
-        val picked = (a["numbers"] as? List<*>).orEmpty().mapNotNull { (it as? Number)?.toInt() }.distinct().mapNotNull { n -> seen.getOrNull(n - 1)?.let { n to it } }.take(MAX_LOOK)
+        val picked = picked(a)
         val payloads = buildSet {
             add(EgressPayload.QUERY_TEXT)
             if (picked.any { it.second.timestampMs == null }) add(EgressPayload.IMAGE_PIXELS)
@@ -201,11 +259,15 @@ class LibraryTools(
         const val PLACES = "summarize_places"
         const val DATES = "summarize_dates"
         const val LOOK = "look_at"
+        const val DETAILS = "get_details"
 
         private const val MAX_SHOWN = 20
         private const val MAX_LOOK = 4
         private const val MAX_ROWS = 40
         private const val EXCERPT = 120
+
+        /** shortcut: a memo or text longer than this is cut, to keep a small model's context; page through it if long texts matter. */
+        private const val FULL = 2000
 
         /** shortcut: a period or place with more files counts only these, the newest; page through them if counts that large matter. */
         private const val MAX_LISTED = 2000

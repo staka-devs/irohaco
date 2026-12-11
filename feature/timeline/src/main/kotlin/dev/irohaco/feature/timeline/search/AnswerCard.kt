@@ -214,6 +214,7 @@ private fun Steps(steps: List<ToolStep>) {
                 LibraryTools.PLACES -> stringResource(R.string.ask_step_places, step.subject.ifEmpty { stringResource(R.string.ask_step_everything) }, step.count ?: 0)
                 LibraryTools.DATES -> stringResource(R.string.ask_step_dates, step.subject.ifEmpty { stringResource(R.string.ask_step_everything) }, step.count ?: 0)
                 LibraryTools.LOOK -> stringResource(R.string.ask_step_look, step.subject)
+                LibraryTools.DETAILS -> stringResource(R.string.ask_step_details, step.subject)
                 else -> step.tool
             }
             Thought(text, maxLines = 2)

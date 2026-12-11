@@ -482,7 +482,11 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
     val askLibrary by askLazy
 
     /** The library as tools for a model that looks things up to answer, made anew for each question (ADR-0034). */
-    fun libraryTools() = LibraryTools(searchMedia, RoomTimelineReader(database), locationStore, indexImages, ::hiddenFromSearch)
+    fun libraryTools() = LibraryTools(
+        searchMedia, RoomTimelineReader(database), locationStore, indexImages, ::hiddenFromSearch,
+        files = AndroidMediaDetailsReader(appContext), collections = RoomCollectionsStore(database),
+        memos = RoomAnnotationStore(database), text = textIndexStore,
+    )
 
     /** Frees the models when the system runs short of memory; nothing to do if they never loaded. */
     fun trimMemory() {

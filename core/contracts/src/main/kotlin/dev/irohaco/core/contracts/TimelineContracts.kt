@@ -263,6 +263,9 @@ interface CollectionsStore {
 
     fun tagsOf(assetId: String): Flow<List<Tag>>
 
+    /** The titles of the user's albums [assetId] is in. */
+    suspend fun albumsOf(assetId: String): List<String> = emptyList()
+
     /** Finds the tag by name or creates it, then puts it on every asset. */
     suspend fun addTag(assetIds: Collection<String>, name: String)
 

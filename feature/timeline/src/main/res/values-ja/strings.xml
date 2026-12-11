@@ -398,6 +398,7 @@
     <string name="ask_step_places">%1$s の場所を集計：%2$d 件</string>
     <string name="ask_step_dates">%1$s の日付を集計：%2$d 件</string>
     <string name="ask_step_look">%1$s を見る</string>
+    <string name="ask_step_details">%1$s の詳細を調べる</string>
     <string name="ask_step_everything">ライブラリ全体</string>
     <string name="ask_steps_show">調べたことを見る（%1$d）</string>
     <string name="ask_steps_hide">調べたことを隠す（%1$d）</string>
