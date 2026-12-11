@@ -337,6 +337,7 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
                 AndroidMediaFiles(appContext),
                 cloudMedia,
                 name = { uri -> CloudUri.parse(uri)?.let { (volumeId, itemId) -> database.catalogDao().cloudFile(volumeId, itemId)?.name } },
+                folders = { volumeId -> database.catalogDao().cloudFolders(volumeId) },
                 changed = { syncCloudCatalog(force = true) },
             ),
         )

@@ -474,6 +474,7 @@
     <string name="timeline_sources_dropbox">Dropbox</string>
     <string name="timeline_sources_onedrive">OneDrive</string>
     <string name="timeline_sources_pcloud">pCloud</string>
+    <string name="timeline_spread_places">この端末とアカウント、または別々のアカウントの写真は、一度に移動やコピーができません。場所ごとに選んでください</string>
     <string name="timeline_cloud_unsupported">クラウドの写真は、まだ移動や変更ができません</string>
     <plurals name="timeline_cloud_trash_confirm">
         <item quantity="one">%d件をゴミ箱へ移しますか？</item>

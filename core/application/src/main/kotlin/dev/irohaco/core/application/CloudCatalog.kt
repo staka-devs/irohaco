@@ -198,6 +198,14 @@ class CloudMedia(private val accounts: CloudAccounts, private val library: Cloud
         library.rename(account.service, access, id, name)
     }
 
+    suspend fun move(contentUri: String, folder: String): Boolean = read(contentUri) { account, access, id ->
+        library.move(account.service, access, id, folder)
+    }
+
+    suspend fun copy(contentUri: String, folder: String): Boolean = read(contentUri) { account, access, id ->
+        library.copy(account.service, access, id, folder)
+    }
+
     private suspend fun <T> read(contentUri: String, block: suspend (CloudAccount, CloudAccess, String) -> T): T {
         val (volumeId, itemId) = CloudUri.parse(contentUri) ?: throw IllegalArgumentException("Not a cloud file: $contentUri")
         val cached = held[volumeId]?.takeIf { it.atMs > now() - HOLD_MS }
@@ -215,33 +223,44 @@ class CloudMedia(private val accounts: CloudAccounts, private val library: Cloud
 }
 
 /**
- * The device's files through [device], and cloud files renamed at their service (ADR-0035). [name] reads a cloud
- * file's name from the catalog, and [changed] lists the accounts again so a new name shows. Moving and copying
- * cloud files is not here yet; the screens do not offer it.
+ * The device's files through [device], and cloud files moved, copied and renamed at their service, within their
+ * account (ADR-0035). [name] reads a cloud file's name from the catalog, [folders] an account's folders, and
+ * [changed] lists the accounts again so a change shows.
  */
 class CloudAwareMediaFiles(
     private val device: MediaFiles,
     private val cloud: CloudMedia,
     private val name: suspend (contentUri: String) -> String?,
+    private val folders: suspend (volumeId: String) -> List<String>,
     private val changed: suspend () -> Unit,
 ) : MediaFiles {
     override suspend fun folders() = device.folders()
 
+    /** An account's own folders when all are in it; none when they are spread over places, as one move cannot take them. */
+    override suspend fun folders(contentUris: List<String>): List<String> {
+        val volumes = contentUris.map { CloudUri.parse(it)?.first }.toSet()
+        return when {
+            volumes == setOf(null) || volumes.isEmpty() -> device.folders()
+            volumes.size == 1 -> folders.invoke(volumes.single()!!)
+            else -> emptyList()
+        }
+    }
+
     override suspend fun name(contentUri: String) = if (CloudUri.parse(contentUri) != null) name.invoke(contentUri) else device.name(contentUri)
 
     override suspend fun move(contentUri: String, folder: String) =
-        if (CloudUri.parse(contentUri) != null) FileOperationResult.FAILED else device.move(contentUri, folder)
+        if (CloudUri.parse(contentUri) != null) inCloud { cloud.move(contentUri, folder) } else device.move(contentUri, folder)
 
     override suspend fun copy(contentUri: String, folder: String) =
-        if (CloudUri.parse(contentUri) != null) FileOperationResult.FAILED else device.copy(contentUri, folder)
+        if (CloudUri.parse(contentUri) != null) inCloud { cloud.copy(contentUri, folder) } else device.copy(contentUri, folder)
 
-    override suspend fun rename(contentUri: String, fileName: String): FileOperationResult {
-        if (CloudUri.parse(contentUri) == null) return device.rename(contentUri, fileName)
-        return try {
-            if (cloud.rename(contentUri, fileName)) FileOperationResult.DONE.also { changed() } else FileOperationResult.NAME_TAKEN
-        } catch (e: IOException) {
-            FileOperationResult.FAILED
-        }
+    override suspend fun rename(contentUri: String, fileName: String) =
+        if (CloudUri.parse(contentUri) != null) inCloud { cloud.rename(contentUri, fileName) } else device.rename(contentUri, fileName)
+
+    private suspend fun inCloud(action: suspend () -> Boolean): FileOperationResult = try {
+        if (action()) FileOperationResult.DONE.also { changed() } else FileOperationResult.NAME_TAKEN
+    } catch (e: IOException) {
+        FileOperationResult.FAILED
     }
 }
 

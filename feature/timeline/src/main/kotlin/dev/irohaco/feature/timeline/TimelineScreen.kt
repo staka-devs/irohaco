@@ -61,6 +61,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
+import dev.irohaco.core.application.CloudUri
 import dev.irohaco.core.contracts.CloudAccount
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -230,8 +231,11 @@ fun TimelineScreen(
         afterGrant = null
     }
     val cloudMessage = stringResource(R.string.timeline_cloud_unsupported)
+    val spreadMessage = stringResource(R.string.timeline_spread_places)
+
+    // One move goes within one place: this device, or one account.
+    fun spread(items: List<TimelineItem>) = items.map { CloudUri.parse(it.contentUri)?.first }.toSet().size > 1
     fun withWriteGrant(items: List<TimelineItem>, action: () -> Unit) {
-        // shortcut: cloud photos cannot be moved yet; send them to the service's API as ADR-0035 decides.
         if (items.any { it.inCloud() }) {
             scope.launch { snackbar.showSnackbar(cloudMessage) }
             return
@@ -269,7 +273,10 @@ fun TimelineScreen(
             folders = folders,
             onPick = { folder ->
                 pending = null
-                if (p.operation == TimelineViewModel.Operation.MOVE) {
+                // Cloud files are moved at their service, which needs no grant from the system.
+                if (p.operation == TimelineViewModel.Operation.MOVE && p.items.any { it.inCloud() }) {
+                    viewModel.move(p.items, folder)
+                } else if (p.operation == TimelineViewModel.Operation.MOVE) {
                     withWriteGrant(p.items) { viewModel.move(p.items, folder) }
                 } else {
                     viewModel.copy(p.items, folder)
@@ -341,12 +348,20 @@ fun TimelineScreen(
         onTag = { pending = Pending.Tag(it) },
         onAlbum = { pending = Pending.Album(it) },
         onMove = { items ->
-            viewModel.loadFolders()
-            pending = Pending.Folder(TimelineViewModel.Operation.MOVE, items)
+            if (spread(items)) {
+                scope.launch { snackbar.showSnackbar(spreadMessage) }
+            } else {
+                viewModel.loadFolders(items)
+                pending = Pending.Folder(TimelineViewModel.Operation.MOVE, items)
+            }
         },
         onCopy = { items ->
-            viewModel.loadFolders()
-            pending = Pending.Folder(TimelineViewModel.Operation.COPY, items)
+            if (spread(items)) {
+                scope.launch { snackbar.showSnackbar(spreadMessage) }
+            } else {
+                viewModel.loadFolders(items)
+                pending = Pending.Folder(TimelineViewModel.Operation.COPY, items)
+            }
         },
         onRename = { item ->
             scope.launch {

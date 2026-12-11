@@ -95,6 +95,8 @@ class GetLibraryAccess(private val access: MediaLibraryAccessPort) {
 class OrganizeMedia(private val files: MediaFiles) {
     suspend fun folders() = files.folders()
 
+    suspend fun folders(items: List<TimelineItem>) = files.folders(items.map { it.contentUri })
+
     suspend fun currentName(item: TimelineItem) = files.name(item.contentUri)
 
     suspend fun move(items: List<TimelineItem>, folder: String) = forEach(items) { files.move(it.contentUri, folder) }

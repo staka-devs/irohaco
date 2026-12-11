@@ -202,6 +202,45 @@ class HttpCloudLibraryTest {
     }
 
     @Test
+    fun `moving and copying go into the folder, made where missing, and never over a file of the same name`() = runTest {
+        // Drive: Photos is found, Trip is made, then the file's parents are swapped.
+        reply("""{"files":[{"id":"p"}]}""")
+        reply("""{"files":[]}""")
+        reply("""{"id":"t"}""")
+        reply("""{"parents":["old"]}""")
+        reply("{}")
+        assertTrue(library.move(CloudService.GOOGLE_DRIVE, access, "a", "Photos/Trip/"))
+        assertTrue("%27root%27%20in%20parents" in sent[0].url, sent[0].url)
+        assertEquals("""{"name":"Trip","mimeType":"application\/vnd.google-apps.folder","parents":["p"]}""", sent[2].body)
+        assertTrue(sent[4].url.endsWith("files/a?addParents=t&removeParents=old"), sent[4].url)
+
+        reply("""{"path_display":"/Old/a.jpg"}""")
+        reply("{}")
+        assertTrue(library.copy(CloudService.DROPBOX, access, "id:1", "Photos/Trip/"))
+        assertEquals("https://api.dropboxapi.com/2/files/copy_v2", sent[6].url)
+        assertEquals("/Photos/Trip/a.jpg", JSONObject(sent[6].body!!).getString("to_path"))
+        reply("""{"path_display":"/Old/a.jpg"}""")
+        reply("""{"error_summary":"to/conflict/file/"}""", status = 409)
+        assertFalse(library.move(CloudService.DROPBOX, access, "id:1", ""))
+
+        // pCloud: the folder is made, and a name already in it stops the move before anything changes.
+        val pcloud = CloudAccess("tok", "stored", "api.pcloud.com")
+        reply("""{"result":0,"metadata":{"contents":[]}}""")
+        reply("""{"result":0,"metadata":{"folderid":9}}""")
+        reply("""{"result":0,"metadata":{"name":"a.jpg"}}""")
+        reply("""{"result":0,"metadata":{"contents":[{"name":"a.jpg"}]}}""")
+        assertFalse(library.move(CloudService.PCLOUD, pcloud, "11", "Trip/"))
+        assertTrue("createfolder?folderid=0&name=Trip" in sent[10].url, sent[10].url)
+        assertEquals(13, sent.size)
+        reply("""{"result":0,"metadata":{"contents":[{"name":"Trip","isfolder":true,"folderid":9}]}}""")
+        reply("""{"result":0,"metadata":{"name":"a.jpg"}}""")
+        reply("""{"result":0,"metadata":{"contents":[]}}""")
+        reply("""{"result":0}""")
+        assertTrue(library.copy(CloudService.PCLOUD, pcloud, "11", "Trip/"))
+        assertTrue("copyfile?fileid=11&tofolderid=9&noover=1" in sent[16].url, sent[16].url)
+    }
+
+    @Test
     fun `OneDrive lists photos from the delta with their folders and leaves deleted and other files out`() = runTest {
         reply(
             """{"@odata.nextLink":"https://graph.microsoft.com/v1.0/next","value":[
