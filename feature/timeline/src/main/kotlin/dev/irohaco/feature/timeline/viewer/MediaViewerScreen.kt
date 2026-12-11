@@ -601,6 +601,8 @@ private fun MediaPage(item: TimelineItem?, zoom: ZoomState?, onTap: () -> Unit, 
                 ImageRequest.Builder(context).data(item.contentUri).size(MAX_DECODE_PX)
                     // Frames are decoded one at a time by the platform, so a long animation does not pile up in memory.
                     .apply { if (playing) decoderFactory(AnimatedImageDecoder.Factory()) }
+                    // The first frame, as without it; saying so lets a cloud video's still come from a small copy.
+                    .apply { if (item.kind == MediaKind.VIDEO) videoFrameMillis(0) }
                     .build()
             },
             contentDescription = description,

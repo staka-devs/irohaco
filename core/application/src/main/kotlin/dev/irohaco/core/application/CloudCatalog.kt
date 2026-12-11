@@ -8,6 +8,7 @@ import dev.irohaco.core.contracts.CloudFile
 import dev.irohaco.core.contracts.CloudLibrary
 import dev.irohaco.core.contracts.CloudRevokedException
 import dev.irohaco.core.contracts.CloudService
+import dev.irohaco.core.contracts.CloudStream
 import dev.irohaco.core.contracts.IndexImageReader
 import dev.irohaco.core.contracts.KnownSource
 import dev.irohaco.core.contracts.LibrarySettings
@@ -146,7 +147,7 @@ class SyncCloudCatalog(
 
     private fun entry(volumeId: String, file: CloudFile) = MediaStoreEntry(
         mediaStoreId = null,
-        kind = MediaKind.IMAGE,
+        kind = if (file.mimeType.startsWith("video/")) MediaKind.VIDEO else MediaKind.IMAGE,
         contentUri = CloudUri.of(volumeId, file.id),
         displayName = file.name,
         relativePath = file.folder,
@@ -154,6 +155,7 @@ class SyncCloudCatalog(
         sizeBytes = file.sizeBytes,
         modifiedAtMs = file.modifiedAtMs,
         takenAtMs = file.takenAtMs ?: file.modifiedAtMs,
+        durationMs = file.durationMs,
         providerItemId = file.id,
     )
 
@@ -161,7 +163,7 @@ class SyncCloudCatalog(
         const val RELIST_MS = 10 * 60_000L
 
         /** Raise it when the listing changes what it lists, so every account is listed again once. */
-        const val LISTING = "1:"
+        const val LISTING = "2:" // 2: videos too
     }
 }
 
@@ -178,6 +180,10 @@ class CloudMedia(private val accounts: CloudAccounts, private val library: Cloud
 
     suspend fun original(contentUri: String): ByteArray = read(contentUri) { account, access, id ->
         library.original(account.service, access, id)
+    }
+
+    suspend fun stream(contentUri: String): CloudStream = read(contentUri) { account, access, id ->
+        library.stream(account.service, access, id)
     }
 
     /** Moves each file to its service's trash, stopping at the first that fails; the caller lists the accounts again. */

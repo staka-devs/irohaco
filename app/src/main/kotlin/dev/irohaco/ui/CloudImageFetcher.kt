@@ -9,6 +9,8 @@ import coil3.fetch.Fetcher
 import coil3.fetch.SourceFetchResult
 import coil3.request.Options
 import coil3.size.pxOrElse
+import coil3.Extras
+import coil3.video.videoFrameMicros
 import dev.irohaco.core.application.CloudMedia
 import dev.irohaco.core.application.CloudUri
 import dev.irohaco.core.designsystem.component.GridThumbnail
@@ -42,14 +44,22 @@ class CloudImageFetcher(
             else CloudImageFetcher(data.contentUri, GridThumbnail.stepPx(options.size.width.pxOrElse { GridThumbnail.LARGEST }), media, cacheDir)
     }
 
-    /** The viewer, which asks by the content URI. */
+    /**
+     * The viewer, which asks by the content URI. A video's still comes from the service's large small copy, as the
+     * frame would need the whole video downloaded first.
+     */
     class OriginalFactory(private val media: () -> CloudMedia, private val cacheDir: File) : Fetcher.Factory<Uri> {
-        override fun create(data: Uri, options: Options, imageLoader: ImageLoader): Fetcher? =
-            if (data.scheme != CloudUri.SCHEME) null else CloudImageFetcher(data.toString(), null, media, cacheDir)
+        override fun create(data: Uri, options: Options, imageLoader: ImageLoader): Fetcher? = when {
+            data.scheme != CloudUri.SCHEME -> null
+            // shortcut: the still is the service's own frame, not the one at the paused position; read frames from the stream if that matters.
+            options.extras[Extras.Key.videoFrameMicros] != null -> CloudImageFetcher(data.toString(), VIDEO_STILL_PX, media, cacheDir)
+            else -> CloudImageFetcher(data.toString(), null, media, cacheDir)
+        }
     }
 
     companion object {
         private val LOADS = Dispatchers.IO.limitedParallelism(4)
+        private const val VIDEO_STILL_PX = 1024
 
         /** The cached copy, fetched the first time; the details sheet reads the viewer's original from here too. */
         suspend fun cached(contentUri: String, sidePx: Int?, media: CloudMedia, cacheDir: File): File = withContext(Dispatchers.IO) {

@@ -28,6 +28,10 @@ private const val IN_FOLDERS =
     """EXISTS (SELECT 1 FROM media_sources s WHERE s.asset_id = a.asset_id AND +s.access_state = 'AVAILABLE'
                AND (:everywhere OR COALESCE(s.relative_path, '') IN (:folders)) AND (:withCloud OR s.provider_item_id IS NULL))"""
 
+/** A copy on the device: frames are read from the file, and cloud videos are not indexed (#287). */
+private const val ON_DEVICE =
+    """EXISTS (SELECT 1 FROM media_sources s WHERE s.asset_id = a.asset_id AND +s.access_state = 'AVAILABLE' AND s.provider_item_id IS NULL)"""
+
 @Dao
 interface MediaIndexDao {
     @Query(
@@ -83,7 +87,7 @@ interface MediaIndexDao {
         """SELECT assetId, digest, durationMs FROM (
              SELECT a.asset_id AS assetId, $REVISION AS digest,
                (SELECT MAX(s.observed_duration_ms) FROM media_sources s WHERE s.asset_id = a.asset_id AND +s.access_state = 'AVAILABLE') AS durationMs
-             FROM media_assets a WHERE a.media_kind = 'VIDEO' AND a.tombstoned_at IS NULL AND $IN_FOLDERS)
+             FROM media_assets a WHERE a.media_kind = 'VIDEO' AND a.tombstoned_at IS NULL AND $IN_FOLDERS AND $ON_DEVICE)
            WHERE durationMs > 0 AND NOT EXISTS (
              SELECT 1 FROM video_segments g WHERE g.revision_id = assetId || ':' || digest AND g.extraction_profile_id = :profileId)""",
     )

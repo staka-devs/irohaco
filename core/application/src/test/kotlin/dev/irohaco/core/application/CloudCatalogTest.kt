@@ -11,6 +11,7 @@ import dev.irohaco.core.contracts.CloudFile
 import dev.irohaco.core.contracts.CloudGrant
 import dev.irohaco.core.contracts.CloudLibrary
 import dev.irohaco.core.contracts.CloudService
+import dev.irohaco.core.contracts.CloudStream
 import dev.irohaco.core.contracts.CloudTokenStore
 import dev.irohaco.core.contracts.FolderRef
 import dev.irohaco.core.contracts.KnownSource
@@ -60,6 +61,15 @@ class CloudCatalogTest {
     }
 
     @Test
+    fun `a cloud video is a video with the length the service gave`() = runTest {
+        library.files = listOf(CloudFile("m", "m.mp4", null, "video/mp4", 10, modifiedAtMs = 5, takenAtMs = null, durationMs = 3000))
+        sync()
+        val entry = store.applied.single().newAssets.single().entry
+        assertEquals(MediaKind.VIDEO, entry.kind)
+        assertEquals(3000L, entry.durationMs)
+    }
+
+    @Test
     fun `an account out of reach goes offline with its photos`() = runTest {
         store.known = listOf(KnownSource("s1", null, MediaKind.IMAGE, AssetAvailability.AVAILABLE, "a"))
         library.failing = true
@@ -84,7 +94,7 @@ class CloudCatalogTest {
     fun `an account is listed again only when its change log moved, and its offline photos come back`() = runTest {
         library.files = listOf(file("a"))
         sync()
-        assertEquals(mapOf("v1" to "1:c0"), store.applied.single().cloudCursors)
+        assertEquals(mapOf("v1" to "2:c0"), store.applied.single().cloudCursors)
 
         store.known = listOf(KnownSource("s1", null, MediaKind.IMAGE, AssetAvailability.OFFLINE, "a"))
         sync(force = true)
@@ -95,7 +105,7 @@ class CloudCatalogTest {
         library.log++
         sync(force = true)
         assertEquals(2, library.lists)
-        assertEquals(mapOf("v1" to "1:c1"), store.applied.last().cloudCursors)
+        assertEquals(mapOf("v1" to "2:c1"), store.applied.last().cloudCursors)
     }
 
     @Test
@@ -152,6 +162,8 @@ class CloudCatalogTest {
         override suspend fun thumbnail(service: CloudService, access: CloudAccess, id: String, sidePx: Int) = "thumb $id $sidePx".toByteArray()
 
         override suspend fun original(service: CloudService, access: CloudAccess, id: String) = "original $id".toByteArray()
+
+        override suspend fun stream(service: CloudService, access: CloudAccess, id: String) = CloudStream("https://stream/$id")
 
         override suspend fun trash(service: CloudService, access: CloudAccess, id: String) {
             files = files.filter { it.id != id }
