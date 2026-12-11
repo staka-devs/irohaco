@@ -15,6 +15,8 @@ import dev.irohaco.core.contracts.ModelArtifact
 import dev.irohaco.core.contracts.PlaceEvidenceStore
 import dev.irohaco.core.contracts.RemoteModel
 import dev.irohaco.core.contracts.TaskType
+import dev.irohaco.core.contracts.ToolCall
+import dev.irohaco.core.contracts.ToolResult
 import dev.irohaco.core.contracts.TimelineItem
 import dev.irohaco.core.domain.MediaKind
 import kotlinx.coroutines.CancellationException
@@ -345,13 +347,13 @@ class AskLibrary(
     }
 
     /**
-     * Answers with a remote model that looks things up itself with [tools] (ADR-0034): it calls them, up to [MAX_CALLS]
-     * times, and answers from what they returned. Each result carries only the kinds the user lets this model get, and
-     * the model is told what was left out. Null when the picked model is on this device or its format has no tools,
-     * so the question is answered from one search instead.
+     * Answers with a model that looks things up itself with [tools] (ADR-0034): it calls them, up to [MAX_CALLS] times,
+     * and answers from what they returned. A remote model's results carry only the kinds the user lets it get, and it
+     * is told what was left out. Null when the picked model does not call tools, so the question is answered from one
+     * search instead.
      */
     suspend fun askWithTools(question: String, earlier: List<Pair<String, String>>, tools: LibraryTools, onText: (AskPartial) -> Unit = {}): AskResult? {
-        val model = remoteModel() ?: return null
+        val model = remoteModel() ?: return askOnDeviceWithTools(question, earlier, tools, onText)
         val remote = checkNotNull(remote)
         // A model that does not call tools answers in one step instead.
         if (!remote.callsTools(model)) return null
@@ -363,36 +365,67 @@ class AskLibrary(
         val sent = mutableSetOf(EgressPayload.QUERY_TEXT)
         val assets = mutableSetOf<String>()
         val depth = effort.value?.let { value -> remote.connection(model)?.protocol?.let(::effortOf)?.let { mapOf(it.path to value) } }.orEmpty()
-        return try {
+        return asking {
             val session = remote.openTools(model, depth) { remote.policy.authorize(TaskType.RAG, model.profileId, sent, assets) } ?: return null
-            val messages = mutableListOf<AgentMessage>(AgentMessage.Question(context(null, null, earlier) + "Question: " + question.trim()))
-            val steps = mutableListOf<ToolStep>()
-            var calls = 0
-            var reply = session.step(TOOL_INSTRUCTION, tools.definitions, messages)
-            while (reply.calls.isNotEmpty() && calls < MAX_CALLS) {
-                messages += reply
-                val results = reply.calls.map { call ->
-                    calls++
-                    val out = tools.run(call, remote = true)
-                    steps += out.step
-                    onText(AskPartial("", "", steps.toList()))
-                    val decision = remote.policy.authorize(TaskType.RAG, model.profileId, out.payloads, out.assets)
-                    val denied = decision as? EgressDecision.Denied
-                    if (denied != null && EgressPayload.QUERY_TEXT in denied.ungranted) return AskResult.Failed(EgressDeniedException(denied))
-                    sent += out.payloads - denied?.ungranted.orEmpty()
-                    assets += out.assets - denied?.blockedAssets.orEmpty()
-                    out.render(call.id, call.name, denied?.ungranted.orEmpty(), denied?.blockedAssets.orEmpty())
-                }
-                val last = calls >= MAX_CALLS
-                messages += AgentMessage.Results(if (last) results.map { it.copy(text = it.text + "\n(No more tools can be called; answer now from what you have.)") } else results)
-                reply = session.step(TOOL_INSTRUCTION, tools.definitions, messages)
-            }
-            parseAnswer(reply.text, tools.seen).copy(remoteModel = model.displayName, steps = steps)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            AskResult.Failed(e)
+            loop(question, earlier, tools, onText, { session.step(TOOL_INSTRUCTION, tools.definitions, it) }) { call ->
+                val out = tools.run(call, remote = true)
+                val denied = remote.policy.authorize(TaskType.RAG, model.profileId, out.payloads, out.assets) as? EgressDecision.Denied
+                if (denied != null && EgressPayload.QUERY_TEXT in denied.ungranted) throw EgressDeniedException(denied)
+                sent += out.payloads - denied?.ungranted.orEmpty()
+                assets += out.assets - denied?.blockedAssets.orEmpty()
+                out to out.render(call.id, call.name, denied?.ungranted.orEmpty(), denied?.blockedAssets.orEmpty())
+            }.copy(remoteModel = model.displayName)
         }
+    }
+
+    /** The model on this device, when its catalog entry says it calls tools; nothing leaves the device, so nothing is left out. */
+    private suspend fun askOnDeviceWithTools(question: String, earlier: List<Pair<String, String>>, tools: LibraryTools, onText: (AskPartial) -> Unit): AskResult? {
+        val id = settings.answerModel.first()?.takeIf { installed(it) != null } ?: catalog.firstOrNull { installed(it.id) != null }?.id ?: return null
+        if (catalog.firstOrNull { it.id == id }?.tools != true) return null
+        val path = installed(id) ?: return null
+        if (question.isBlank()) return AskResult.NothingFound
+        return asking {
+            loop(question, earlier, tools, onText, { messages -> withSession(path) { it.step(TOOL_INSTRUCTION, tools.definitions, messages) } }) { call ->
+                tools.run(call, remote = false).let { out -> out to out.render(call.id, call.name, emptySet(), emptySet()) }
+            }
+        }
+    }
+
+    private inline fun asking(block: () -> AskResult): AskResult = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        AskResult.Failed(e)
+    }
+
+    /** Steps the model, runs the tools it calls and gives the results back, until it answers or has called [MAX_CALLS]. */
+    private suspend fun loop(
+        question: String,
+        earlier: List<Pair<String, String>>,
+        tools: LibraryTools,
+        onText: (AskPartial) -> Unit,
+        step: suspend (List<AgentMessage>) -> AgentMessage.Reply,
+        run: suspend (ToolCall) -> Pair<LibraryTools.Output, ToolResult>,
+    ): AskResult.Answered {
+        val messages = mutableListOf<AgentMessage>(AgentMessage.Question(context(null, null, earlier) + "Question: " + question.trim()))
+        val steps = mutableListOf<ToolStep>()
+        var calls = 0
+        var reply = step(messages)
+        while (reply.calls.isNotEmpty() && calls < MAX_CALLS) {
+            messages += reply
+            val results = reply.calls.map { call ->
+                calls++
+                val (out, result) = run(call)
+                steps += out.step
+                onText(AskPartial("", "", steps.toList()))
+                result
+            }
+            val last = calls >= MAX_CALLS
+            messages += AgentMessage.Results(if (last) results.map { it.copy(text = it.text + "\n(No more tools can be called; answer now from what you have.)") } else results)
+            reply = step(messages)
+        }
+        return parseAnswer(reply.text, tools.seen).copy(steps = steps)
     }
 
     suspend fun release() {

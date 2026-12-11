@@ -73,6 +73,10 @@ interface AnswerSession : AutoCloseable {
      */
     suspend fun answer(instruction: String, images: List<ByteArray>, question: String, think: Boolean = true, onText: (String) -> Unit = {}): String
 
+    /** One step of a conversation with [tools], from [messages] so far, as [ToolSession.step]; only a model that calls tools has it. */
+    suspend fun step(instruction: String, tools: List<AgentTool>, messages: List<AgentMessage>): AgentMessage.Reply =
+        throw UnsupportedOperationException("This model does not call tools")
+
     /** Runs one tiny turn, so the first real question does not wait for the runtime to set itself up. */
     suspend fun warm()
 }
@@ -83,7 +87,8 @@ fun interface AnswerRuntime {
 }
 
 /** A model the app can fetch and check (MOD-002); its URL points at one fixed revision. */
-data class ModelArtifact(val id: String, val displayName: String, val url: String, val sizeBytes: Long, val sha256: String)
+/** [tools]: the model calls tools, so it looks the library up itself (ADR-0034). */
+data class ModelArtifact(val id: String, val displayName: String, val url: String, val sizeBytes: Long, val sha256: String, val tools: Boolean = false)
 
 /** Where one model stands on this device (M2-02). */
 sealed interface ModelInstallState {

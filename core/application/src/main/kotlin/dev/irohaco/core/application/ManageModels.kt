@@ -38,6 +38,7 @@ object ModelCatalog {
             "1caa527c1e88b55f046fcd8d2b4265606680663d/gemma-4-E2B-it.litertlm",
         sizeBytes = 2_588_147_712,
         sha256 = "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c",
+        tools = true,
     )
 
     val GEMMA_4_E4B = ModelArtifact(
@@ -47,8 +48,10 @@ object ModelCatalog {
             "e6a3892a8c22cf87ff99583996149cf3cb32452b/gemma-4-E4B-it.litertlm",
         sizeBytes = 3_659_530_240,
         sha256 = "0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0",
+        tools = true,
     )
 
+    // shortcut: LFM3-VL answers in one step until its tool calling through LiteRT-LM has been tried on a device.
     val LFM_3_VL_2B = ModelArtifact(
         id = "lfm3-vl-2b",
         displayName = "LFM3-VL 2B",

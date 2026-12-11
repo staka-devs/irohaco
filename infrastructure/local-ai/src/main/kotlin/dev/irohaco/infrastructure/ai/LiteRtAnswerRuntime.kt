@@ -7,10 +7,18 @@ import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.OpenApiTool
+import com.google.ai.edge.litertlm.tool
+import com.google.ai.edge.litertlm.ToolCall as LiteRtToolCall
 import com.google.ai.edge.litertlm.ThinkingConfig
+import dev.irohaco.core.contracts.AgentMessage
+import dev.irohaco.core.contracts.AgentTool
 import dev.irohaco.core.contracts.AiBackend
 import dev.irohaco.core.contracts.AnswerRuntime
 import dev.irohaco.core.contracts.AnswerSession
+import dev.irohaco.core.contracts.ToolCall
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 
 /**
@@ -55,6 +63,43 @@ class LiteRtAnswerRuntime(private val cacheDir: String) : AnswerRuntime {
         // With an image, so the vision encoder is set up too before the first question with photos.
         override suspend fun warm() {
             conversation("Reply with OK.", ThinkingConfig(false)).use { it.sendMessage(Contents.of(Content.ImageBytes(BLANK), Content.Text("Hi"))) }
+        }
+
+        /**
+         * A fresh conversation holding [messages] but the last, which is sent; the tools are described to the model and
+         * run by the caller, not here. shortcut: each step reads the whole conversation again, a few seconds more per
+         * step; keep one conversation across steps if that shows.
+         */
+        override suspend fun step(instruction: String, tools: List<AgentTool>, messages: List<AgentMessage>): AgentMessage.Reply {
+            val config = ConversationConfig(
+                systemInstruction = Contents.of(instruction),
+                initialMessages = messages.dropLast(1).map(::message),
+                tools = tools.map { tool(Described(it)) },
+                automaticToolCalling = false,
+                thinkingConfig = ThinkingConfig(false),
+            )
+            return engine.createConversation(config).use { conversation ->
+                val reply = conversation.sendMessage(message(messages.last()))
+                AgentMessage.Reply(
+                    reply.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text },
+                    reply.toolCalls.mapIndexed { i, call -> ToolCall("c$i", call.name, call.arguments) },
+                    "",
+                )
+            }
+        }
+
+        private fun message(m: AgentMessage): Message = when (m) {
+            is AgentMessage.Question -> Message.user(m.text)
+            is AgentMessage.Reply -> Message.model(Contents.of(listOfNotNull(m.text.takeIf { it.isNotEmpty() }?.let(Content::Text))), m.calls.map { LiteRtToolCall(it.name, it.arguments) })
+            is AgentMessage.Results -> Message.tool(Contents.of(m.results.map { Content.ToolResponse(it.name, it.text) } + m.results.flatMap { it.images }.map { Content.ImageBytes(it) }))
+        }
+
+        /** A tool the model is told about; the app runs it, so it is never executed here. */
+        private class Described(private val tool: AgentTool) : OpenApiTool {
+            override fun getToolDescriptionJsonString() =
+                JSONObject().put("name", tool.name).put("description", tool.description).put("parameters", JSONObject(tool.schema)).toString()
+
+            override fun execute(paramsJsonString: String): String = error("Tools run in the app")
         }
 
         private fun conversation(instruction: String, thinking: ThinkingConfig) =
