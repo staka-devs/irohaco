@@ -165,10 +165,13 @@ class HttpCloudLibrary(
                     else -> throw IOException("rename answered $status: ${reply.optJSONObject("body")?.toString()?.take(200)}")
                 }
             }
+            // renamefile is not documented to refuse a taken name, so the folder is read first and nothing is overwritten.
             CloudService.PCLOUD -> {
-                val reply = transport.send("GET", pcloud(access, "renamefile", "fileid" to id, "toname" to name), emptyMap(), null).checked("renamefile").json()
-                // 2004: a file or folder by that name already exists.
-                if (reply.optInt("result") == 2004) false else reply.pcloudChecked("renamefile").let { true }
+                val parent = pcloudGet(access, "stat", "fileid" to id).getJSONObject("metadata").getString("parentfolderid")
+                val names = pcloudGet(access, "listfolder", "folderid" to parent).getJSONObject("metadata").optJSONArray("contents")
+                if (names != null && (0 until names.length()).any { names.getJSONObject(it).optString("name") == name }) return@withContext false
+                pcloudGet(access, "renamefile", "fileid" to id, "toname" to name)
+                true
             }
         }
     }

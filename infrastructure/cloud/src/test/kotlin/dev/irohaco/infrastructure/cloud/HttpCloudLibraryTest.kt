@@ -184,11 +184,19 @@ class HttpCloudLibraryTest {
         assertFalse(library.rename(CloudService.ONEDRIVE, access, "x!1", "taken.jpg"))
 
         val pcloud = CloudAccess("tok", "stored", "api.pcloud.com")
+        fun folder() {
+            reply("""{"result":0,"metadata":{"parentfolderid":5}}""")
+            reply("""{"result":0,"metadata":{"contents":[{"name":"old.jpg"},{"name":"taken.jpg"}]}}""")
+        }
+        folder()
         reply("""{"result":0}""")
         assertTrue(library.rename(CloudService.PCLOUD, pcloud, "11", "sea.jpg"))
-        assertTrue("renamefile?fileid=11&toname=sea.jpg" in sent[7].url, sent[7].url)
-        reply("""{"result":2004,"error":"File or folder alredy exists."}""")
+        assertTrue("listfolder?folderid=5" in sent[8].url, sent[8].url)
+        assertTrue("renamefile?fileid=11&toname=sea.jpg" in sent[9].url, sent[9].url)
+        // A taken name is found before anything is renamed, so no file is overwritten.
+        folder()
         assertFalse(library.rename(CloudService.PCLOUD, pcloud, "11", "taken.jpg"))
+        assertEquals(12, sent.size)
         reply("""{"result":2009,"error":"File not found."}""")
         assertFailsWith<IOException> { library.rename(CloudService.PCLOUD, pcloud, "11", "x.jpg") }
     }
