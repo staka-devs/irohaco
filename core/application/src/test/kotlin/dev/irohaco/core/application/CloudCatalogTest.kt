@@ -13,10 +13,12 @@ import dev.irohaco.core.contracts.CloudLibrary
 import dev.irohaco.core.contracts.CloudService
 import dev.irohaco.core.contracts.CloudStream
 import dev.irohaco.core.contracts.CloudTokenStore
+import dev.irohaco.core.contracts.FileOperationResult
 import dev.irohaco.core.contracts.FolderRef
 import dev.irohaco.core.contracts.KnownSource
 import dev.irohaco.core.contracts.LibraryLayout
 import dev.irohaco.core.contracts.LibrarySettings
+import dev.irohaco.core.contracts.MediaFiles
 import dev.irohaco.core.contracts.TimelineQuery
 import dev.irohaco.core.contracts.VolumeState
 import dev.irohaco.core.domain.AssetAvailability
@@ -118,6 +120,34 @@ class CloudCatalogTest {
     }
 
     @Test
+    fun `a cloud file is renamed at its service and the accounts listed again, and a device file through the device`() = runTest {
+        library.files = listOf(file("a"), file("b"))
+        var listed = 0
+        val device = object : MediaFiles {
+            val renamed = mutableListOf<String>()
+            override suspend fun folders() = emptyList<String>()
+            override suspend fun name(contentUri: String) = "device.jpg"
+            override suspend fun move(contentUri: String, folder: String) = FileOperationResult.DONE
+            override suspend fun copy(contentUri: String, folder: String) = FileOperationResult.DONE
+            override suspend fun rename(contentUri: String, fileName: String) = FileOperationResult.DONE.also { renamed += fileName }
+        }
+        val files = CloudAwareMediaFiles(device, CloudMedia(accounts, library, now = { clock }), name = { "a.jpg" }, changed = { listed++ })
+
+        assertEquals("a.jpg", files.name("irohaco-cloud://v1/a"))
+        assertEquals(FileOperationResult.DONE, files.rename("irohaco-cloud://v1/a", "sea.jpg"))
+        assertEquals(listOf("sea.jpg", "b.jpg"), library.files.map { it.name })
+        assertEquals(1, listed)
+        assertEquals(FileOperationResult.NAME_TAKEN, files.rename("irohaco-cloud://v1/a", "b.jpg"))
+        library.failing = true
+        assertEquals(FileOperationResult.FAILED, files.rename("irohaco-cloud://v1/a", "c.jpg"))
+        assertEquals(FileOperationResult.FAILED, files.move("irohaco-cloud://v1/a", "Pictures"))
+        assertEquals(1, listed)
+
+        assertEquals(FileOperationResult.DONE, files.rename("content://media/external/images/media/1", "d.jpg"))
+        assertEquals(listOf("d.jpg"), device.renamed)
+    }
+
+    @Test
     fun `one place is shown and every other hidden, and a removed account falls back to this device`() = runTest {
         val stored = MutableStateFlow("v1")
         val shown = ShownSources(Settings(stored), accounts)
@@ -167,6 +197,13 @@ class CloudCatalogTest {
 
         override suspend fun trash(service: CloudService, access: CloudAccess, id: String) {
             files = files.filter { it.id != id }
+        }
+
+        override suspend fun rename(service: CloudService, access: CloudAccess, id: String, name: String): Boolean {
+            if (failing) throw IOException("offline")
+            if (files.any { it.name == name }) return false
+            files = files.map { if (it.id == id) it.copy(name = name) else it }
+            return true
         }
     }
 

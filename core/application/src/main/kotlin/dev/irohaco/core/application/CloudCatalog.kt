@@ -9,9 +9,11 @@ import dev.irohaco.core.contracts.CloudLibrary
 import dev.irohaco.core.contracts.CloudRevokedException
 import dev.irohaco.core.contracts.CloudService
 import dev.irohaco.core.contracts.CloudStream
+import dev.irohaco.core.contracts.FileOperationResult
 import dev.irohaco.core.contracts.IndexImageReader
 import dev.irohaco.core.contracts.KnownSource
 import dev.irohaco.core.contracts.LibrarySettings
+import dev.irohaco.core.contracts.MediaFiles
 import dev.irohaco.core.contracts.MediaStoreEntry
 import dev.irohaco.core.contracts.NewCatalogAsset
 import dev.irohaco.core.contracts.TimelineQuery
@@ -191,6 +193,11 @@ class CloudMedia(private val accounts: CloudAccounts, private val library: Cloud
         read(uri) { account, access, id -> library.trash(account.service, access, id) }
     }
 
+    /** Gives the file [name] at its service; false when another file in its folder has it. */
+    suspend fun rename(contentUri: String, name: String): Boolean = read(contentUri) { account, access, id ->
+        library.rename(account.service, access, id, name)
+    }
+
     private suspend fun <T> read(contentUri: String, block: suspend (CloudAccount, CloudAccess, String) -> T): T {
         val (volumeId, itemId) = CloudUri.parse(contentUri) ?: throw IllegalArgumentException("Not a cloud file: $contentUri")
         val cached = held[volumeId]?.takeIf { it.atMs > now() - HOLD_MS }
@@ -204,6 +211,37 @@ class CloudMedia(private val accounts: CloudAccounts, private val library: Cloud
     private companion object {
         // Shorter than any service's access token lives (Google ドライブ's is taken as 30 minutes).
         const val HOLD_MS = 5 * 60_000L
+    }
+}
+
+/**
+ * The device's files through [device], and cloud files renamed at their service (ADR-0035). [name] reads a cloud
+ * file's name from the catalog, and [changed] lists the accounts again so a new name shows. Moving and copying
+ * cloud files is not here yet; the screens do not offer it.
+ */
+class CloudAwareMediaFiles(
+    private val device: MediaFiles,
+    private val cloud: CloudMedia,
+    private val name: suspend (contentUri: String) -> String?,
+    private val changed: suspend () -> Unit,
+) : MediaFiles {
+    override suspend fun folders() = device.folders()
+
+    override suspend fun name(contentUri: String) = if (CloudUri.parse(contentUri) != null) name.invoke(contentUri) else device.name(contentUri)
+
+    override suspend fun move(contentUri: String, folder: String) =
+        if (CloudUri.parse(contentUri) != null) FileOperationResult.FAILED else device.move(contentUri, folder)
+
+    override suspend fun copy(contentUri: String, folder: String) =
+        if (CloudUri.parse(contentUri) != null) FileOperationResult.FAILED else device.copy(contentUri, folder)
+
+    override suspend fun rename(contentUri: String, fileName: String): FileOperationResult {
+        if (CloudUri.parse(contentUri) == null) return device.rename(contentUri, fileName)
+        return try {
+            if (cloud.rename(contentUri, fileName)) FileOperationResult.DONE.also { changed() } else FileOperationResult.NAME_TAKEN
+        } catch (e: IOException) {
+            FileOperationResult.FAILED
+        }
     }
 }
 
