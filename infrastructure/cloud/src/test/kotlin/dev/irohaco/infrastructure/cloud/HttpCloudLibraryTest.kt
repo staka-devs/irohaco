@@ -241,6 +241,26 @@ class HttpCloudLibraryTest {
     }
 
     @Test
+    fun `OneDrive moves into a folder it makes, and copies without overwriting`() = runTest {
+        reply("""{"id":"r","parentReference":{"driveId":"d"}}""")
+        reply("""{"value":[{"id":"x","name":"Trip"}]}""")
+        reply("""{"id":"t","parentReference":{"driveId":"d"}}""")
+        reply("""{"responses":[{"id":"1","status":200,"body":{}}]}""")
+        assertTrue(library.move(CloudService.ONEDRIVE, access, "f", "Trip/"))
+        // A file named Trip is not the folder, so the folder is made.
+        assertTrue(sent[2].url.endsWith("/me/drive/items/r/children"), sent[2].url)
+        val patch = JSONObject(sent[3].body!!).getJSONArray("requests").getJSONObject(0)
+        assertEquals("PATCH", patch.getString("method"))
+        assertEquals("""{"id":"t","driveId":"d"}""", patch.getJSONObject("body").getJSONObject("parentReference").toString())
+
+        reply("""{"id":"r","parentReference":{"driveId":"d"}}""")
+        reply("""{"value":[{"id":"t","name":"Trip","folder":{}}]}""")
+        reply("", status = 202)
+        assertTrue(library.copy(CloudService.ONEDRIVE, access, "f", "Trip/"))
+        assertTrue(sent[6].url.endsWith("/items/f/copy?@microsoft.graph.conflictBehavior=fail"), sent[6].url)
+    }
+
+    @Test
     fun `OneDrive lists photos from the delta with their folders and leaves deleted and other files out`() = runTest {
         reply(
             """{"@odata.nextLink":"https://graph.microsoft.com/v1.0/next","value":[
