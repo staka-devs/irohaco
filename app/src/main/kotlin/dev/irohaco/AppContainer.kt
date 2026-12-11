@@ -1,5 +1,9 @@
 package dev.irohaco
 
+import kotlinx.coroutines.runBlocking
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.DefaultDataSource
 import android.content.Context
 import android.net.Uri
 import android.os.BatteryManager
@@ -254,7 +258,16 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
             MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, secure, tunneling).sortedBy { it.name.startsWith("c2.goldfish.") }
         }
         val renderers = DefaultRenderersFactory(appContext).setMediaCodecSelector(selector).setEnableDecoderFallback(true)
-        return ExoPlayer.Builder(appContext, renderers).build()
+        // A cloud video is read from the service's link, asked for again each time the player opens it (a seek, say).
+        val sources = ResolvingDataSource.Factory(DefaultDataSource.Factory(appContext)) { spec ->
+            if (spec.uri.scheme != CloudUri.SCHEME) {
+                spec
+            } else {
+                val stream = runBlocking { cloudMedia.stream(spec.uri.toString()) }
+                spec.withUri(Uri.parse(stream.url)).withAdditionalHeaders(stream.headers)
+            }
+        }
+        return ExoPlayer.Builder(appContext, renderers).setMediaSourceFactory(DefaultMediaSourceFactory(sources)).build()
     }
 
     val mediaFormatProbe by lazy { AndroidMediaFormatProbe(appContext) }

@@ -4,6 +4,7 @@ import dev.irohaco.core.contracts.CloudAccess
 import dev.irohaco.core.contracts.CloudFile
 import dev.irohaco.core.contracts.CloudLibrary
 import dev.irohaco.core.contracts.CloudService
+import dev.irohaco.core.contracts.CloudStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -102,6 +103,19 @@ class HttpCloudLibrary(
         }
     }
 
+    override suspend fun stream(service: CloudService, access: CloudAccess, id: String): CloudStream = withContext(Dispatchers.IO) {
+        when (service) {
+            // Drive has no signed link, so the token goes along, to Google's API host only.
+            CloudService.GOOGLE_DRIVE -> CloudStream("$DRIVE/files/${id.encoded()}?alt=media", bearer(access))
+            CloudService.DROPBOX -> CloudStream(rpc("files/get_temporary_link", JSONObject().put("path", id), access).getString("link"))
+            CloudService.ONEDRIVE ->
+                CloudStream(get("$GRAPH/me/drive/items/${id.encoded()}?select=id,@microsoft.graph.downloadUrl", access).json().getString("@microsoft.graph.downloadUrl"))
+            CloudService.PCLOUD -> pcloudGet(access, "getfilelink", "fileid" to id).let {
+                CloudStream("https://${it.getJSONArray("hosts").getString(0)}${it.getString("path")}")
+            }
+        }
+    }
+
     override suspend fun trash(service: CloudService, access: CloudAccess, id: String) = withContext(Dispatchers.IO) {
         when (service) {
             // HttpURLConnection has no PATCH, so it goes as a POST that Google's APIs read as PATCH.
@@ -126,7 +140,8 @@ class HttpCloudLibrary(
             val folder = id?.let(folders::get) ?: return "" // My Drive itself is not listed
             return path(folder.optJSONArray("parents")?.optString(0)) + folder.getString("name") + "/"
         }
-        return driveFiles(access, "mimeType contains 'image/'", "id,name,mimeType,size,modifiedTime,parents,imageMediaMetadata(time)")
+        val fields = "id,name,mimeType,size,modifiedTime,parents,imageMediaMetadata(time),videoMediaMetadata(durationMillis)"
+        return driveFiles(access, "(mimeType contains 'image/' or mimeType contains 'video/')", fields)
             .map { f ->
                 CloudFile(
                     id = f.getString("id"),
@@ -136,6 +151,7 @@ class HttpCloudLibrary(
                     sizeBytes = f.optString("size").toLongOrNull() ?: 0,
                     modifiedAtMs = f.optString("modifiedTime").instantMs(),
                     takenAtMs = f.optJSONObject("imageMediaMetadata")?.optString("time")?.exifMs(),
+                    durationMs = f.optJSONObject("videoMediaMetadata")?.optString("durationMillis")?.toLongOrNull(),
                 )
             }
     }
@@ -163,7 +179,7 @@ class HttpCloudLibrary(
             for (i in 0 until entries.length()) {
                 val e = entries.getJSONObject(i)
                 val name = e.optString("name")
-                val mime = IMAGE_TYPES[name.substringAfterLast('.', "").lowercase()]
+                val mime = MEDIA_TYPES[name.substringAfterLast('.', "").lowercase()]
                 if (e.optString(".tag") != "file" || mime == null) continue
                 val path = e.optString("path_display")
                 files += CloudFile(
@@ -186,7 +202,7 @@ class HttpCloudLibrary(
      * OneDrive's delta lists every file and folder but gives no paths, so folders are put together from the parent ids.
      */
     private fun onedrivePhotos(access: CloudAccess): List<CloudFile> {
-        val select = "id,name,file,photo,size,lastModifiedDateTime,parentReference,deleted,root,folder"
+        val select = "id,name,file,photo,video,size,lastModifiedDateTime,parentReference,deleted,root,folder"
         val items = LinkedHashMap<String, JSONObject>()
         var url: String? = "$GRAPH/me/drive/root/delta?select=$select"
         while (url != null) {
@@ -202,7 +218,7 @@ class HttpCloudLibrary(
         }
         return items.values.mapNotNull { item ->
             val mime = item.optJSONObject("file")?.optString("mimeType").orEmpty()
-            if (item.has("deleted") || !mime.startsWith("image/")) return@mapNotNull null
+            if (item.has("deleted") || !(mime.startsWith("image/") || mime.startsWith("video/"))) return@mapNotNull null
             CloudFile(
                 id = item.getString("id"),
                 name = item.getString("name"),
@@ -211,13 +227,14 @@ class HttpCloudLibrary(
                 sizeBytes = item.optLong("size"),
                 modifiedAtMs = item.optString("lastModifiedDateTime").instantMs(),
                 takenAtMs = item.optJSONObject("photo")?.optString("takenDateTime")?.instantMs(),
+                durationMs = item.optJSONObject("video")?.optLong("duration")?.takeIf { it > 0 },
             )
         }
     }
 
     /**
      * pCloud refuses an app's token a recursive listing of the root (1101, "Invalid request"), so the root is listed
-     * alone and each folder in it whole. Its photos are category 1.
+     * alone and each folder in it whole. Its photos are category 1 and its videos 2.
      */
     private fun pcloudPhotos(access: CloudAccess): List<CloudFile> {
         val files = mutableListOf<CloudFile>()
@@ -229,15 +246,17 @@ class HttpCloudLibrary(
                     // Only the root's own folders come without contents.
                     val whole = if (e.has("contents")) e else pcloudGet(access, "listfolder", "folderid" to e.get("folderid").toString(), "recursive" to "1").getJSONObject("metadata")
                     walk(whole, path + e.getString("name") + "/")
-                } else if (e.optInt("category") == 1) {
+                } else if (e.optInt("category") in PCLOUD_MEDIA) {
                     files += CloudFile(
                         id = e.get("fileid").toString(),
                         name = e.getString("name"),
                         folder = path.ifEmpty { null },
-                        mimeType = e.optString("contenttype").ifEmpty { "image/jpeg" },
+                        mimeType = e.optString("contenttype").ifEmpty { if (e.optInt("category") == 2) "video/mp4" else "image/jpeg" },
                         sizeBytes = e.optLong("size"),
                         modifiedAtMs = e.optString("modified").rfc1123Ms(),
                         takenAtMs = null,
+                        // Seconds, as text.
+                        durationMs = e.optString("duration").toDoubleOrNull()?.let { (it * 1000).toLong() },
                     )
                 }
             }
@@ -307,10 +326,14 @@ class HttpCloudLibrary(
         val PCLOUD_HOSTS = setOf("api.pcloud.com", "eapi.pcloud.com")
         val EXIF: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")
 
-        // Dropbox gives no media type, so photos are known by their extension.
-        val IMAGE_TYPES = mapOf(
+        val PCLOUD_MEDIA = setOf(1, 2)
+
+        // Dropbox gives no media type, so photos and videos are known by their extension.
+        val MEDIA_TYPES = mapOf(
             "jpg" to "image/jpeg", "jpeg" to "image/jpeg", "png" to "image/png", "heic" to "image/heic",
             "heif" to "image/heif", "webp" to "image/webp", "gif" to "image/gif",
+            "mp4" to "video/mp4", "m4v" to "video/mp4", "mov" to "video/quicktime", "3gp" to "video/3gpp",
+            "webm" to "video/webm", "mkv" to "video/x-matroska",
         )
 
         /** Dropbox's thumbnail sizes, the smallest that covers [sidePx]. */

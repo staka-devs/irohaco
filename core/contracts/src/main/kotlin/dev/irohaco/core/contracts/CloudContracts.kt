@@ -57,7 +57,12 @@ data class CloudFile(
     val sizeBytes: Long,
     val modifiedAtMs: Long?,
     val takenAtMs: Long?,
+    /** A video's length, when the service gives it. */
+    val durationMs: Long? = null,
 )
+
+/** Where a player reads a cloud video from, with the headers the service wants (ADR-0035). */
+class CloudStream(val url: String, val headers: Map<String, String> = emptyMap())
 
 /** Lists and reads each service's photos (ADR-0035); a call that cannot reach the service throws an IOException. */
 interface CloudLibrary {
@@ -76,6 +81,9 @@ interface CloudLibrary {
     suspend fun thumbnail(service: CloudService, access: CloudAccess, id: String, sidePx: Int): ByteArray
 
     suspend fun original(service: CloudService, access: CloudAccess, id: String): ByteArray
+
+    /** A link a player can read a video from piece by piece, without downloading it whole first. */
+    suspend fun stream(service: CloudService, access: CloudAccess, id: String): CloudStream
 
     /** Moves the file to the service's own trash, from which the user can restore it there. */
     suspend fun trash(service: CloudService, access: CloudAccess, id: String)

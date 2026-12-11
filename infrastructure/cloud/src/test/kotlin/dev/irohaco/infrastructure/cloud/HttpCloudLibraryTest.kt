@@ -32,6 +32,29 @@ class HttpCloudLibraryTest {
     private fun reply(text: String, status: Int = 200) = replies.addLast(CloudTransport.Reply(status, text.toByteArray()))
 
     @Test
+    fun `videos are listed with their length, and play from each service's link`() = runTest {
+        val pcloud = CloudAccess("tok", "stored", "api.pcloud.com")
+        reply("""{"result":0,"metadata":{"isfolder":true,"name":"/","contents":[
+          {"isfolder":false,"fileid":21,"name":"m.mp4","category":2,"contenttype":"video/mp4","size":9,"duration":"2.5"}]}}""")
+        val video = library.photos(CloudService.PCLOUD, pcloud).single()
+        assertEquals("video/mp4", video.mimeType)
+        assertEquals(2500L, video.durationMs)
+
+        reply("""{"entries":[{".tag":"file","id":"id:m","name":"m.MOV","path_display":"/m.MOV","size":3}],"has_more":false}""")
+        assertEquals("video/quicktime", library.photos(CloudService.DROPBOX, access).single().mimeType)
+
+        val drive = library.stream(CloudService.GOOGLE_DRIVE, access, "f1")
+        assertEquals("https://www.googleapis.com/drive/v3/files/f1?alt=media", drive.url)
+        assertEquals("Bearer tok", drive.headers["Authorization"])
+        reply("""{"link":"https://dl.dropboxusercontent.com/x"}""")
+        assertEquals("https://dl.dropboxusercontent.com/x", library.stream(CloudService.DROPBOX, access, "id:m").url)
+        reply("""{"result":0,"hosts":["c1.pcloud.com"],"path":"/x/m.mp4"}""")
+        val link = library.stream(CloudService.PCLOUD, pcloud, "21")
+        assertEquals("https://c1.pcloud.com/x/m.mp4", link.url)
+        assertTrue(link.headers.isEmpty())
+    }
+
+    @Test
     fun `each service gives its change log position and says whether anything changed after it`() = runTest {
         val pcloud = CloudAccess("tok", "stored", "api.pcloud.com")
         reply("""{"startPageToken":"41"}""")
