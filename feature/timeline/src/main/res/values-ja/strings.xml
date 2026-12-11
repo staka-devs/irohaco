@@ -482,5 +482,6 @@
     </plurals>
     <string name="timeline_cloud_trash_note">%sのゴミ箱から元に戻せます。</string>
     <string name="timeline_cloud_trash_action">ゴミ箱へ移す</string>
+    <string name="timeline_cloud_operation_failed">クラウドのファイルを変更できませんでした。接続を確かめてください。続く場合は、アカウントを再接続してください。</string>
     <string name="timeline_cloud_trash_failed">ゴミ箱へ移せませんでした。続く場合は、アカウントを再接続してください。</string>
 </resources>

@@ -218,7 +218,8 @@ class TimelineViewModel(
     enum class Operation { MOVE, COPY, RENAME }
 
     /** What a finished move, copy or rename reports in the Snackbar. */
-    data class Outcome(val operation: Operation, val result: FileOperationResult, val count: Int)
+    /** [cloud] when the files are in an account, whose failures come from the connection rather than the storage. */
+    data class Outcome(val operation: Operation, val result: FileOperationResult, val count: Int, val cloud: Boolean = false)
 
     private val _outcomes = Channel<Outcome>(Channel.BUFFERED)
     val outcomes: Flow<Outcome> = _outcomes.receiveAsFlow()
@@ -234,19 +235,19 @@ class TimelineViewModel(
 
     suspend fun currentName(item: TimelineItem): String? = organize.currentName(item)
 
-    fun move(items: List<TimelineItem>, folder: String) = run(Operation.MOVE, items.size) { organize.move(items, folder) }
+    fun move(items: List<TimelineItem>, folder: String) = run(Operation.MOVE, items) { organize.move(items, folder) }
 
-    fun copy(items: List<TimelineItem>, folder: String) = run(Operation.COPY, items.size) { organize.copy(items, folder) }
+    fun copy(items: List<TimelineItem>, folder: String) = run(Operation.COPY, items) { organize.copy(items, folder) }
 
-    fun rename(item: TimelineItem, base: String) = run(Operation.RENAME, 1) { organize.rename(item, base) }
+    fun rename(item: TimelineItem, base: String) = run(Operation.RENAME, listOf(item)) { organize.rename(item, base) }
 
     // A failure keeps the selection, so the user can try again or pick another folder.
-    private fun run(operation: Operation, count: Int, action: suspend () -> FileOperationResult) {
+    private fun run(operation: Operation, items: List<TimelineItem>, action: suspend () -> FileOperationResult) {
         viewModelScope.launch {
             val result = action()
             onLibraryChanged()
             if (result == FileOperationResult.DONE) clearSelection()
-            _outcomes.send(Outcome(operation, result, count))
+            _outcomes.send(Outcome(operation, result, items.size, items.any { it.inCloud() }))
         }
     }
 

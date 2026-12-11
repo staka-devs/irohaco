@@ -493,5 +493,6 @@
     </plurals>
     <string name="timeline_cloud_trash_note">You can restore it from the %s trash.</string>
     <string name="timeline_cloud_trash_action">Move to trash</string>
+    <string name="timeline_cloud_operation_failed">The file in the cloud could not be changed. Check the connection; if it keeps failing, reconnect the account.</string>
     <string name="timeline_cloud_trash_failed">Could not move to the trash. If this keeps happening, reconnect the account.</string>
 </resources>
