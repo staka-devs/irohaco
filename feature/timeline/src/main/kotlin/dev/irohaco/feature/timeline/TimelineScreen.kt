@@ -412,7 +412,8 @@ private fun outcomeMessage(resources: Resources, outcome: TimelineViewModel.Outc
         }
         FileOperationResult.NOT_FOUND -> resources.getString(R.string.timeline_not_found)
         FileOperationResult.NAME_TAKEN -> resources.getString(R.string.timeline_name_taken)
-        FileOperationResult.FAILED -> resources.getString(R.string.timeline_operation_failed)
+        FileOperationResult.FAILED ->
+            resources.getString(if (outcome.cloud) R.string.timeline_cloud_operation_failed else R.string.timeline_operation_failed)
     }
 
 /** The system dialog that lets this app change files other apps own (GAL-005). */
