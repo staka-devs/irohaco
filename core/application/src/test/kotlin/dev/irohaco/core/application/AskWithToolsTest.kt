@@ -23,6 +23,9 @@ import dev.irohaco.core.contracts.RemoteSessions
 import dev.irohaco.core.contracts.SpaceState
 import dev.irohaco.core.contracts.TaskType
 import dev.irohaco.core.contracts.TextIndexStore
+import dev.irohaco.core.contracts.Album
+import dev.irohaco.core.contracts.Tag
+import dev.irohaco.core.contracts.CollectionsStore
 import dev.irohaco.core.contracts.TextMatch
 import dev.irohaco.core.contracts.TimedPoint
 import dev.irohaco.core.contracts.TimelineItem
@@ -69,6 +72,18 @@ class AskWithToolsTest {
     private val texts = object : TextIndexStore {
         override suspend fun recordOcr(targetId: String, revisionDigest: String, text: String, engineRevision: String) {}
         override suspend fun search(query: String, limit: Int) = listOf(TextMatch("cake", null, "Grandma's 80th birthday", fromMemo = true))
+        override suspend fun textIn(assetId: String) = "HAPPY BIRTHDAY".takeIf { assetId == "cake" }
+    }
+    private val collections = object : CollectionsStore {
+        override fun tags(place: String?) = flowOf(emptyList<Tag>())
+        override fun tagsOf(assetId: String) = flowOf(listOf(Tag("t", "family", 1)))
+        override suspend fun albumsOf(assetId: String) = listOf("2024")
+        override suspend fun addTag(assetIds: Collection<String>, name: String) = Unit
+        override suspend fun removeTag(assetId: String, tagId: String) = Unit
+        override suspend fun deleteTag(tagId: String) = Unit
+        override fun albums(place: String?) = flowOf(emptyList<Album>())
+        override suspend fun createAlbum(title: String) = ""
+        override suspend fun addToAlbum(albumId: String, assetIds: List<String>) = Unit
     }
     private val search = SearchMedia(SearchByMeaning(vectors, embedText = { floatArrayOf(1f) }, modelDigest = "d"), SearchText(texts), { ids, _ -> catalog.filter { it.assetId in ids } }, { it })
     private val timeline = object : TimelineReader {
@@ -95,7 +110,7 @@ class AskWithToolsTest {
         override suspend fun read(contentUri: String) = contentUri.toByteArray()
         override suspend fun readFrame(contentUri: String, timestampMs: Long) = contentUri.toByteArray()
     }
-    private fun tools() = LibraryTools(search, timeline, places, images, zone = ZoneOffset.UTC)
+    private fun tools() = LibraryTools(search, timeline, places, images, zone = ZoneOffset.UTC, collections = collections, text = texts)
 
     private val claude = RemoteModel("claude", "anthropic", "claude-x", "Claude", RemoteAnswering.NEEDED)
 
@@ -207,6 +222,22 @@ class AskWithToolsTest {
 
         val result = assertIs<AgentMessage.Results>(seen[1].last()).results.single().text
         assertTrue("2 files" in result && "Naha: 2 files" in result, result)
+    }
+
+    @Test
+    fun `details give the tags, albums and the text read in full, but not when it was taken to a remote model`() = runTest {
+        script = { step ->
+            when (step) {
+                1 -> AgentMessage.Reply("", listOf(call(1, LibraryTools.SEARCH, "words" to "birthday")), "[]")
+                2 -> AgentMessage.Reply("", listOf(call(2, LibraryTools.DETAILS, "numbers" to listOf(2))), "[]")
+                else -> AgentMessage.Reply("ANSWER: done\nKNOWN: yes", emptyList(), "[]")
+            }
+        }
+        library().agreed("What is written on the cake?")
+
+        val result = assertIs<AgentMessage.Results>(seen[2].last()).results.single().text
+        assertTrue("[2] photo" in result && "Tags: family" in result && "Albums: 2024" in result && "HAPPY BIRTHDAY" in result, result)
+        assertFalse("Taken" in result, result)
     }
 
     @Test

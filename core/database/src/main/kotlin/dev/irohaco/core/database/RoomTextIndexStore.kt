@@ -44,6 +44,15 @@ internal object TextGrams {
 class RoomTextIndexStore(private val db: IrohacoDatabase) : TextIndexStore {
     private val sql: SupportSQLiteDatabase get() = db.openHelper.writableDatabase
 
+    override suspend fun textIn(assetId: String): String? = sql.query(
+        """SELECT o.text FROM ocr_observations o
+             LEFT JOIN sampled_frames f ON f.frame_id = o.frame_id
+             LEFT JOIN video_segments g ON g.segment_id = f.segment_id
+             LEFT JOIN media_revisions r ON r.revision_id = g.revision_id
+           WHERE COALESCE(o.asset_id, r.asset_id) = ? ORDER BY f.timestamp_ms""",
+        arrayOf<Any>(assetId),
+    ).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }.distinct().joinToString("\n").ifBlank { null }
+
     override suspend fun recordOcr(targetId: String, revisionDigest: String, text: String, engineRevision: String) {
         val column = when {
             targetId.startsWith("asset:") -> "asset_id"

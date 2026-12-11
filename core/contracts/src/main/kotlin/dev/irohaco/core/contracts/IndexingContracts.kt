@@ -188,6 +188,9 @@ interface TextIndexStore {
 
     /** Files whose OCR contains [query], available ones only. */
     suspend fun search(query: String, limit: Int): List<TextMatch>
+
+    /** All the text read in a photo, or in a video's scenes one after another; null when none was read. */
+    suspend fun textIn(assetId: String): String? = null
 }
 
 /** Says whether indexing must stop for now: heat, battery (AC-012, ARCHITECTURE §10.1). */

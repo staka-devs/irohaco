@@ -51,6 +51,10 @@ class RoomTextIndexStoreTest {
         assertEquals(listOf(TextMatch("c", 15_000, "営業時間 10:00〜")), store.search("営業", 10))
         assertEquals(emptyList(), store.search("丸の外", 10))
         assertEquals(emptyList(), store.search("!?", 10))
+        // All of it, for the details tool: a photo's own text and a video's from its scenes.
+        assertEquals("東京駅 丸の内北口\nTokyo Station", store.textIn("a"))
+        assertEquals("営業時間 10:00〜", store.textIn("c"))
+        assertEquals(null, store.textIn("none"))
     }
 
     @Test

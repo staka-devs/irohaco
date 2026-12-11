@@ -29,6 +29,9 @@ interface CollectionsDao {
     )
     fun tagsOf(assetId: String): Flow<List<Tag>>
 
+    @Query("SELECT a.title FROM album_items i JOIN albums a ON a.album_id = i.album_id WHERE i.asset_id = :assetId ORDER BY a.title COLLATE NOCASE")
+    suspend fun albumsOf(assetId: String): List<String>
+
     // A NULL parent never collides in a UNIQUE index, so top-level names are matched here.
     @Query("SELECT tag_id FROM tags WHERE parent_tag_id IS NULL AND name = :name")
     suspend fun tagIdByName(name: String): String?
@@ -94,6 +97,8 @@ class RoomCollectionsStore(private val db: IrohacoDatabase, private val newId: (
     override fun tags(place: String?): Flow<List<Tag>> = dao.tags(place)
 
     override fun tagsOf(assetId: String): Flow<List<Tag>> = dao.tagsOf(assetId)
+
+    override suspend fun albumsOf(assetId: String): List<String> = dao.albumsOf(assetId)
 
     override suspend fun addTag(assetIds: Collection<String>, name: String) {
         require(name.isNotBlank()) { "blank tag" }
