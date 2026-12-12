@@ -137,7 +137,10 @@ data class LibraryFolder(
     val coverUri: String? = null,
     /** The cloud account the folder is in (ADR-0035); null on this device. */
     val accountName: String? = null,
-)
+) {
+    /** The place the folder is on, as the Photos tab's side sheet names it: [TimelineQuery.DEVICE] or the account's volume id. */
+    val place: String get() = if (accountName == null) TimelineQuery.DEVICE else folder.volumeId
+}
 
 interface LibraryReader {
     suspend fun folders(): List<LibraryFolder>

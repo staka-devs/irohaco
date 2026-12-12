@@ -99,11 +99,24 @@
     <string name="settings_ai_backend_gpu_fails">Does not run on this device\'s GPU</string>
     <string name="settings_index">Search index</string>
     <string name="settings_index_start">Build index</string>
-    <string name="settings_index_choose_target">Choose what to index</string>
-    <string name="settings_index_target_all">Covers: every folder</string>
-    <string name="settings_index_target_some">Covers: %1$s</string>
-    <string name="settings_index_all">All photos and videos</string>
-    <string name="settings_index_folders">Choose folders</string>
+    <string name="settings_index_choose_quality">Choose video quality</string>
+    <string name="settings_index_places">Where to index</string>
+    <string name="settings_index_folders_of">Choose folders: %1$s</string>
+    <string name="settings_index_all_folders">All folders</string>
+    <string name="settings_index_counting">Counting…</string>
+    <string name="settings_index_place_done">Indexed</string>
+    <plurals name="settings_index_place_pending">
+        <item quantity="one">%1$,d not indexed</item>
+        <item quantity="other">%1$,d not indexed</item>
+    </plurals>
+    <plurals name="settings_index_some_folders">
+        <item quantity="one">%1$d of %2$d folder</item>
+        <item quantity="other">%1$d of %2$d folders</item>
+    </plurals>
+    <plurals name="settings_index_folder_items">
+        <item quantity="one">%1$,d item</item>
+        <item quantity="other">%1$,d items</item>
+    </plurals>
     <string name="settings_index_needs_model">Download or import the model to build an index.</string>
     <string name="settings_index_confirm_title">Build the search index?</string>
     <string name="settings_index_confirm_body">Irohaco reads each photo on this device and nothing is sent out. It takes a while and uses battery; you can pause it at any time.</string>
@@ -138,8 +151,8 @@
     <string name="settings_index_rebuild">The model has changed, so the old index can no longer be used. Build the index again.</string>
     <string name="settings_index_up_to_date">Everything indexed</string>
     <plurals name="settings_index_pending">
-        <item quantity="one">%1$d new or changed item</item>
-        <item quantity="other">%1$d new or changed items</item>
+        <item quantity="one">%1$,d item to index</item>
+        <item quantity="other">%1$,d items to index</item>
     </plurals>
     <plurals name="settings_index_unreadable">
         <item quantity="one">%1$d image that cannot be read, such as an empty file or an SVG, is left out</item>
@@ -287,6 +300,7 @@
         <item quantity="one">%d could not be saved.</item>
         <item quantity="other">%d could not be saved.</item>
     </plurals>
+    <string name="settings_index_device">This device</string>
     <string name="settings_index_internal">Internal storage</string>
     <string name="settings_index_sd_card">SD card (%1$s)</string>
 </resources>

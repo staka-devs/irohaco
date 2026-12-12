@@ -85,8 +85,11 @@ class PlanMediaIndex(
         return jobs.start(spaceId, IndexJobKind.INCREMENTAL, items, requestedByUser = false)
     }
 
-    /** How many files and memos the current index lacks or has at an older revision; all of them before the first index. */
-    suspend fun pendingCount(): Int = store.pendingCount(store.findSpace(ImageSpaces.signature(spec())).orEmpty())
+    /** How many files and memos in [folders] (null for everything) the current index lacks or has at an older revision; all of them before the first index. */
+    suspend fun pendingCount(folders: Set<String>? = null): Int {
+        val spec = spec()
+        return store.pendingCount(store.findSpace(ImageSpaces.signature(spec)).orEmpty(), folders, withCloud = spec.isLocal())
+    }
 
     /** Images left out of every index because no thumbnail can be made of them. */
     suspend fun unreadableCount(): Int = store.unreadableCount()

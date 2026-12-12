@@ -218,7 +218,7 @@ private fun AddCloudAccountDialog(services: Set<CloudService>, onDismiss: () -> 
     )
 }
 
-private fun CloudService.label() = when (this) {
+internal fun CloudService.label() = when (this) {
     CloudService.PCLOUD -> R.string.settings_cloud_pcloud
     CloudService.GOOGLE_DRIVE -> R.string.settings_cloud_google_drive
     CloudService.DROPBOX -> R.string.settings_cloud_dropbox

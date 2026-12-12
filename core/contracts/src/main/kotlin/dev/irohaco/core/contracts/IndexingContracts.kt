@@ -132,7 +132,7 @@ interface MediaIndexStore {
 
     /**
      * Makes targets for every available image and for frames of every available video, in [folders]
-     * (relative paths) or everywhere when null, and returns those without a vector of their current
+     * (as [IndexSettings.indexFolders]) or everywhere when null, and returns those without a vector of their current
      * revision in [spaceId]. Videos get segments and frames for [quality] first.
      */
     suspend fun plan(spaceId: String, folders: Set<String>?, quality: VideoQuality, now: Long, withCloud: Boolean = true): List<IndexItem>
@@ -148,9 +148,9 @@ interface MediaIndexStore {
 
     /**
      * Available files with no vector of their current revision in [spaceId], plus searchable memos with
-     * none of theirs: what an index of changes would take up (IDX-005). Videos with no known length are left out.
+     * none of theirs: what an index of changes in [folders] (as in [plan]) would take up (IDX-005). Videos with no known length are left out.
      */
-    suspend fun pendingCount(spaceId: String): Int
+    suspend fun pendingCount(spaceId: String, folders: Set<String>? = null, withCloud: Boolean = true): Int
 
     /** Available images no index takes: empty files and vector images, of which no thumbnail can be made. */
     suspend fun unreadableCount(): Int = 0
@@ -209,7 +209,7 @@ interface IndexSettings {
 
     suspend fun setChargingOnly(enabled: Boolean)
 
-    /** The folders the index covers, as relative paths; null for every folder. */
+    /** What the index covers: whole places by [LibraryFolder.place] and folders by [FolderRef.indexKey]; null for everything. */
     val indexFolders: Flow<Set<String>?>
 
     suspend fun setIndexFolders(folders: Set<String>?)

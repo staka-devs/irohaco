@@ -123,6 +123,25 @@ class RoomMediaIndexStoreTest {
 
         assertEquals(listOf("asset:e"), store.plan(space, setOf("sd:DCIM/Camera/"), VideoQuality.BALANCED, 0).map { it.targetId })
         assertEquals(setOf("asset:a", "asset:e"), store.plan(space, setOf("DCIM/Camera/"), VideoQuality.BALANCED, 0).map { it.targetId }.toSet())
+        // A whole place: the device with its SD cards, or a cloud account by its volume id.
+        sql.execSQL("INSERT INTO storage_volumes(volume_id, provider_volume_name, state, volume_kind) VALUES ('cloud', 'PCLOUD:1', 'ONLINE', 'PCLOUD')")
+        sql.execSQL("UPDATE media_sources SET volume_id = 'cloud', provider_item_id = 'x', media_store_id = NULL WHERE asset_id = 'b'")
+        assertEquals(setOf("asset:a", "asset:e"), store.plan(space, setOf("device"), VideoQuality.BALANCED, 0).map { it.targetId }.toSet())
+        assertEquals(listOf("asset:b"), store.plan(space, setOf("cloud"), VideoQuality.BALANCED, 0).map { it.targetId })
+        assertEquals(2, store.pendingCount(space, setOf("device")))
+        assertEquals(1, store.pendingCount(space, setOf("cloud")))
+        assertEquals(1, store.pendingCount(space, setOf("cloud:Pictures/")))
+        assertEquals(3, store.pendingCount(space))
+    }
+
+    @Test
+    fun `a cloud video is not counted, as no index takes it`() = runTest {
+        setUp()
+        val space = store.ensureSpace("s1", spec, "sig")
+        sql.execSQL("UPDATE media_sources SET observed_duration_ms = 25000 WHERE asset_id = 'c'")
+        assertEquals(3, store.pendingCount(space))
+        sql.execSQL("UPDATE media_sources SET provider_item_id = 'x', media_store_id = NULL WHERE asset_id = 'c'")
+        assertEquals(2, store.pendingCount(space))
     }
 
     @Test
