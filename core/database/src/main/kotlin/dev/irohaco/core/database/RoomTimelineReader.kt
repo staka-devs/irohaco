@@ -25,7 +25,7 @@ class RoomTimelineReader(private val db: IrohacoDatabase) : TimelineReader, Medi
         return withContext(Dispatchers.IO) {
             db.openHelper.readableDatabase.query(
                 """SELECT DISTINCT s.asset_id FROM media_sources s WHERE s.access_state = 'AVAILABLE' AND (${inFolders("s")})
-                     AND NOT EXISTS (SELECT 1 FROM media_sources o WHERE o.asset_id = s.asset_id AND o.access_state = 'AVAILABLE' AND NOT (${inFolders("o")}))""",
+                     AND NOT EXISTS (SELECT 1 FROM media_sources o WHERE o.asset_id = s.asset_id AND +o.access_state = 'AVAILABLE' AND NOT (${inFolders("o")}))""",
                 (args + args).toTypedArray(),
             ).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
         }
@@ -35,9 +35,10 @@ class RoomTimelineReader(private val db: IrohacoDatabase) : TimelineReader, Medi
     suspend fun onlyFromHidden(sources: Set<String>): Set<String> {
         if (sources.isEmpty()) return emptySet()
         return withContext(Dispatchers.IO) {
+            // "+" keeps SQLite on the asset index: by the access_state index it read every source again for each file.
             db.openHelper.readableDatabase.query(
                 """SELECT DISTINCT a.asset_id FROM media_assets a JOIN media_sources s0 ON s0.asset_id = a.asset_id AND s0.access_state = 'AVAILABLE'
-                     WHERE NOT EXISTS (SELECT 1 FROM media_sources s WHERE s.asset_id = a.asset_id AND s.access_state = 'AVAILABLE'${shown(sources)})""",
+                     WHERE NOT EXISTS (SELECT 1 FROM media_sources s WHERE s.asset_id = a.asset_id AND +s.access_state = 'AVAILABLE'${shown(sources)})""",
                 shownArgs(sources),
             ).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
         }
