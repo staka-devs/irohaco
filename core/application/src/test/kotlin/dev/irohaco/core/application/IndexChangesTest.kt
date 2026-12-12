@@ -41,7 +41,7 @@ class IndexChangesTest {
         override suspend fun assetOf(targetId: String) = null
         override fun lowCoverageVideos() = flowOf(0)
         override suspend fun memoItem(annotationId: String) = null
-        override suspend fun pendingCount(spaceId: String) = changed.size
+        override suspend fun pendingCount(spaceId: String, folders: Set<String>?, withCloud: Boolean) = changed.size
         override suspend fun putVector(spaceId: String, item: IndexItem, vectorId: String, vector: FloatArray, createdAt: Long) {}
     }
 

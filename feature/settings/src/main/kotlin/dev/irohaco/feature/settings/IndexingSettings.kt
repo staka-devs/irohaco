@@ -7,22 +7,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SplitButtonDefaults
@@ -45,10 +39,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import dev.irohaco.core.application.ImageSpaces
 import dev.irohaco.core.application.PlanMediaIndex
 import dev.irohaco.core.contracts.FolderRef
@@ -68,8 +60,8 @@ data class IndexingUi(val jobId: String, val progress: IndexJobProgress, val fai
 
 /**
  * Settings > AI > index (DESIGN §4.5, §4.7, IDX-001, IDX-002): starts an index of every photo and video
- * or of chosen folders, videos sampled at the chosen quality (IDX-004), shows its progress, and pauses, resumes, cancels and retries it.
- * The folders chosen stay the index's target: the start button, the index of changes and search's coverage use them.
+ * or of chosen places and folders, videos sampled at the chosen quality (IDX-004), shows its progress, and pauses, resumes, cancels and retries it.
+ * The places chosen are the index's target: the start button, the index of changes and search's coverage use them.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -85,6 +77,8 @@ internal fun IndexingSettings(
     onRetry: (String) -> Unit,
     /** Files and memos the index lacks or has at an older revision (IDX-005); null while counting. */
     pendingCount: Int? = null,
+    /** [pendingCount] of each place, by [LibraryFolder.place]. */
+    pendingByPlace: Map<String, Int> = emptyMap(),
     /** Images no index takes: empty files and vector images. */
     unreadableCount: Int = 0,
     autoIndex: Boolean = false,
@@ -103,8 +97,9 @@ internal fun IndexingSettings(
     pendingSend: PlanMediaIndex.Outgoing? = null,
     onConfirmSend: () -> Unit = {},
     onDismissSend: () -> Unit = {},
-    /** The folders the index covers, as relative paths; null for every folder. */
+    /** The places ([LibraryFolder.place]) and folders ([FolderRef.indexKey]) the index covers; null for everything. */
     target: Set<String>? = null,
+    onTarget: (Set<String>?) -> Unit = {},
 ) {
     pendingSend?.let { outgoing ->
         AlertDialog(
@@ -120,7 +115,6 @@ internal fun IndexingSettings(
     }
     // Wrapped so that "every folder" (null) differs from "nothing to confirm".
     var confirming by remember { mutableStateOf<Target?>(null) }
-    var choosing by remember { mutableStateOf(false) }
     var quality by rememberSaveable { mutableStateOf(VideoQuality.BALANCED) }
     // The confirmation comes before the first index only (DESIGN §3).
     val start = { chosen: Set<String>? ->
@@ -141,28 +135,15 @@ internal fun IndexingSettings(
             dismissButton = { TextButton(onClick = { confirming = null }) { Text(stringResource(R.string.settings_ai_cancel)) } },
         )
     }
-    if (choosing) FolderChooser(folders, target.orEmpty(), onDismiss = { choosing = false }, onChoose = { choosing = false; start(it) })
 
     Column(
         verticalArrangement = Arrangement.spacedBy(IrohacoSpacing.s),
         modifier = Modifier.padding(horizontal = IrohacoSpacing.l, vertical = IrohacoSpacing.m),
     ) {
         Text(stringResource(R.string.settings_index), style = MaterialTheme.typography.titleMedium)
-        Text(
-            target?.let { keys -> stringResource(R.string.settings_index_target_some, targetLabels(keys, folders).joinToString(", ")) }
-                ?: stringResource(R.string.settings_index_target_all),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         val active = indexing?.progress?.state in ACTIVE
-        if (indexing != null) JobProgress(indexing, onPause, onResume, onCancel, onRetry)
-        if (lowCoverageVideos > 0) {
-            Text(
-                pluralStringResource(R.plurals.settings_index_low_coverage, lowCoverageVideos, lowCoverageVideos),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        // A running job comes first; a finished one goes under what the user would do next.
+        if (active) LastJob(indexing, lowCoverageVideos, onPause, onResume, onCancel, onRetry)
         if (needsRebuild) {
             Text(stringResource(R.string.settings_index_rebuild), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         }
@@ -182,12 +163,13 @@ internal fun IndexingSettings(
                 TextButton(onClick = onDismissStartFailed) { Text(stringResource(R.string.settings_index_dismiss)) }
             }
         }
+        if (folders.isNotEmpty()) IndexPlaces(folders, target, pendingByPlace, enabled = !active && !preparing, onTarget)
         if (!active && !preparing) {
             if (!modelReady) {
                 Text(stringResource(R.string.settings_index_needs_model), style = MaterialTheme.typography.bodyMedium)
             }
             // After the first index, the count says what pressing the button would still add (IDX-005).
-            if (indexing != null && pendingCount != null && !needsRebuild) {
+            if (indexing != null && pendingCount != null && !needsRebuild && target?.isEmpty() != true) {
                 Text(
                     if (pendingCount == 0) stringResource(R.string.settings_index_up_to_date)
                     else pluralStringResource(R.plurals.settings_index_pending, pendingCount, pendingCount),
@@ -205,20 +187,17 @@ internal fun IndexingSettings(
             Box {
                 SplitButtonLayout(
                     leadingButton = {
-                        SplitButtonDefaults.LeadingButton(onClick = { start(target) }, enabled = modelReady) {
+                        SplitButtonDefaults.LeadingButton(onClick = { start(target) }, enabled = modelReady && target?.isEmpty() != true) {
                             Text(stringResource(R.string.settings_index_start))
                         }
                     },
                     trailingButton = {
                         SplitButtonDefaults.TrailingButton(checked = menu, onCheckedChange = { menu = it }, enabled = modelReady) {
-                            Icon(painterResource(IrohacoIcons.ExpandMore), stringResource(R.string.settings_index_choose_target))
+                            Icon(painterResource(IrohacoIcons.ExpandMore), stringResource(R.string.settings_index_choose_quality))
                         }
                     },
                 )
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.settings_index_all)) }, onClick = { menu = false; start(null) })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.settings_index_folders)) }, onClick = { menu = false; choosing = true })
-                    HorizontalDivider()
                     VideoQuality.entries.forEach { q ->
                         DropdownMenuItem(
                             text = { Text(stringResource(qualityLabel(q))) },
@@ -231,6 +210,7 @@ internal fun IndexingSettings(
                 }
             }
         }
+        if (!active) LastJob(indexing, lowCoverageVideos, onPause, onResume, onCancel, onRetry)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.m),
@@ -260,8 +240,24 @@ internal fun IndexingSettings(
     }
 }
 
-/** Material's opacity for disabled text. */
-private const val DISABLED_ALPHA = 0.38f
+@Composable
+private fun LastJob(
+    indexing: IndexingUi?,
+    lowCoverageVideos: Int,
+    onPause: (String) -> Unit,
+    onResume: (String) -> Unit,
+    onCancel: (String) -> Unit,
+    onRetry: (String) -> Unit,
+) {
+    if (indexing != null) JobProgress(indexing, onPause, onResume, onCancel, onRetry)
+    if (lowCoverageVideos > 0) {
+        Text(
+            pluralStringResource(R.plurals.settings_index_low_coverage, lowCoverageVideos, lowCoverageVideos),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -352,53 +348,6 @@ private fun stateLabel(state: IndexJobState, reason: PauseReason?): String = str
     },
 )
 
-/** Picks the folders to index, under the place each is on; a folder is its [FolderRef.indexKey], as the index plans it. */
-@Composable
-private fun FolderChooser(folders: List<LibraryFolder>, initial: Set<String>, onDismiss: () -> Unit, onChoose: (Set<String>) -> Unit) {
-    // A bare path is a target kept before folders named their place: it stands for that path on every place.
-    var chosen by remember { mutableStateOf(folders.map { it.folder }.filter { it.indexKey in initial || it.relativePath in initial }.mapTo(mutableSetOf()) { it.indexKey }.toSet()) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_index_folders)) },
-        text = {
-            Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
-                folders.groupBy { it.folder.volumeId }.values.forEach { onPlace ->
-                    Text(
-                        placeLabel(onPlace.first()),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = IrohacoSpacing.m).semantics { heading() },
-                    )
-                    onPlace.forEach { folder ->
-                        val key = folder.folder.indexKey
-                        val checked = key in chosen
-                        ListItem(
-                            leadingContent = { Checkbox(checked = checked, onCheckedChange = null) },
-                            modifier = Modifier.toggleable(checked, role = Role.Checkbox) { chosen = if (it) chosen + key else chosen - key },
-                        ) { Text(folder.folder.relativePath.ifEmpty { "/" }) }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { onChoose(chosen) }, enabled = chosen.isNotEmpty()) { Text(stringResource(R.string.settings_index_start)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.settings_ai_cancel)) } },
-    )
-}
-
-/** The device's storage, an SD card, or the account a cloud folder is on. */
-@Composable
-private fun placeLabel(folder: LibraryFolder): String =
-    folder.accountName ?: if (folder.volumeName == PRIMARY_VOLUME) stringResource(R.string.settings_index_internal) else stringResource(R.string.settings_index_sd_card, folder.volumeName)
-
-/** The target's folders as "place/path"; a bare path kept from before shows as it is. */
-@Composable
-private fun targetLabels(keys: Set<String>, folders: List<LibraryFolder>): List<String> {
-    val byKey = folders.associateBy { it.folder.indexKey }
-    return keys.sorted().map { key -> byKey[key]?.let { placeLabel(it) + "/" + it.folder.relativePath } ?: key.ifEmpty { "/" } }
-}
-
-private const val PRIMARY_VOLUME = "external_primary"
-
 private fun qualityLabel(quality: VideoQuality) = when (quality) {
     VideoQuality.BALANCED -> R.string.settings_index_quality_balanced
     VideoQuality.THOROUGH -> R.string.settings_index_quality_thorough
@@ -408,8 +357,6 @@ private data class Target(val folders: Set<String>?)
 
 private val ACTIVE = setOf(IndexJobState.PLANNED, IndexJobState.RUNNING, IndexJobState.PAUSING, IndexJobState.PAUSED, IndexJobState.VERIFYING)
 
-private val previewFolders = listOf(LibraryFolder(FolderRef("v", "DCIM/Camera/"), "external_primary", false, 120))
-
 @IrohacoPreviews
 @Composable
 private fun IndexingRunningPreview() {
@@ -417,7 +364,7 @@ private fun IndexingRunningPreview() {
         Surface {
             IndexingSettings(
                 IndexingUi("j", IndexJobProgress(IndexJobState.RUNNING, 580, 400, 20, 0, frames = 300), listOf("IMG_0001.jpg"), null),
-                modelReady = true, folders = previewFolders, lowCoverageVideos = 0, onStart = { _, _ -> }, onPause = {}, onResume = {}, onCancel = {}, onRetry = {},
+                modelReady = true, folders = previewIndexFolders, lowCoverageVideos = 0, onStart = { _, _ -> }, onPause = {}, onResume = {}, onCancel = {}, onRetry = {},
             )
         }
     }
@@ -430,8 +377,8 @@ private fun IndexingPartialPreview() {
         Surface {
             IndexingSettings(
                 IndexingUi("j", IndexJobProgress(IndexJobState.PARTIAL, 0, 998, 2, 0), listOf("IMG_0001.jpg", "IMG_0002.heic"), null),
-                modelReady = true, folders = previewFolders, lowCoverageVideos = 2, onStart = { _, _ -> }, onPause = {}, onResume = {}, onCancel = {}, onRetry = {},
-                pendingCount = 12, autoIndex = true,
+                modelReady = true, folders = previewIndexFolders, lowCoverageVideos = 2, onStart = { _, _ -> }, onPause = {}, onResume = {}, onCancel = {}, onRetry = {},
+                pendingCount = 41065, pendingByPlace = mapOf("device" to 0, "g" to 0, "p" to 41065), autoIndex = true,
             )
         }
     }
@@ -442,7 +389,7 @@ private fun IndexingPartialPreview() {
 private fun IndexingNoModelPreview() {
     IrohacoTheme(dynamicColor = false) {
         Surface {
-            IndexingSettings(null, modelReady = false, folders = previewFolders, lowCoverageVideos = 0, onStart = { _, _ -> }, onPause = {}, onResume = {}, onCancel = {}, onRetry = {})
+            IndexingSettings(null, modelReady = false, folders = previewIndexFolders, lowCoverageVideos = 0, onStart = { _, _ -> }, onPause = {}, onResume = {}, onCancel = {}, onRetry = {})
         }
     }
 }

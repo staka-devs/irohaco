@@ -33,8 +33,8 @@ private const val VECTOR_FILES =
          AND CASE WHEN t.annotation_id IS NULL THEN v.source_revision_digest = $REVISION
                   ELSE n.searchable = 1 AND v.source_revision_digest = $MEMO_REVISION END"""
 
-/** The file [a] is in one of :folders, as the index plans folders (RoomMediaIndexStore). */
-private const val IN_FOLDERS = "EXISTS (SELECT 1 FROM media_sources fs WHERE fs.asset_id = a.asset_id AND (fs.volume_id || ':' || COALESCE(fs.relative_path, '') IN (:folders) OR COALESCE(fs.relative_path, '') IN (:folders)))"
+/** The file [a] is in the index's target, :folders. */
+private const val IN_FOLDERS = "EXISTS (SELECT 1 FROM media_sources s WHERE s.asset_id = a.asset_id AND $IN_TARGET)"
 
 /** Rows per page of a search: 400 vectors of 768 floats fill about 1.2 MB of the 2 MB cursor window. */
 private const val PAGE = 400

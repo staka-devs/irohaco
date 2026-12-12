@@ -24,12 +24,21 @@ private const val READABLE =
                AND s.file_size_bytes > 0 AND COALESCE(s.mime_type, '') <> 'image/svg+xml')"""
 
 /**
- * A copy in the chosen folders; without [withCloud], only one on the device (a remote model never gets cloud photos, ADR-0035).
- * A folder is named [dev.irohaco.core.contracts.FolderRef.indexKey]; a bare relative path, as targets were kept before, matches it on every place.
+ * The source [s] is in the index's target, :folders. An entry names a folder ([dev.irohaco.core.contracts.FolderRef.indexKey]),
+ * a whole place ('device', which is its storage and SD cards together, or a cloud account's volume id), or, as targets were kept before, a bare relative path on every place.
+ * The list is bound once, not per form: SQLite takes at most 999 arguments in one statement.
+ */
+internal const val IN_TARGET =
+    """EXISTS (SELECT 1 FROM (SELECT 0 AS form UNION ALL SELECT 1 UNION ALL SELECT 2)
+               WHERE CASE form WHEN 0 THEN s.volume_id || ':' || COALESCE(s.relative_path, '') WHEN 1 THEN CASE WHEN s.provider_item_id IS NULL THEN 'device' ELSE s.volume_id END
+                     ELSE COALESCE(s.relative_path, '') END IN (:folders))"""
+
+/**
+ * A copy in the index's target; without [withCloud], only one on the device (a remote model never gets cloud photos, ADR-0035).
  */
 private const val IN_FOLDERS =
     """EXISTS (SELECT 1 FROM media_sources s WHERE s.asset_id = a.asset_id AND +s.access_state = 'AVAILABLE'
-               AND (:everywhere OR s.volume_id || ':' || COALESCE(s.relative_path, '') IN (:folders) OR COALESCE(s.relative_path, '') IN (:folders)) AND (:withCloud OR s.provider_item_id IS NULL))"""
+               AND (:everywhere OR $IN_TARGET) AND (:withCloud OR s.provider_item_id IS NULL))"""
 
 /** A copy on the device: frames are read from the file, and cloud videos are not indexed (#287). */
 private const val ON_DEVICE =
@@ -175,8 +184,8 @@ interface MediaIndexDao {
     @Query(
         """SELECT
              (SELECT COUNT(*) FROM media_assets a
-              WHERE a.tombstoned_at IS NULL AND $REVISION IS NOT NULL
-                AND (a.media_kind = 'IMAGE' AND $READABLE OR EXISTS (SELECT 1 FROM media_sources s WHERE s.asset_id = a.asset_id AND s.observed_duration_ms > 0))
+              WHERE a.tombstoned_at IS NULL AND $REVISION IS NOT NULL AND $IN_FOLDERS
+                AND (a.media_kind = 'IMAGE' AND $READABLE OR $ON_DEVICE AND EXISTS (SELECT 1 FROM media_sources s WHERE s.asset_id = a.asset_id AND s.observed_duration_ms > 0))
                 AND NOT EXISTS (SELECT 1 FROM embedding_targets t JOIN embedding_vectors v ON v.target_id = t.target_id
                                 WHERE t.asset_id = a.asset_id AND v.space_id = :spaceId AND v.source_revision_digest = $REVISION)
                 AND NOT EXISTS (SELECT 1 FROM media_revisions r CROSS JOIN video_segments g ON g.revision_id = r.revision_id
@@ -184,11 +193,11 @@ interface MediaIndexDao {
                                   CROSS JOIN embedding_vectors v ON v.target_id = t.target_id
                                 WHERE r.asset_id = a.asset_id AND v.space_id = :spaceId AND v.source_revision_digest = $REVISION))
            + (SELECT COUNT(*) FROM semantic_annotations n $MEMO_FILE
-              WHERE n.searchable = 1 AND a.tombstoned_at IS NULL AND $REVISION IS NOT NULL
+              WHERE n.searchable = 1 AND a.tombstoned_at IS NULL AND $REVISION IS NOT NULL AND $IN_FOLDERS
                 AND NOT EXISTS (SELECT 1 FROM embedding_targets t JOIN embedding_vectors v ON v.target_id = t.target_id
                                 WHERE t.annotation_id = n.annotation_id AND v.space_id = :spaceId AND v.source_revision_digest = $MEMO_REVISION))""",
     )
-    suspend fun pendingCount(spaceId: String): Int
+    suspend fun pendingCount(spaceId: String, everywhere: Boolean, folders: List<String>, withCloud: Boolean): Int
 
     @Query(
         """SELECT COUNT(*) FROM media_assets a WHERE a.media_kind = 'IMAGE' AND a.tombstoned_at IS NULL
@@ -303,7 +312,8 @@ class RoomMediaIndexStore(private val db: IrohacoDatabase) : MediaIndexStore {
 
     override suspend fun memoItem(annotationId: String) = dao.memoItem(annotationId)
 
-    override suspend fun pendingCount(spaceId: String) = dao.pendingCount(spaceId)
+    override suspend fun pendingCount(spaceId: String, folders: Set<String>?, withCloud: Boolean) =
+        dao.pendingCount(spaceId, folders == null, folders.orEmpty().toList(), withCloud)
 
     override suspend fun unreadableCount() = dao.unreadableCount()
 

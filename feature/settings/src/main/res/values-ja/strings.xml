@@ -99,11 +99,21 @@
     <string name="settings_ai_backend_gpu_fails">この端末のGPUでは動きません</string>
     <string name="settings_index">検索用のインデックス</string>
     <string name="settings_index_start">インデックスを作成</string>
-    <string name="settings_index_choose_target">インデックスの対象を選ぶ</string>
-    <string name="settings_index_target_all">対象: すべてのフォルダ</string>
-    <string name="settings_index_target_some">対象: %1$s</string>
-    <string name="settings_index_all">すべての写真と動画</string>
-    <string name="settings_index_folders">フォルダを選ぶ</string>
+    <string name="settings_index_choose_quality">動画の細かさを選ぶ</string>
+    <string name="settings_index_places">インデックスを作る場所</string>
+    <string name="settings_index_folders_of">%1$sのフォルダを選ぶ</string>
+    <string name="settings_index_all_folders">すべてのフォルダ</string>
+    <string name="settings_index_counting">件数を確認中</string>
+    <string name="settings_index_place_done">インデックス済み</string>
+    <plurals name="settings_index_place_pending">
+        <item quantity="other">未インデックス %1$,d件</item>
+    </plurals>
+    <plurals name="settings_index_some_folders">
+        <item quantity="other">%2$d個のフォルダのうち%1$d個</item>
+    </plurals>
+    <plurals name="settings_index_folder_items">
+        <item quantity="other">%1$,d件</item>
+    </plurals>
     <string name="settings_index_needs_model">インデックスを作るには、モデルをダウンロードするか取り込んでください。</string>
     <string name="settings_index_confirm_title">検索用のインデックスを作成しますか？</string>
     <string name="settings_index_confirm_body">写真はこの端末の中だけで読み取り、外部には送りません。時間がかかり電池を使いますが、いつでも一時停止できます。</string>
@@ -137,7 +147,7 @@
     <string name="settings_index_rebuild">モデルが新しくなったため、前のインデックスは使えません。インデックスを作成し直してください。</string>
     <string name="settings_index_up_to_date">すべてインデックス済み</string>
     <plurals name="settings_index_pending">
-        <item quantity="other">未インデックスまたは変更あり: %1$d件</item>
+        <item quantity="other">これからインデックスする件数: %1$,d件</item>
     </plurals>
     <plurals name="settings_index_unreadable">
         <item quantity="other">空のファイルや SVG など、読み込めない画像 %1$d件は対象外です</item>
@@ -281,6 +291,7 @@
     <plurals name="settings_photos_import_failed_items">
         <item quantity="other">%d 件は保存できませんでした。</item>
     </plurals>
+    <string name="settings_index_device">この端末</string>
     <string name="settings_index_internal">内蔵ストレージ</string>
     <string name="settings_index_sd_card">SDカード(%1$s)</string>
 </resources>

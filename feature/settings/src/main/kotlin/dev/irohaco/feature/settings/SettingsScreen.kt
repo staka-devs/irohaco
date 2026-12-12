@@ -116,6 +116,7 @@ fun SettingsScreen(
     val indexTarget by viewModel.indexTarget.collectAsStateWithLifecycle()
     val lowCoverageVideos by viewModel.lowCoverageVideos.collectAsStateWithLifecycle()
     val pendingCount by viewModel.pendingCount.collectAsStateWithLifecycle()
+    val pendingByPlace by viewModel.pendingByPlace.collectAsStateWithLifecycle()
     val unreadableCount by viewModel.unreadableCount.collectAsStateWithLifecycle()
     val autoIndex by viewModel.autoIndex.collectAsStateWithLifecycle()
     val chargingOnly by viewModel.chargingOnly.collectAsStateWithLifecycle()
@@ -152,8 +153,10 @@ fun SettingsScreen(
                 modelReady = embeddingModel != null || viewModel.modelCatalog.any { modelStates[it.id] is ModelInstallState.Installed },
                 folders = indexFolders,
                 target = indexTarget,
+                onTarget = viewModel::setIndexTarget,
                 lowCoverageVideos = lowCoverageVideos,
                 pendingCount = pendingCount,
+                pendingByPlace = pendingByPlace,
                 unreadableCount = unreadableCount,
                 autoIndex = autoIndex,
                 onAutoIndex = viewModel::setAutoIndex,
@@ -387,7 +390,7 @@ private fun paletteShadeOf(seed: ThemeColor.Seed): Pair<Int, PaletteShade>? =
     MaterialPalette.withIndex().firstNotNullOfOrNull { (index, hue) -> hue.shades.firstOrNull { it.color.toSeed() == seed }?.let { index to it } }
 
 /** Material's opacity for disabled content; a disabled Tab keeps its colours. */
-private const val DISABLED_ALPHA = 0.38f
+internal const val DISABLED_ALPHA = 0.38f
 
 /** Blue, the hue of the default seed. */
 private const val BLUE = 5

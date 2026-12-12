@@ -57,6 +57,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 
 class SettingsViewModel(
@@ -123,10 +124,25 @@ class SettingsViewModel(
         viewModelScope.launch { indexSettings?.setChargingOnly(enabled) }
     }
 
-    /** Files and memos the index lacks or has at an older revision; counted again whenever a job changes state. */
-    val pendingCount: StateFlow<Int?> = indexing.map { it?.progress?.state }.distinctUntilChanged()
-        .map { planMediaIndex?.pendingCount() }
+    /** Files and memos of the index's target that it lacks or has at an older revision; counted again whenever a job changes state. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val pendingCount: StateFlow<Int?> = combine(
+        indexing.map { it?.progress?.state }.distinctUntilChanged(),
+        indexSettings?.indexFolders ?: flowOf(null),
+    ) { _, target -> target }
+        .transformLatest {
+            // The old number is not of the places chosen now.
+            emit(null)
+            emit(planMediaIndex?.pendingCount(it))
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The same count for each place ([LibraryFolder.place]), so the user sees which place the missing ones are on. */
+    val pendingByPlace: StateFlow<Map<String, Int>> = combine(
+        indexing.map { it?.progress?.state }.distinctUntilChanged(),
+        indexFolders.map { folders -> folders.mapTo(mutableSetOf()) { it.place } }.distinctUntilChanged(),
+    ) { _, places -> planMediaIndex?.let { plan -> places.associateWith { plan.pendingCount(setOf(it)) } }.orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /** Images no index takes (empty files, vector images), so the user knows why they are not found. */
     val unreadableCount: StateFlow<Int> = indexing.map { it?.progress?.state }.distinctUntilChanged()
@@ -159,17 +175,20 @@ class SettingsViewModel(
     /** Shown as a confirmation; nothing leaves the device until the user agrees. Not kept anywhere. */
     val pendingSend: StateFlow<PendingSend?> = _pendingSend
 
-    /**
-     * Plans an index of [folders] (relative paths; null for every folder), videos at [quality], and runs
-     * it. With a remote model it first counts what would be sent and waits for [confirmSend].
-     */
-    /** The folders the index covers, as relative paths; null for every folder. */
+    /** What the index covers, as [IndexSettings.indexFolders]. */
     val indexTarget: StateFlow<Set<String>?> = (indexSettings?.indexFolders ?: flowOf(null))
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** The folders chosen become the index's target, also for the index of changes and search's coverage. */
+    /** Kept at once, for the next index, the index of changes and search's coverage. */
+    fun setIndexTarget(target: Set<String>?) {
+        viewModelScope.launch { indexSettings?.setIndexFolders(target) }
+    }
+
+    /**
+     * Plans an index of [folders] (as [indexTarget]), videos at [quality], and runs
+     * it. With a remote model it first counts what would be sent and waits for [confirmSend].
+     */
     fun startIndex(folders: Set<String>?, quality: VideoQuality) = plan {
-        indexSettings?.setIndexFolders(folders)
         val outgoing = planMediaIndex?.outgoing(folders, quality)
         if (outgoing != null) {
             _pendingSend.value = PendingSend(folders, quality, outgoing)
