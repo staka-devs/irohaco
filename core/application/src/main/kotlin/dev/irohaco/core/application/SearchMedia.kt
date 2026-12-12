@@ -13,6 +13,8 @@ import dev.irohaco.core.contracts.SpaceState
 import dev.irohaco.core.contracts.TextMatch
 import dev.irohaco.core.contracts.TimelineItem
 import dev.irohaco.core.domain.MediaKind
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -71,6 +73,9 @@ class SearchMedia(
 
     suspend fun setDefault(spaceId: String) = meaning.setDefault(spaceId)
 
+    /** Loads the model the query will need, while the user types. */
+    suspend fun warmUp() = meaning.warmUp()
+
     suspend operator fun invoke(
         query: String,
         spaceId: String? = null,
@@ -83,18 +88,27 @@ class SearchMedia(
         filters: SearchFilters = SearchFilters(),
         /** Places guessed from photos taken near in time count too (`include_inferred`); else only GPS (`confirmed_only`). */
         includeInferredPlaces: Boolean = true,
-    ): SearchResults {
-        val atPlaces = places?.invoke(query, includeInferredPlaces).orEmpty()
+    ): SearchResults = coroutineScope {
+        // Each part reads the database on its own, so they run side by side: the search waits for the slowest, not their sum.
+        val hiddenNow = async { hidden() }
+        val placesFound = async { places?.invoke(query, includeInferredPlaces).orEmpty() }
+        val chosenNow = async { chosen(filters, includeInferredPlaces) }
+        val textsFound = async { if (byText || byMemo) text(query).filter { if (it.fromMemo) byMemo else byText } else emptyList() }
+        val meantFound = async {
+            // Narrowed to a place, its name says nothing more about what is in the photo: "大阪 花火" looks for 花火.
+            val placeWord = filters.place?.let { place ->
+                placesFound.await().firstNotNullOfOrNull { SearchPlaces.mentionedPart(query, it.placeName) }?.takeIf { it in place }
+            }
+            val asked = placeWord?.let { SearchPlaces.without(query, it).ifBlank { query } } ?: query
+            if (byMeaning) meaningOrEmpty { if (compare) meaning.compare(asked) else listOfNotNull(meaning(asked, spaceId)) } else emptyList()
+        }
+        val atPlaces = placesFound.await()
         // A place the query names is only offered: the user narrows to it, the query does not on its own.
         val named = atPlaces.firstNotNullOfOrNull { SearchPlaces.mentionedName(query, it.placeName) }
-        val chosen = chosen(filters, includeInferredPlaces)
-        // Narrowed to a place, its name says nothing more about what is in the photo: "大阪 花火" looks for 花火.
-        val placeWord = filters.place?.let { place -> atPlaces.firstNotNullOfOrNull { SearchPlaces.mentionedPart(query, it.placeName) }?.takeIf { it in place } }
-        val asked = placeWord?.let { SearchPlaces.without(query, it).ifBlank { query } } ?: query
-        val meant = if (byMeaning) meaningOrEmpty { if (compare) meaning.compare(asked) else listOfNotNull(meaning(asked, spaceId)) } else emptyList()
-        val texts = if (byText || byMemo) text(query).filter { if (it.fromMemo) byMemo else byText } else emptyList()
-        val results = fuse(meant.map { it.copy(hits = it.hits.filter { hit -> byMemo || !hit.fromMemo }) }, texts, kind, filters, meaningAsked = byMeaning, atPlaces)
-        return results.copy(
+        val chosen = chosenNow.await()
+        val meant = meantFound.await()
+        val results = fuse(meant.map { it.copy(hits = it.hits.filter { hit -> byMemo || !hit.fromMemo }) }, textsFound.await(), kind, filters, meaningAsked = byMeaning, atPlaces, hiddenNow.await())
+        results.copy(
             hits = results.hits.filter { chosen == null || it.item.assetId in chosen },
             place = named.takeIf { filters.place == null && filters.area == null },
         )
@@ -127,6 +141,7 @@ class SearchMedia(
         filters: SearchFilters,
         meaningAsked: Boolean,
         atPlaces: List<PlaceMatch> = emptyList(),
+        hiddenNow: Set<String>? = null,
     ): SearchResults {
         val fused = LinkedHashMap<Pair<String, Long?>, Fused>()
         meant.forEach { result ->
@@ -141,8 +156,8 @@ class SearchMedia(
         texts.forEachIndexed { rank, hit ->
             fused.getOrPut(hit.assetId to hit.timestampMs) { Fused() }.add(rank, if (hit.fromMemo) Evidence.MEMO else Evidence.TEXT, hit.text, null)
         }
-        val hiddenNow = hidden()
-        val ids = fused.keys.map { it.first }.filter { it !in hiddenNow }
+        val hiddenFiles = hiddenNow ?: hidden()
+        val ids = fused.keys.map { it.first }.filter { it !in hiddenFiles }
         val found = access.readableNow(items.items(ids, filters.tagIds)).associateBy { it.assetId }
         val hits = fused.entries
             .sortedByDescending { it.value.score }

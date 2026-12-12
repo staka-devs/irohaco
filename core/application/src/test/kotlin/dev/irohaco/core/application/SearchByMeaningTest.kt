@@ -68,4 +68,15 @@ class SearchByMeaningTest {
         search.retireOldSpaces()
         assertEquals(listOf("old"), staled)
     }
+
+    @Test
+    fun `warming up loads the model of the default space and searches nothing`() = runTest {
+        search.warmUp()
+        assertEquals(listOf("q: "), embedded)
+        assertEquals(emptyList(), searched)
+
+        spaces.value = listOf(old.copy(isDefault = true))
+        search.warmUp()
+        assertEquals(listOf("q: "), embedded)
+    }
 }
