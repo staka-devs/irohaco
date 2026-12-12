@@ -33,8 +33,10 @@ private const val VECTOR_FILES =
          AND CASE WHEN t.annotation_id IS NULL THEN v.source_revision_digest = $REVISION
                   ELSE n.searchable = 1 AND v.source_revision_digest = $MEMO_REVISION END"""
 
-/** The file [a] is in the index's target, :folders. */
-private const val IN_FOLDERS = "EXISTS (SELECT 1 FROM media_sources s WHERE s.asset_id = a.asset_id AND $IN_TARGET)"
+/** The file [a] has a copy in the index's target, :folders, on :place. */
+private const val IN_FOLDERS =
+    """EXISTS (SELECT 1 FROM media_sources s WHERE s.asset_id = a.asset_id AND +s.access_state = 'AVAILABLE' AND (:everywhere OR $IN_TARGET)
+               AND (:place IS NULL OR :place = CASE WHEN s.provider_item_id IS NULL THEN 'device' ELSE s.volume_id END))"""
 
 /** Rows per page of a search: 400 vectors of 768 floats fill about 1.2 MB of the 2 MB cursor window. */
 private const val PAGE = 400
@@ -92,17 +94,12 @@ interface VectorSearchDao {
         unlinkProfiles(spaceIds)
     }
 
-    @Query(
-        """SELECT CAST((SELECT COUNT(DISTINCT a.asset_id) $VECTOR_FILES AND t.annotation_id IS NULL) AS REAL)
-             / MAX(1, (SELECT COUNT(*) FROM media_assets a WHERE a.tombstoned_at IS NULL AND $REVISION IS NOT NULL))""",
-    )
-    suspend fun coverage(spaceId: String): Float
-
+    /** Null when no file is in the target on the place. */
     @Query(
         """SELECT CAST((SELECT COUNT(DISTINCT a.asset_id) $VECTOR_FILES AND t.annotation_id IS NULL AND $IN_FOLDERS) AS REAL)
-             / MAX(1, (SELECT COUNT(*) FROM media_assets a WHERE a.tombstoned_at IS NULL AND $REVISION IS NOT NULL AND $IN_FOLDERS))""",
+             / NULLIF((SELECT COUNT(*) FROM media_assets a WHERE a.tombstoned_at IS NULL AND $REVISION IS NOT NULL AND $IN_FOLDERS), 0)""",
     )
-    suspend fun coverageIn(spaceId: String, folders: List<String>): Float
+    suspend fun coverage(spaceId: String, everywhere: Boolean, folders: List<String>, place: String?): Float?
 }
 
 data class SpaceRow(
@@ -167,10 +164,12 @@ class RoomVectorSearchStore(private val db: IrohacoDatabase) : VectorSearchStore
         best.sortedByDescending { it.first }.map { it.second }
     }
 
-    override suspend fun coverage(spaceId: String) = dao.coverage(spaceId)
+    override suspend fun coverage(spaceId: String) = coverage(spaceId, folders = null)
 
-    override suspend fun coverage(spaceId: String, folders: Set<String>?) =
-        if (folders == null) dao.coverage(spaceId) else dao.coverageIn(spaceId, folders.toList())
+    override suspend fun coverage(spaceId: String, folders: Set<String>?, place: String?) =
+        (if (folders != null) dao.coverage(spaceId, everywhere = false, folders.toList(), place) else null)
+            // The target is all on other places, which says nothing about this one: count the whole place.
+            ?: dao.coverage(spaceId, everywhere = true, emptyList(), place) ?: 1f
 
     override suspend fun vectorOf(spaceId: String, assetId: String): FloatArray? = withContext(Dispatchers.IO) {
         db.openHelper.readableDatabase.query(

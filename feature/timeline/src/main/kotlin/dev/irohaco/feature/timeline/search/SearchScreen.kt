@@ -113,6 +113,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -219,6 +220,8 @@ class SearchViewModel(
     init {
         // The search reads the hidden places when it runs, so a change searches again.
         viewModelScope.launch { sources?.hidden?.drop(1)?.collect { change { it } } }
+        // The coverage shown with the results is of the index's target, so a new target searches again too.
+        viewModelScope.launch { search.indexTarget.distinctUntilChanged().drop(1).collect { change { it } } }
     }
 
     /** Capture times from [fromMs] until [untilMs] (exclusive); nulls clear the range. */
@@ -480,7 +483,8 @@ private fun SearchPage(
                     onToggleInferredPlaces, onPlace, placeCounts, similar = onBack != null, tuning = tuning, onTuned = { tuning = false },
                 )
             }
-            ui.results?.let { results ->
+            // While searching again, the notices would still be about the last search's place and target.
+            ui.results?.takeIf { !ui.searching }?.let { results ->
                 item(span = { GridItemSpan(maxLineSpan) }) { Notices(ui, results, labels, onOpenSettings) }
             }
             if (ui.searching) item(span = { GridItemSpan(maxLineSpan) }) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
