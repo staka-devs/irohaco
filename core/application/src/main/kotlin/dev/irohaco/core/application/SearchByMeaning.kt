@@ -2,10 +2,14 @@ package dev.irohaco.core.application
 
 import dev.irohaco.core.contracts.EgressDeniedException
 import dev.irohaco.core.contracts.EmbeddingSpace
+import dev.irohaco.core.contracts.ModelLoadException
+import dev.irohaco.core.contracts.ModelNotInstalledException
 import dev.irohaco.core.contracts.RemoteCallException
 import dev.irohaco.core.contracts.SpaceState
 import dev.irohaco.core.contracts.VectorHit
 import dev.irohaco.core.contracts.VectorSearchStore
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 
@@ -52,6 +56,20 @@ class SearchByMeaning(
         return search(space, query, mutableMapOf())
     }
 
+    /** Loads the local model of the default space before the first query, so the search does not wait for it. */
+    suspend fun warmUp() {
+        val space = store.spaces().first().firstOrNull { it.isDefault } ?: return
+        // A remote model has nothing to load here.
+        if (!searchable(space) || remote?.spec(space.modelProfileId) != null) return
+        try {
+            embedText(space.queryPrefix ?: "")
+        } catch (e: ModelNotInstalledException) {
+            // the search says so when it runs
+        } catch (e: ModelLoadException) {
+            // the search says so when it runs
+        }
+    }
+
     /**
      * Photos and video scenes near [assetId] in the default space or [spaceId] (SRCH-001); the photo
      * itself is left out. Null when the space has no vector of it yet.
@@ -93,11 +111,13 @@ class SearchByMeaning(
         space.signature == ImageSpaces.signature(remote?.spec(space.modelProfileId) ?: space.specWith(modelDigest))
 
     /** [queries] keeps the query vector per model and prefix: spaces of one model share it. */
-    private suspend fun search(space: EmbeddingSpace, query: String, queries: MutableMap<Pair<String, String?>, FloatArray>): MeaningResult {
+    private suspend fun search(space: EmbeddingSpace, query: String, queries: MutableMap<Pair<String, String?>, FloatArray>): MeaningResult = coroutineScope {
+        // The coverage does not depend on the query: it is counted while the query is embedded and compared.
+        val coverage = async { store.coverage(space.spaceId, folders()) }
         val vector = queries.getOrPut(space.modelProfileId to space.queryPrefix) {
             remote?.embedder(space.modelProfileId)?.query(query.trim()) ?: embedText((space.queryPrefix ?: "") + query.trim())
         }
-        return MeaningResult(space, store.nearest(space.spaceId, vector, LIMIT), store.coverage(space.spaceId, folders()))
+        MeaningResult(space, store.nearest(space.spaceId, vector, LIMIT), coverage.await())
     }
 
     private companion object {

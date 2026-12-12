@@ -131,7 +131,7 @@ data class SearchUi(
     /** The query without the dates and the kind read out of it (#203); what is searched. */
     val rest: String = "",
     val byMeaning: Boolean = true,
-    val byText: Boolean = true,
+    val byText: Boolean = false,
     val byMemo: Boolean = true,
     val kind: MediaKind? = null,
     /** A space picked for this search without making it the default, such as one still being built (AC-005). */
@@ -192,6 +192,7 @@ class SearchViewModel(
     }
 
     init {
+        if (similarTo == null) viewModelScope.launch { search.warmUp() }
         if (similarTo != null) change { it }
         initial?.let { read ->
             change {
