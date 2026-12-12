@@ -12,8 +12,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 
-/** What a search by meaning found, in which space, and how much of the library that space covers (AC-005). */
+/** What a search by meaning found, in which space, and how much of the place search shows that space covers (AC-005). */
 data class MeaningResult(val space: EmbeddingSpace, val hits: List<VectorHit>, val coverage: Float)
 
 /**
@@ -30,14 +31,19 @@ class SearchByMeaning(
     /** The remote models; their spaces are queried through it (ADR-0032). */
     private val remote: RemoteEmbedding? = null,
     /** The folders the user indexes, so coverage counts only them; null for every folder. */
-    private val folders: suspend () -> Set<String>? = { null },
+    val folders: Flow<Set<String>?> = flowOf(null),
+    /** The one place search shows, so a search's coverage counts only it; null for every place. */
+    private val place: Flow<String?> = flowOf(null),
 ) {
     fun spaces(): Flow<List<EmbeddingSpace>> = store.spaces()
 
     /** Switches new searches to [spaceId]; only a READY space can be the default. */
     suspend fun setDefault(spaceId: String): Boolean = store.setDefault(spaceId)
 
-    suspend fun coverage(spaceId: String): Float = store.coverage(spaceId, folders())
+    /** How far the index of [spaceId] is built, whatever place search shows. */
+    suspend fun coverage(spaceId: String): Float = store.coverage(spaceId, folders.first())
+
+    private suspend fun searchedCoverage(spaceId: String): Float = store.coverage(spaceId, folders.first(), place.first())
 
     /**
      * Marks spaces of another model file, or of a remote model that was removed, STALE and cancels their
@@ -79,7 +85,7 @@ class SearchByMeaning(
         if (!searchable(space)) return null
         val vector = store.vectorOf(space.spaceId, assetId) ?: return null
         val hits = store.nearest(space.spaceId, vector, LIMIT + 1).filter { it.assetId != assetId }
-        return MeaningResult(space, hits, store.coverage(space.spaceId, folders()))
+        return MeaningResult(space, hits, searchedCoverage(space.spaceId))
     }
 
     /**
@@ -113,7 +119,7 @@ class SearchByMeaning(
     /** [queries] keeps the query vector per model and prefix: spaces of one model share it. */
     private suspend fun search(space: EmbeddingSpace, query: String, queries: MutableMap<Pair<String, String?>, FloatArray>): MeaningResult = coroutineScope {
         // The coverage does not depend on the query: it is counted while the query is embedded and compared.
-        val coverage = async { store.coverage(space.spaceId, folders()) }
+        val coverage = async { searchedCoverage(space.spaceId) }
         val vector = queries.getOrPut(space.modelProfileId to space.queryPrefix) {
             remote?.embedder(space.modelProfileId)?.query(query.trim()) ?: embedText((space.queryPrefix ?: "") + query.trim())
         }
