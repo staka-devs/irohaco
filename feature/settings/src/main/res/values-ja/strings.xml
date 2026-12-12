@@ -281,4 +281,6 @@
     <plurals name="settings_photos_import_failed_items">
         <item quantity="other">%d 件は保存できませんでした。</item>
     </plurals>
+    <string name="settings_index_internal">内蔵ストレージ</string>
+    <string name="settings_index_sd_card">SDカード(%1$s)</string>
 </resources>

@@ -45,6 +45,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -148,7 +149,7 @@ internal fun IndexingSettings(
     ) {
         Text(stringResource(R.string.settings_index), style = MaterialTheme.typography.titleMedium)
         Text(
-            target?.let { stringResource(R.string.settings_index_target_some, it.sorted().joinToString(", ") { path -> path.ifEmpty { "/" } }) }
+            target?.let { keys -> stringResource(R.string.settings_index_target_some, targetLabels(keys, folders).joinToString(", ")) }
                 ?: stringResource(R.string.settings_index_target_all),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -351,22 +352,31 @@ private fun stateLabel(state: IndexJobState, reason: PauseReason?): String = str
     },
 )
 
-/** Picks the folders to index; a folder is its relative path, as the index plans it. */
+/** Picks the folders to index, under the place each is on; a folder is its [FolderRef.indexKey], as the index plans it. */
 @Composable
 private fun FolderChooser(folders: List<LibraryFolder>, initial: Set<String>, onDismiss: () -> Unit, onChoose: (Set<String>) -> Unit) {
-    var chosen by remember { mutableStateOf(initial) }
-    val paths = folders.map { it.folder.relativePath }.distinct()
+    // A bare path is a target kept before folders named their place: it stands for that path on every place.
+    var chosen by remember { mutableStateOf(folders.map { it.folder }.filter { it.indexKey in initial || it.relativePath in initial }.mapTo(mutableSetOf()) { it.indexKey }.toSet()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.settings_index_folders)) },
         text = {
             Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
-                paths.forEach { path ->
-                    val checked = path in chosen
-                    ListItem(
-                        leadingContent = { Checkbox(checked = checked, onCheckedChange = null) },
-                        modifier = Modifier.toggleable(checked, role = Role.Checkbox) { chosen = if (it) chosen + path else chosen - path },
-                    ) { Text(path.ifEmpty { "/" }) }
+                folders.groupBy { it.folder.volumeId }.values.forEach { onPlace ->
+                    Text(
+                        placeLabel(onPlace.first()),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = IrohacoSpacing.m).semantics { heading() },
+                    )
+                    onPlace.forEach { folder ->
+                        val key = folder.folder.indexKey
+                        val checked = key in chosen
+                        ListItem(
+                            leadingContent = { Checkbox(checked = checked, onCheckedChange = null) },
+                            modifier = Modifier.toggleable(checked, role = Role.Checkbox) { chosen = if (it) chosen + key else chosen - key },
+                        ) { Text(folder.folder.relativePath.ifEmpty { "/" }) }
+                    }
                 }
             }
         },
@@ -374,6 +384,20 @@ private fun FolderChooser(folders: List<LibraryFolder>, initial: Set<String>, on
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.settings_ai_cancel)) } },
     )
 }
+
+/** The device's storage, an SD card, or the account a cloud folder is on. */
+@Composable
+private fun placeLabel(folder: LibraryFolder): String =
+    folder.accountName ?: if (folder.volumeName == PRIMARY_VOLUME) stringResource(R.string.settings_index_internal) else stringResource(R.string.settings_index_sd_card, folder.volumeName)
+
+/** The target's folders as "place/path"; a bare path kept from before shows as it is. */
+@Composable
+private fun targetLabels(keys: Set<String>, folders: List<LibraryFolder>): List<String> {
+    val byKey = folders.associateBy { it.folder.indexKey }
+    return keys.sorted().map { key -> byKey[key]?.let { placeLabel(it) + "/" + it.folder.relativePath } ?: key.ifEmpty { "/" } }
+}
+
+private const val PRIMARY_VOLUME = "external_primary"
 
 private fun qualityLabel(quality: VideoQuality) = when (quality) {
     VideoQuality.BALANCED -> R.string.settings_index_quality_balanced

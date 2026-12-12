@@ -287,4 +287,6 @@
         <item quantity="one">%d could not be saved.</item>
         <item quantity="other">%d could not be saved.</item>
     </plurals>
+    <string name="settings_index_internal">Internal storage</string>
+    <string name="settings_index_sd_card">SD card (%1$s)</string>
 </resources>

@@ -23,10 +23,13 @@ private const val READABLE =
     """EXISTS (SELECT 1 FROM media_sources s WHERE s.asset_id = a.asset_id AND +s.access_state = 'AVAILABLE'
                AND s.file_size_bytes > 0 AND COALESCE(s.mime_type, '') <> 'image/svg+xml')"""
 
-/** A copy in the chosen folders; without [withCloud], only one on the device (a remote model never gets cloud photos, ADR-0035). */
+/**
+ * A copy in the chosen folders; without [withCloud], only one on the device (a remote model never gets cloud photos, ADR-0035).
+ * A folder is named [dev.irohaco.core.contracts.FolderRef.indexKey]; a bare relative path, as targets were kept before, matches it on every place.
+ */
 private const val IN_FOLDERS =
     """EXISTS (SELECT 1 FROM media_sources s WHERE s.asset_id = a.asset_id AND +s.access_state = 'AVAILABLE'
-               AND (:everywhere OR COALESCE(s.relative_path, '') IN (:folders)) AND (:withCloud OR s.provider_item_id IS NULL))"""
+               AND (:everywhere OR s.volume_id || ':' || COALESCE(s.relative_path, '') IN (:folders) OR COALESCE(s.relative_path, '') IN (:folders)) AND (:withCloud OR s.provider_item_id IS NULL))"""
 
 /** A copy on the device: frames are read from the file, and cloud videos are not indexed (#287). */
 private const val ON_DEVICE =

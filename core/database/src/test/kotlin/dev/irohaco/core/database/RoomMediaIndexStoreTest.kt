@@ -110,6 +110,22 @@ class RoomMediaIndexStoreTest {
     }
 
     @Test
+    fun `a folder is chosen on its place, and a bare path kept from before still names it on every place`() = runTest {
+        setUp()
+        sql.execSQL("INSERT INTO storage_volumes(volume_id, provider_volume_name, state) VALUES ('sd', '1234-abcd', 'ONLINE')")
+        sql.execSQL("INSERT INTO media_assets(asset_id, media_kind, first_seen_at) VALUES ('e', 'IMAGE', 0)")
+        sql.execSQL(
+            """INSERT INTO media_sources(source_id, asset_id, volume_id, media_store_id, content_uri, display_name, relative_path, mime_type,
+                 file_size_bytes, observed_modified_at, access_state)
+               VALUES ('se', 'e', 'sd', 1001, 'content://e', 'e.jpg', 'DCIM/Camera/', 'image/jpeg', 10, 5, 'AVAILABLE')""",
+        )
+        val space = store.ensureSpace("s1", spec, "sig")
+
+        assertEquals(listOf("asset:e"), store.plan(space, setOf("sd:DCIM/Camera/"), VideoQuality.BALANCED, 0).map { it.targetId })
+        assertEquals(setOf("asset:a", "asset:e"), store.plan(space, setOf("DCIM/Camera/"), VideoQuality.BALANCED, 0).map { it.targetId }.toSet())
+    }
+
+    @Test
     fun `reads where an image is and its revision, and nothing once it is offline`() = runTest {
         setUp()
         store.plan(store.ensureSpace("s1", spec, "sig"), null, VideoQuality.BALANCED, 0)
