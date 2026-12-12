@@ -32,8 +32,10 @@ class RoomCatalogStore(private val db: IrohacoDatabase) : CatalogStore {
             dao.insertVolumes(changes.newVolumes.map { StorageVolumesEntity(it.volumeId, it.providerVolumeName, "ONLINE") })
             if (changes.onlineVolumeIds.isNotEmpty()) dao.setVolumeState(changes.onlineVolumeIds, "ONLINE")
             if (changes.offlineVolumeIds.isNotEmpty()) dao.setVolumeState(changes.offlineVolumeIds, "OFFLINE")
-            if (changes.detachedSourceIds.isNotEmpty()) dao.detach(changes.detachedSourceIds)
-            val before = dao.states(changes.refreshedSources.keys + changes.availability.keys).associate { it.sourceId to it.accessState }
+            // SQLite takes at most 999 arguments in one statement; a cloud sync refreshes far more sources than that.
+            changes.detachedSourceIds.chunked(MAX_ARGS).forEach { dao.detach(it) }
+            val before = (changes.refreshedSources.keys + changes.availability.keys).chunked(MAX_ARGS)
+                .flatMap { dao.states(it) }.associate { it.sourceId to it.accessState }
 
             val added = changes.newAssets
             dao.insertDiscoveries(
@@ -83,3 +85,6 @@ private fun accessEvent(before: String?, after: String): String? = when {
     after == "AVAILABLE" && before == "INACCESSIBLE" -> "GRANTED"
     else -> null
 }
+
+/** Below SQLite's 999 arguments in one statement. */
+private const val MAX_ARGS = 500
