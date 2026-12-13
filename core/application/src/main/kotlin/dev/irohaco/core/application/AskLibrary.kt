@@ -26,6 +26,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -119,6 +121,10 @@ data class AnswerChoice(
 
 /** A model on the device answers without its thoughts, or with them, as it does unless told. */
 const val THINK_OFF = "off"
+
+/** Where the model on this device stands: not loaded, loading (25 to 45 s), ready for questions, or failed to load. */
+enum class ModelLoad { IDLE, LOADING, READY, FAILED }
+
 const val THINK_ON = "on"
 
 /** [current] is the model a question goes to, or null when none can answer. */
@@ -179,6 +185,11 @@ class AskLibrary(
         effort.value = null
         release()
     }
+
+    private val _load = MutableStateFlow(ModelLoad.IDLE)
+
+    /** The device's model, for the screens to say it is loading; a model at a service has nothing to load. */
+    val load: StateFlow<ModelLoad> = _load.asStateFlow()
 
     private val lock = Mutex()
     private var session: AnswerSession? = null
@@ -432,6 +443,7 @@ class AskLibrary(
         lock.withLock {
             closeLater()
             loadedPath = null
+            _load.value = ModelLoad.IDLE
         }
     }
 
@@ -459,7 +471,18 @@ class AskLibrary(
     private suspend fun load(path: String): AnswerSession {
         closeLater()
         val chosenBackend = backend()
-        return withContext(io) { runtime.load(path, chosenBackend).also { it.warm() } }.also {
+        _load.value = ModelLoad.LOADING
+        val loaded = try {
+            withContext(io) { runtime.load(path, chosenBackend).also { it.warm() } }
+        } catch (e: CancellationException) {
+            _load.value = ModelLoad.IDLE
+            throw e
+        } catch (e: Throwable) {
+            _load.value = ModelLoad.FAILED
+            throw e
+        }
+        _load.value = ModelLoad.READY
+        return loaded.also {
             session = it
             loadedPath = path
         }

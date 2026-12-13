@@ -247,9 +247,11 @@ class AskLibraryTest {
     fun `the model loads once, warmed up before the first question, and is freed when it sits unused`() = runTest {
         reply = "ANSWER: A pier [1].\nKNOWN: yes\nSOURCES: 1=OBSERVED"
         val library = ask(setOf(ModelCatalog.GEMMA_4_E2B.id))
+        assertEquals(ModelLoad.IDLE, library.load.value)
         library.warmUp()
         runCurrent()
         assertEquals(1, warmed)
+        assertEquals(ModelLoad.READY, library.load.value)
         library.ask("Where?", listOf(photo))
         library.ask("Where?", listOf(photo))
         assertEquals(1, loads, "loads")
@@ -257,6 +259,7 @@ class AskLibraryTest {
         advanceTimeBy(AskLibrary.IDLE_MS + 1)
         runCurrent()
         assertEquals(1, closed, "closed when unused")
+        assertEquals(ModelLoad.IDLE, library.load.value)
     }
 
     @Test

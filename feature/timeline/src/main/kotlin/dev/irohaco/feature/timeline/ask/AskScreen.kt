@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import dev.irohaco.core.application.AskHistory
 import dev.irohaco.core.contracts.AskConversation
 import dev.irohaco.core.designsystem.component.IrohacoBottomSheet
@@ -40,6 +41,9 @@ import dev.irohaco.core.application.AnswerChoices
 import dev.irohaco.core.application.AskLibrary
 import dev.irohaco.core.application.AskResult
 import dev.irohaco.core.application.ChatWithLibrary
+import dev.irohaco.core.application.ModelLoad
+import dev.irohaco.feature.timeline.viewer.ModelPicker
+import androidx.compose.foundation.layout.Arrangement
 import dev.irohaco.core.application.ReadQuery
 import dev.irohaco.core.application.SearchHit
 import dev.irohaco.core.designsystem.icon.IrohacoIcons
@@ -61,6 +65,7 @@ class AskViewModel(
     private val chat: ChatWithLibrary,
     private val library: AskLibrary? = null,
     private val history: AskHistory? = null,
+    private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
     private val _turns = MutableStateFlow<List<AskTurn>>(emptyList())
     val turns: StateFlow<List<AskTurn>> = _turns.asStateFlow()
@@ -107,8 +112,21 @@ class AskViewModel(
         history.keep(id, AskHistory.Turn(turn.question, turn.read, turn.found, answer))
     }
 
-    /** Loads the model while the user types the first question. */
+    /** Loads the model while the user types the first question; also loads it again after it failed. */
     fun warmUp() = chat.warmUp()
+
+    /** Whether the device's model is loading, for the screen to say so and hold questions until it is ready. */
+    val load: StateFlow<ModelLoad> = library?.load ?: MutableStateFlow(ModelLoad.READY)
+
+    /** Stops the answer being written; what was written so far stays, and the turn is not kept. */
+    fun stop() {
+        asking?.cancel()
+        _turns.update { turns ->
+            val last = turns.lastOrNull()?.takeIf { it.answer == null && it.found == null } ?: return@update turns
+            if (last.partial.isBlank()) turns.dropLast(1)
+            else turns.dropLast(1) + last.copy(answer = AskResult.Answered(last.partial, known = true, citations = emptyList(), thought = last.thought, steps = last.steps), stopped = true)
+        }
+    }
 
     /** The models that can answer, switched above the question field. */
     val models: StateFlow<AnswerChoices?> =
@@ -132,19 +150,20 @@ class AskViewModel(
         // A failed turn is asked again rather than kept.
         val kept = _turns.value.filterNot { it.answer is AskResult.Failed || it.answer is AskResult.NeedsConsent }
         val earlier = kept.mapNotNull { turn -> (turn.answer as? AskResult.Answered)?.let { ChatWithLibrary.Turn(turn.question, it) } }
+        val started = now()
         _turns.value = kept + AskTurn(question.trim(), answering = false)
         asking?.cancel()
         asking = viewModelScope.launch {
             val reading = chat.read(question, kept.lastOrNull()?.found)
             if (reading.show) {
                 val found = chat.find(reading.read)
-                _turns.update { it.dropLast(1) + it.last().copy(found = found) }
+                _turns.update { it.dropLast(1) + it.last().copy(found = found, tookMs = now() - started) }
                 keep(_turns.value.last())
                 return@launch
             }
             _turns.update { it.dropLast(1) + it.last().copy(read = reading.read, answering = true) }
             val answer = chat.answer(question, reading.read, earlier) { so -> _turns.update { it.dropLast(1) + it.last().copy(partial = so.text, thought = so.thought, steps = so.steps) } }
-            _turns.update { it.dropLast(1) + it.last().copy(answer = answer, partial = "", thought = "", steps = emptyList()) }
+            _turns.update { it.dropLast(1) + it.last().copy(answer = answer, partial = "", thought = "", steps = emptyList(), tookMs = now() - started) }
             keep(_turns.value.last())
         }
     }
@@ -157,12 +176,19 @@ fun AskScreen(viewModel: AskViewModel, onOpen: (SearchHit) -> Unit, onOpenSettin
     val models by viewModel.models.collectAsStateWithLifecycle()
     val conversations by viewModel.conversations.collectAsStateWithLifecycle()
     val conversation by viewModel.conversation.collectAsStateWithLifecycle()
+    val load by viewModel.load.collectAsStateWithLifecycle()
     var listing by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(viewModel) { viewModel.warmUp() }
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.ask_title)) },
+                // As in on-device chat apps, the model in use sits under the title and switches from there.
+                title = {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(stringResource(R.string.ask_title), style = MaterialTheme.typography.titleMedium)
+                        models?.takeIf { it.all.isNotEmpty() }?.let { ModelPicker(it, viewModel::choose, viewModel::chooseEffort, loading = load == ModelLoad.LOADING) }
+                    }
+                },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(painterResource(IrohacoIcons.ArrowBack), stringResource(R.string.viewer_back)) } },
                 actions = {
                     IconButton(onClick = viewModel::newConversation) { Icon(painterResource(IrohacoIcons.Add), stringResource(R.string.ask_new_conversation)) }
@@ -197,9 +223,9 @@ fun AskScreen(viewModel: AskViewModel, onOpen: (SearchHit) -> Unit, onOpenSettin
             askingLabel = R.string.search_asking,
             caution = R.string.search_ask_caution,
             modifier = Modifier.padding(padding).fillMaxSize(),
-            models = models,
-            onChoose = viewModel::choose,
-            onEffort = viewModel::chooseEffort,
+            load = if (models?.all?.firstOrNull { it.id == models?.current }?.service != null) ModelLoad.READY else load,
+            onRetryLoad = viewModel::warmUp,
+            onStop = viewModel::stop,
             onShowPhotos = onShowPhotos,
             examples = listOf(stringResource(R.string.ask_example_find), stringResource(R.string.ask_example_question)),
         )

@@ -484,4 +484,12 @@
     <string name="timeline_cloud_trash_action">ゴミ箱へ移す</string>
     <string name="timeline_cloud_operation_failed">クラウドのファイルを変更できませんでした。接続を確かめてください。続く場合は、アカウントを再接続してください。</string>
     <string name="timeline_cloud_trash_failed">ゴミ箱へ移せませんでした。続く場合は、アカウントを再接続してください。</string>
+    <string name="ask_loading_title">モデルを読み込んでいます</string>
+    <string name="ask_loading_body">最初の読み込みには1分ほどかかることがあります。読み込みが終わると質問できます。</string>
+    <string name="ask_loading_short">モデルを読み込んでいます…</string>
+    <string name="ask_load_failed">モデルを読み込めませんでした。</string>
+    <string name="ask_load_retry">もう一度読み込む</string>
+    <string name="ask_stop">回答を止める</string>
+    <string name="ask_took">%1$s 秒</string>
+    <string name="ask_copy">回答をコピー</string>
 </resources>

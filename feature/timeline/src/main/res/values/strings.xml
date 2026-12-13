@@ -495,4 +495,12 @@
     <string name="timeline_cloud_trash_action">Move to trash</string>
     <string name="timeline_cloud_operation_failed">The file in the cloud could not be changed. Check the connection; if it keeps failing, reconnect the account.</string>
     <string name="timeline_cloud_trash_failed">Could not move to the trash. If this keeps happening, reconnect the account.</string>
+    <string name="ask_loading_title">Loading the model</string>
+    <string name="ask_loading_body">The first load can take about a minute. You can ask once it is done.</string>
+    <string name="ask_loading_short">Loading the model…</string>
+    <string name="ask_load_failed">The model could not be loaded.</string>
+    <string name="ask_load_retry">Load again</string>
+    <string name="ask_stop">Stop the answer</string>
+    <string name="ask_took">%1$s s</string>
+    <string name="ask_copy">Copy the answer</string>
 </resources>

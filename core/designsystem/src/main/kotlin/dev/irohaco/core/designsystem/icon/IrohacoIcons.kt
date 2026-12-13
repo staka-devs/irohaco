@@ -75,6 +75,7 @@ object IrohacoIcons {
     @DrawableRes val LogoLiquid = R.drawable.ic_logo_liquid
     @DrawableRes val Download = R.drawable.ic_download
     @DrawableRes val Pause = R.drawable.ic_pause
+    @DrawableRes val Stop = R.drawable.ic_stop
     @DrawableRes val Tune = R.drawable.ic_tune
     @DrawableRes val Settings = R.drawable.ic_settings
     @DrawableRes val Check = R.drawable.ic_check
