@@ -13,6 +13,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import android.content.ClipData
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import dev.irohaco.core.application.ModelLoad
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.runtime.LaunchedEffect
@@ -85,6 +99,10 @@ data class AskTurn(
     val steps: List<ToolStep> = emptyList(),
     /** The search the question was read as, for showing its photos; null before it is read. */
     val read: ReadQuery? = null,
+    /** How long the reply took, from the question to its last word; null while it is written. */
+    val tookMs: Long? = null,
+    /** The user stopped the answer; [answer] holds what was written until then. */
+    val stopped: Boolean = false,
 )
 
 /** Questions about the photo or scene on screen and the answers, one under another (#201). */
@@ -137,11 +155,17 @@ internal fun AskContent(
     onShowPhotos: ((ReadQuery) -> Unit)? = null,
     /** Questions offered before the first one, sent as they are when tapped. */
     examples: List<String> = emptyList(),
+    /** The device's model: while it loads, questions wait and the screen says why. */
+    load: ModelLoad = ModelLoad.READY,
+    onRetryLoad: () -> Unit = {},
+    /** Stops the answer being written; null leaves the send button as it is while answering. */
+    onStop: (() -> Unit)? = null,
 ) {
     var question by rememberSaveable { mutableStateOf("") }
     val busy = turns.lastOrNull()?.let { it.answer == null && it.found == null } == true
+    val loading = load == ModelLoad.LOADING
     val send = {
-        if (question.isNotBlank() && !busy) {
+        if (question.isNotBlank() && !busy && !loading) {
             onAsk(question)
             question = ""
         }
@@ -157,7 +181,9 @@ internal fun AskContent(
             Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(horizontal = IrohacoSpacing.l, vertical = IrohacoSpacing.s),
             verticalArrangement = Arrangement.spacedBy(IrohacoSpacing.m),
         ) {
-            if (turns.isEmpty() && examples.isNotEmpty()) Examples(examples) { onAsk(it) }
+            // The first load takes up to a minute: it is said in place of the examples, which cannot be asked yet.
+            if (turns.isEmpty() && loading) LoadingPanel()
+            else if (turns.isEmpty() && examples.isNotEmpty()) Examples(examples) { onAsk(it) }
             turns.forEach { turn ->
                 QuestionBubble(turn.question, Modifier.align(Alignment.End))
                 Reply {
@@ -178,6 +204,7 @@ internal fun AskContent(
                         askingLabel = if (turn.answering) askingLabel else R.string.ask_finding,
                         caution = caution,
                     )
+                    if (turn.tookMs != null) Took(turn)
                     if (onShowPhotos != null && turn.answer != null) {
                         TextButton(onClick = { onShowPhotos(turn.read ?: QueryReader.read(turn.question, ZonedDateTime.now())) }) {
                             Icon(painterResource(IrohacoIcons.Photo), contentDescription = null)
@@ -188,7 +215,17 @@ internal fun AskContent(
             }
         }
         Column(Modifier.padding(horizontal = IrohacoSpacing.l, vertical = IrohacoSpacing.s), verticalArrangement = Arrangement.spacedBy(IrohacoSpacing.xs)) {
-            if (models != null && models.all.isNotEmpty()) ModelPicker(models, onChoose, onEffort)
+            if (models != null && models.all.isNotEmpty()) ModelPicker(models, onChoose, onEffort, loading = loading)
+            when {
+                loading && turns.isNotEmpty() -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.s)) {
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Text(stringResource(R.string.ask_loading_short), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                load == ModelLoad.FAILED -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.ask_load_failed), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onRetryLoad) { Text(stringResource(R.string.ask_load_retry)) }
+                }
+            }
             OutlinedTextField(
                 value = question,
                 onValueChange = { question = it },
@@ -198,8 +235,13 @@ internal fun AskContent(
                 maxLines = 4,
                 shape = RoundedCornerShape(28.dp),
                 trailingIcon = {
-                    IconButton(onClick = send, enabled = question.isNotBlank() && !busy) {
-                        Icon(painterResource(IrohacoIcons.Send), stringResource(R.string.viewer_ask_send))
+                    // While an answer is written, the same place stops it.
+                    if (busy && onStop != null) {
+                        IconButton(onClick = onStop) { Icon(painterResource(IrohacoIcons.Stop), stringResource(R.string.ask_stop)) }
+                    } else {
+                        IconButton(onClick = send, enabled = question.isNotBlank() && !busy && !loading) {
+                            Icon(painterResource(IrohacoIcons.Send), stringResource(R.string.viewer_ask_send))
+                        }
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -232,6 +274,45 @@ private fun Reply(content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
+/** Said in place of the examples while the model loads for the first time. */
+@Composable
+private fun LoadingPanel() {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(IrohacoSpacing.m),
+        modifier = Modifier.fillMaxWidth().padding(vertical = IrohacoSpacing.xl).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+    ) {
+        CircularProgressIndicator()
+        Text(stringResource(R.string.ask_loading_title), style = MaterialTheme.typography.titleLarge)
+        Text(
+            stringResource(R.string.ask_loading_body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/** How long the reply took, and a way to copy an answer's text. */
+@Composable
+private fun Took(turn: AskTurn) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val text = (turn.answer as? AskResult.Answered)?.text
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.ask_took, "%.1f".format((turn.tookMs ?: 0) / 1000.0)),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (text != null) {
+            IconButton(onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, text))) } }) {
+                Icon(painterResource(IrohacoIcons.Copy), stringResource(R.string.ask_copy), Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
 /** What can be asked, before the first question. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -251,11 +332,18 @@ private fun Examples(examples: List<String>, onAsk: (String) -> Unit) {
  * model's own or the saved setting applies.
  */
 @Composable
-private fun ModelPicker(models: AnswerChoices, onChoose: (String) -> Unit, onEffort: (String?) -> Unit) {
+internal fun ModelPicker(models: AnswerChoices, onChoose: (String) -> Unit, onEffort: (String?) -> Unit, loading: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     val current = models.all.firstOrNull { it.id == models.current }
-    TextButton(onClick = { open = true }) {
-        current?.let { ModelMark(it.name, it.id, service = it.service) }
+    // A pill, as on-device chat apps show the model in use; it spins while that model loads.
+    TextButton(
+        onClick = { open = true },
+        contentPadding = PaddingValues(horizontal = IrohacoSpacing.m, vertical = 0.dp),
+        colors = ButtonDefaults.textButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        modifier = Modifier.heightIn(min = 32.dp),
+    ) {
+        if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        else current?.let { ModelMark(it.name, it.id, service = it.service) }
         Text(
             current?.name ?: stringResource(R.string.ask_model_choose),
             style = MaterialTheme.typography.titleSmall,
@@ -363,7 +451,7 @@ private fun AskContentPreview() {
         Surface {
             AskContent(
                 turns = listOf(
-                    AskTurn("What is this?", AskResult.Answered("A pier at dusk [1].", known = true, citations = listOf(Citation(photo, Basis.OBSERVED, 1)))),
+                    AskTurn("What is this?", AskResult.Answered("A pier at dusk [1].", known = true, citations = listOf(Citation(photo, Basis.OBSERVED, 1))), tookMs = 3_200),
                     AskTurn("Where is it?", thought = "A pier and boats, so a harbour. The sign is too small to read."),
                     AskTurn(
                         "Where did I go last summer?",
@@ -378,6 +466,28 @@ private fun AskContentPreview() {
                 askingLabel = R.string.viewer_asking,
                 caution = R.string.viewer_ask_caution,
                 models = AnswerChoices(listOf(AnswerChoice("gemma", "Gemma 4 E2B"), AnswerChoice("claude", "Claude", "Anthropic", listOf("low", "high"))), "claude", "high"),
+                onStop = {},
+            )
+        }
+    }
+}
+
+@IrohacoPreviews
+@Composable
+private fun AskContentLoadingPreview() {
+    IrohacoTheme(dynamicColor = false) {
+        Surface {
+            AskContent(
+                turns = emptyList(),
+                hint = "Ask about your photos",
+                onAsk = {},
+                onOpen = {},
+                onOpenSettings = {},
+                askingLabel = R.string.search_asking,
+                caution = R.string.search_ask_caution,
+                examples = listOf("Fireworks last summer"),
+                load = ModelLoad.LOADING,
+                models = AnswerChoices(listOf(AnswerChoice("gemma", "Gemma 4 E2B")), "gemma"),
             )
         }
     }
