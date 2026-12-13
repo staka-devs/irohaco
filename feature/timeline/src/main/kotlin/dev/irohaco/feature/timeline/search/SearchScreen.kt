@@ -2,6 +2,7 @@ package dev.irohaco.feature.timeline.search
 
 import dev.irohaco.feature.timeline.PlaceChoice
 import dev.irohaco.feature.timeline.PlaceChip
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.AssistChip
 import dev.irohaco.feature.timeline.kindLabel
 import dev.irohaco.feature.timeline.ChoiceChip
@@ -12,6 +13,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
@@ -34,8 +36,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -81,6 +81,7 @@ import dev.irohaco.core.application.SearchMedia
 import dev.irohaco.core.application.SearchResults
 import dev.irohaco.core.application.SpaceChoice
 import dev.irohaco.core.application.QueryReader
+import dev.irohaco.core.application.ChatWithLibrary
 import dev.irohaco.core.application.ReadQuery
 import dev.irohaco.core.application.ShownSources
 import dev.irohaco.core.contracts.CloudAccount
@@ -152,6 +153,8 @@ data class SearchUi(
     val partial: String = "",
     /** What the model thought so far, before the answer. */
     val thought: String = "",
+    /** The answering model is reading the sentence, to set the conditions after the rules' quick reading. */
+    val reading: Boolean = false,
 )
 
 class SearchViewModel(
@@ -165,6 +168,8 @@ class SearchViewModel(
     initial: ReadQuery? = null,
     /** This device and the connected accounts, shared with the Photos tab's side sheet (ADR-0035). */
     private val sources: ShownSources? = null,
+    /** Reads the bar's sentence with the answering model too; null leaves it to the rules. */
+    private val chat: ChatWithLibrary? = null,
 ) : ViewModel() {
     val canAsk = askLibrary != null && similarTo == null
 
@@ -178,6 +183,7 @@ class SearchViewModel(
 
     private var running: Job? = null
     private var asking: Job? = null
+    private var reading: Job? = null
 
     /** Answers the query from the results shown now; a new search drops the answer. */
     fun ask() {
@@ -194,6 +200,8 @@ class SearchViewModel(
 
     init {
         if (similarTo == null) viewModelScope.launch { search.warmUp() }
+        // The model reads every sentence searched here, so it loads with the screen instead of with the first search.
+        if (canAsk) chat?.warmUp()
         if (similarTo != null) change { it }
         initial?.let { read ->
             change {
@@ -229,7 +237,11 @@ class SearchViewModel(
 
     fun showTags(tagIds: Set<String>) = change { it.copy(filters = it.filters.copy(tagIds = tagIds)) }
 
-    /** The dates and the kind the query names become the conditions, which the user can still change (#203). */
+    /**
+     * The dates and the kind the query names become the conditions, which the user can still change (#203). The rules
+     * read them at once; then the answering model reads the sentence, and its dates, kind, place and words replace
+     * the rules' when they differ. A sentence the model takes as a question is answered from the results.
+     */
     fun search(query: String) {
         val read = QueryReader.read(query, ZonedDateTime.now())
         change {
@@ -239,6 +251,24 @@ class SearchViewModel(
                 kind = read.kind ?: it.kind,
                 filters = if (read.fromMs != null) it.filters.copy(fromMs = read.fromMs, untilMs = read.untilMs) else it.filters,
             )
+        }
+        reading?.cancel()
+        val chat = chat?.takeIf { canAsk && query.isNotBlank() } ?: return
+        reading = viewModelScope.launch {
+            _ui.update { it.copy(reading = true) }
+            val model = try {
+                chat.reread(query)
+            } finally {
+                _ui.update { it.copy(reading = false) }
+            } ?: return@launch
+            val read = model.read
+            val now = _ui.value
+            val next = now.copy(rest = read.rest, kind = read.kind, filters = now.filters.copy(fromMs = read.fromMs, untilMs = read.untilMs, place = read.place, area = null))
+            if (next != now) change { next }
+            if (!model.show) {
+                running?.join()
+                ask()
+            }
         }
     }
 
@@ -457,6 +487,8 @@ private fun SearchPage(
                         },
                         trailingIcon = {
                             Row {
+                                // Asking AI freely, beside the bar that also reads sentences with it.
+                                if (onOpenAsk != null) IconButton(onClick = onOpenAsk) { Icon(painterResource(IrohacoIcons.SmartToy), stringResource(R.string.ask_title)) }
                                 IconButton(onClick = { tuning = true }) { Icon(painterResource(IrohacoIcons.Tune), stringResource(R.string.search_options)) }
                                 IconButton(onClick = onOpenSettings) { Icon(painterResource(IrohacoIcons.Settings), stringResource(R.string.timeline_settings)) }
                             }
@@ -475,8 +507,14 @@ private fun SearchPage(
                     )
                 }
             }
-            // Asking AI is a way of its own beside the search, not hidden in the bar.
-            if (onOpenAsk != null && ui.results == null) item(span = { GridItemSpan(maxLineSpan) }) { AskEntry(onOpenAsk) }
+            if (ui.reading) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.s), modifier = Modifier.padding(top = IrohacoSpacing.xs)) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Text(stringResource(R.string.search_reading), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Conditions(
                     ui, spaces, labels, onToggleMeaning, onToggleText, onToggleMemo, onKind, onToggleCompare, onSpace, tags, onDates, onTags,
@@ -854,24 +892,5 @@ private fun SearchResultsPreview() {
 private fun SearchNoIndexPreview() {
     IrohacoTheme(dynamicColor = false) {
         SearchContent(SearchUi(query = "駅", results = SearchResults(emptyList(), emptyList(), meaningUnavailable = true)), emptyList(), {}, {}, {}, {}, {}, {}, {}, {}, {})
-    }
-}
-
-/** The way into the chat with AI, set apart from the search above it. */
-@Composable
-private fun AskEntry(onOpenAsk: () -> Unit) {
-    Card(
-        onClick = onOpenAsk,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-        modifier = Modifier.fillMaxWidth().padding(top = IrohacoSpacing.s),
-    ) {
-        Row(Modifier.padding(IrohacoSpacing.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.m)) {
-            Icon(painterResource(IrohacoIcons.SmartToy), contentDescription = null)
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.ask_title), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.search_ask_entry), style = MaterialTheme.typography.bodyMedium)
-            }
-            Icon(painterResource(IrohacoIcons.ChevronRight), contentDescription = null)
-        }
     }
 }

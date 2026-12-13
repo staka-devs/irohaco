@@ -263,7 +263,7 @@ class MainActivity : ComponentActivity() {
                     onOpenLocationHistory = { onOpenLocationHistory(emptyList()) },
                 )
                 TopLevelDestination.SEARCH -> SearchScreen(
-                    viewModel { SearchViewModel(container.searchMedia, container.manageCollections, askLibrary = container.askLibrary, sources = container.shownSources) },
+                    viewModel { SearchViewModel(container.searchMedia, container.manageCollections, askLibrary = container.askLibrary, sources = container.shownSources, chat = ChatWithLibrary(container.searchMedia, container.askLibrary)) },
                     onOpenMedia = { onOpenMedia(it, null) },
                     onPlayAt = onPlayAt,
                     onOpenSettings = onOpenSettings,

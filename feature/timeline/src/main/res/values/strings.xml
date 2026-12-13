@@ -415,7 +415,7 @@
     <string name="ask_intro">Find photos or ask about them.</string>
     <string name="ask_example_find">Fireworks photos from last summer</string>
     <string name="ask_example_question">Where did I go last summer?</string>
-    <string name="search_ask_entry">Ask in a sentence to find photos or get answers about them.</string>
+    <string name="search_reading">AI is reading your request…</string>
     <string name="ask_found_words">“%1$s”</string>
     <string name="ask_finding">Looking for photos</string>
     <string name="ask_thinking">Thinking</string>
