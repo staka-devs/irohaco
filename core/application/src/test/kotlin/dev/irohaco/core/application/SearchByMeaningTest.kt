@@ -49,6 +49,19 @@ class SearchByMeaningTest {
     }
 
     @Test
+    fun `a search's coverage is of the place shown now, and a space's own is of every place`() = runTest {
+        val place = MutableStateFlow<String?>("cloud")
+        val byPlace = object : VectorSearchStore by store {
+            override suspend fun coverage(spaceId: String, folders: Set<String>?, place: String?) = if (place == "cloud") 0f else if (place == "device") 1f else 0.5f
+        }
+        val search = SearchByMeaning(byPlace, { floatArrayOf(1f) }, modelDigest = "d", place = place)
+        assertEquals(0f, search("海")?.coverage)
+        place.value = "device"
+        assertEquals(1f, search("海")?.coverage)
+        assertEquals(0.5f, search.coverage("a"))
+    }
+
+    @Test
     fun `a space of another model file or no space at all is not searched`() = runTest {
         assertNull(search("海", spaceId = "old"))
         spaces.value = emptyList()

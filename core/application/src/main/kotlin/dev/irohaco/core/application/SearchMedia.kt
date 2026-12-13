@@ -71,6 +71,9 @@ class SearchMedia(
         spaces.map { SpaceChoice(it, if (it.state in BUILDING) meaning.coverage(it.spaceId) else null) }
     }
 
+    /** What the index covers; the coverage in a result is of the target at the time of the search. */
+    val indexTarget: Flow<Set<String>?> get() = meaning.folders
+
     suspend fun setDefault(spaceId: String) = meaning.setDefault(spaceId)
 
     /** Loads the model the query will need, while the user types. */

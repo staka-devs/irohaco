@@ -54,8 +54,12 @@ interface VectorSearchStore {
     /** The share of available photos and videos with a vector of their current revision in [spaceId]. */
     suspend fun coverage(spaceId: String): Float
 
-    /** The same share among the files in [folders] (relative paths), the ones the user indexes; null for every folder. */
-    suspend fun coverage(spaceId: String, folders: Set<String>?): Float = coverage(spaceId)
+    /**
+     * The same share among the files in [folders] (as [IndexSettings.indexFolders]), the ones the user indexes, and on
+     * [place] ([TimelineQuery.DEVICE] or a cloud account's volume id), the one search shows; null for every one.
+     * When [folders] has nothing on [place], all of [place] counts; with no file at all there, nothing is missing (1).
+     */
+    suspend fun coverage(spaceId: String, folders: Set<String>?, place: String? = null): Float = coverage(spaceId)
 
     /** The vector [assetId] has in [spaceId] at its current revision: the photo's, or a video's first frame; null without one. */
     suspend fun vectorOf(spaceId: String, assetId: String): FloatArray?

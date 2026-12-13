@@ -95,6 +95,25 @@ class RoomVectorSearchStoreTest {
     }
 
     @Test
+    fun `coverage counts only the place search shows, within the index's target`() = runTest {
+        setUp()
+        val a = media.ensureSpace("A", spec, "sig-a")
+        build(a, mapOf("a" to floatArrayOf(1f, 0f), "b" to floatArrayOf(0f, 1f)))
+        // The photo not indexed is in a cloud account.
+        sql.execSQL("INSERT INTO storage_volumes(volume_id, provider_volume_name, state, volume_kind) VALUES ('cloud', 'PCLOUD:1', 'ONLINE', 'PCLOUD')")
+        sql.execSQL("UPDATE media_sources SET volume_id = 'cloud', provider_item_id = 'x', media_store_id = NULL WHERE asset_id = 'c'")
+        assertEquals(2f / 3, store.coverage(a))
+        assertEquals(1f, store.coverage(a, null, "device"))
+        assertEquals(0f, store.coverage(a, null, "cloud"))
+        assertEquals(1f, store.coverage(a, setOf("device"), "device"))
+        // The index's target is only the cloud, but the device, indexed before, is what search shows.
+        assertEquals(1f, store.coverage(a, setOf("cloud"), "device"))
+        assertEquals(0f, store.coverage(a, setOf("device"), "cloud"))
+        assertEquals(1f, store.coverage(a, null, "empty"))
+        assertEquals(2f / 3, store.coverage(a, setOf("device", "cloud")))
+    }
+
+    @Test
     fun `a stale space keeps its vectors, loses the default and its open jobs`() = runTest {
         setUp()
         val a = media.ensureSpace("A", spec, "sig-a")
