@@ -41,8 +41,11 @@ import dev.irohaco.core.contracts.VectorSearchStore
 import dev.irohaco.core.domain.GeoPoint
 import dev.irohaco.core.domain.MediaKind
 import java.time.ZoneOffset
+import java.time.ZonedDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertNotNull
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -157,8 +160,9 @@ class AskWithToolsTest {
     )
 
     /** A model on this device that steps through [script] as the remote one does. */
+    private var planReply: String? = null
     private val local = object : AnswerSession {
-        override suspend fun answer(instruction: String, images: List<ByteArray>, question: String, think: Boolean, onText: (String) -> Unit) = error("unused")
+        override suspend fun answer(instruction: String, images: List<ByteArray>, question: String, think: Boolean, onText: (String) -> Unit) = planReply ?: error("unused")
         override suspend fun step(instruction: String, tools: List<AgentTool>, messages: List<AgentMessage>): AgentMessage.Reply {
             seen += messages.toList()
             return script(seen.size)
@@ -187,6 +191,20 @@ class AskWithToolsTest {
     private suspend fun AskLibrary.agreed(question: String, tools: LibraryTools = tools()): AskResult {
         assertIs<AskResult.NeedsConsent>(askWithTools(question, emptyList(), tools)).agree()
         return askWithTools(question, emptyList(), tools)!!
+    }
+
+    @Test
+    fun `the search bar's sentence is read by the model, and with no model it is left to the rules`() = runTest {
+        planReply = """{"words": ["fireworks"], "place": "Nowhere", "from": "2025-06-01", "until": "2025-08-31", "kind": "photo", "show": true}"""
+        val now = { ZonedDateTime.of(2026, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC) }
+        val reading = assertNotNull(ChatWithLibrary(search, library(picked = "g", onDevice = true), now).reread("去年の夏の花火の写真"))
+        assertEquals(true, reading.show)
+        assertEquals(MediaKind.IMAGE, reading.read.kind)
+        assertEquals(ZonedDateTime.of(2025, 6, 1, 0, 0, 0, 0, ZoneOffset.UTC).toInstant().toEpochMilli(), reading.read.fromMs)
+        // A place no photo was taken at stays among the words.
+        assertEquals("Nowhere fireworks", reading.read.rest)
+        assertEquals(null, reading.read.place)
+        assertNull(ChatWithLibrary(search, library(picked = null), now).reread("去年の夏の花火の写真"))
     }
 
     @Test

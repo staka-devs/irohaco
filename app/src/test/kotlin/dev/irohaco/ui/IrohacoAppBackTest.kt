@@ -21,8 +21,8 @@ class IrohacoAppBackTest {
     fun `back from another tab returns to photos, and back on photos leaves the app`() {
         rule.setContent { IrohacoTheme(dynamicColor = false) { IrohacoApp() } }
 
-        rule.onNodeWithText("Search").performClick()
-        rule.onNode(hasText("Search") and isSelected()).assertExists()
+        rule.onNodeWithText("AI").performClick()
+        rule.onNode(hasText("AI") and isSelected()).assertExists()
 
         rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         rule.onNode(hasText("Photos") and isSelected()).assertExists()

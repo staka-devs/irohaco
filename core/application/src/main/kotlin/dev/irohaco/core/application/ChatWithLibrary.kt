@@ -37,6 +37,15 @@ class ChatWithLibrary(
         return Reading(merge(rules, plan), plan.show)
     }
 
+    /**
+     * The search bar's sentence as the answering model reads it, with its place as the library names it, so the bar's
+     * conditions can follow it after the rules' quick reading; null when no model read it.
+     */
+    suspend fun reread(question: String): Reading? {
+        val plan = ask.plan(question, now()) ?: return null
+        return Reading(resolve(merge(QueryReader.read(question, now()), plan)), plan.show)
+    }
+
     /** A request for photos ("去年の夏の花火の写真") is answered with what the search finds, with no model. */
     suspend fun find(read: ReadQuery): Found = lookUpAt(read).let { (resolved, results) -> Found(resolved, results.hits) }
 
@@ -54,13 +63,15 @@ class ChatWithLibrary(
      * one the words name, narrows the files to those taken there, and the words without it are looked for by meaning:
      * "大阪の花火" finds fireworks among the photos of 大阪府. A place no photo was taken at stays among the words.
      */
-    private suspend fun lookUpAt(read: ReadQuery): Pair<ReadQuery, SearchResults> {
+    private suspend fun lookUpAt(read: ReadQuery): Pair<ReadQuery, SearchResults> =
+        resolve(read).let { it to search(it.rest, kind = it.kind, filters = SearchFilters(it.fromMs, it.untilMs, place = it.place)) }
+
+    private suspend fun resolve(read: ReadQuery): ReadQuery {
         val asked = read.place?.let { search.placeNamed(it) }
         val place = asked ?: if (read.place == null) search.placeNamed(read.rest) else null
         val text = if (read.place != null && asked == null) "${read.place} ${read.rest}".trim() else read.rest
         val words = place?.let { SearchPlaces.without(text, it.trimEnd(*SearchPlaces.SUFFIXES)) }?.takeIf { it.isNotBlank() } ?: text
-        val resolved = read.copy(rest = words, place = place)
-        return resolved to search(words, kind = read.kind, filters = SearchFilters(read.fromMs, read.untilMs, place = place))
+        return read.copy(rest = words, place = place)
     }
 
     internal companion object {

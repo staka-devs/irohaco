@@ -70,6 +70,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -181,6 +182,8 @@ fun TimelineScreen(
     onOpenMedia: (assetId: String) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenMap: () -> Unit = {},
+    /** Opens the search over this gallery; null keeps the plain title. */
+    onSearch: (() -> Unit)? = null,
     /** Opens the places from the location history for the picked photos (#213). */
     onPlace: (assetIds: List<String>) -> Unit = {},
 ) {
@@ -327,6 +330,7 @@ fun TimelineScreen(
         onOpenMedia = onOpenMedia,
         onOpenSettings = onOpenSettings,
         onOpenMap = onOpenMap,
+        onSearch = onSearch,
         onPlace = { items ->
             viewModel.clearSelection()
             onPlace(items.map { it.assetId })
@@ -450,6 +454,7 @@ internal fun TimelineContent(
     onOpenMedia: (String) -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenMap: () -> Unit = {},
+    onSearch: (() -> Unit)? = null,
     selection: Map<String, TimelineItem> = emptyMap(),
     onToggle: (TimelineItem) -> Unit = {},
     onSelectRange: (Map<String, TimelineItem>) -> Unit = {},
@@ -532,7 +537,28 @@ internal fun TimelineContent(
                         return@Scaffold
                     }
                     TopAppBar(
-                        title = { Text(stringResource(R.string.timeline_title)) },
+                        // The search sits on the gallery as a bar to tap, and opens over it with the results.
+                        title = {
+                            if (onSearch == null) {
+                                Text(stringResource(R.string.timeline_title))
+                            } else {
+                                Surface(
+                                    onClick = onSearch,
+                                    shape = SearchBarDefaults.inputFieldShape,
+                                    color = SearchBarDefaults.colors().containerColor,
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = IrohacoSpacing.l)) {
+                                        Text(
+                                            stringResource(R.string.search_placeholder),
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        },
                         scrollBehavior = scrollBehavior,
                         navigationIcon = {
                             IconButton(onClick = { drawerScope.launch { drawer.open() } }) {
@@ -540,17 +566,16 @@ internal fun TimelineContent(
                             }
                         },
                         actions = {
-                            IconButton(onClick = onOpenSettings) {
-                                Icon(painterResource(IrohacoIcons.Settings), stringResource(R.string.timeline_settings))
-                            }
                             if (!noAccess) {
                                 IconButton(onClick = { sorting = true }) { Icon(painterResource(IrohacoIcons.Sort), stringResource(R.string.timeline_sort_title)) }
-                                // Pinch changes the columns; the menu keeps a way without gestures, as for TalkBack (M1-30).
-                                var menu by remember { mutableStateOf(false) }
-                                IconButton(onClick = { menu = true }) {
-                                    Icon(painterResource(IrohacoIcons.MoreVert), stringResource(R.string.timeline_more))
-                                }
-                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            }
+                            // Pinch changes the columns; the menu keeps a way without gestures, as for TalkBack (M1-30).
+                            var menu by remember { mutableStateOf(false) }
+                            IconButton(onClick = { menu = true }) {
+                                Icon(painterResource(IrohacoIcons.MoreVert), stringResource(R.string.timeline_more))
+                            }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                if (!noAccess) {
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.viewer_show_on_map)) },
                                         leadingIcon = { Icon(painterResource(IrohacoIcons.Map), null) },
@@ -558,6 +583,11 @@ internal fun TimelineContent(
                                     )
                                     ColumnsSlider(columns, range, onColumns)
                                 }
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.timeline_settings)) },
+                                    leadingIcon = { Icon(painterResource(IrohacoIcons.Settings), null) },
+                                    onClick = { menu = false; onOpenSettings() },
+                                )
                             }
                         },
                     )
@@ -1455,7 +1485,7 @@ private val previewItems = (0 until 9).map { i ->
 private fun TimelinePreview() {
     IrohacoTheme(dynamicColor = false) {
         val cells = flowOf(PagingData.from(previewItems).withDateHeaders(ZoneOffset.UTC)).collectAsLazyPagingItems()
-        TimelineContent(MediaLibraryAccess(LibraryAccess.SELECTED, LibraryAccess.FULL), cells, {}, {})
+        TimelineContent(MediaLibraryAccess(LibraryAccess.SELECTED, LibraryAccess.FULL), cells, {}, {}, onSearch = {})
     }
 }
 

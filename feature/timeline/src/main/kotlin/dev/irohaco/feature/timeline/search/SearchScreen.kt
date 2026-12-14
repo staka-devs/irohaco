@@ -2,6 +2,7 @@ package dev.irohaco.feature.timeline.search
 
 import dev.irohaco.feature.timeline.PlaceChoice
 import dev.irohaco.feature.timeline.PlaceChip
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.AssistChip
 import dev.irohaco.feature.timeline.kindLabel
 import dev.irohaco.feature.timeline.ChoiceChip
@@ -12,6 +13,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
@@ -34,8 +36,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -81,10 +81,13 @@ import dev.irohaco.core.application.SearchMedia
 import dev.irohaco.core.application.SearchResults
 import dev.irohaco.core.application.SpaceChoice
 import dev.irohaco.core.application.QueryReader
+import dev.irohaco.core.application.ChatWithLibrary
 import dev.irohaco.core.application.ReadQuery
 import dev.irohaco.core.application.ShownSources
 import dev.irohaco.core.contracts.CloudAccount
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
@@ -152,6 +155,8 @@ data class SearchUi(
     val partial: String = "",
     /** What the model thought so far, before the answer. */
     val thought: String = "",
+    /** The answering model is reading the sentence, to set the conditions after the rules' quick reading. */
+    val reading: Boolean = false,
 )
 
 class SearchViewModel(
@@ -165,6 +170,8 @@ class SearchViewModel(
     initial: ReadQuery? = null,
     /** This device and the connected accounts, shared with the Photos tab's side sheet (ADR-0035). */
     private val sources: ShownSources? = null,
+    /** Reads the bar's sentence with the answering model too; null leaves it to the rules. */
+    private val chat: ChatWithLibrary? = null,
 ) : ViewModel() {
     val canAsk = askLibrary != null && similarTo == null
 
@@ -178,6 +185,7 @@ class SearchViewModel(
 
     private var running: Job? = null
     private var asking: Job? = null
+    private var reading: Job? = null
 
     /** Answers the query from the results shown now; a new search drops the answer. */
     fun ask() {
@@ -194,6 +202,8 @@ class SearchViewModel(
 
     init {
         if (similarTo == null) viewModelScope.launch { search.warmUp() }
+        // The model reads every sentence searched here, so it loads with the screen instead of with the first search.
+        if (canAsk) chat?.warmUp()
         if (similarTo != null) change { it }
         initial?.let { read ->
             change {
@@ -229,7 +239,11 @@ class SearchViewModel(
 
     fun showTags(tagIds: Set<String>) = change { it.copy(filters = it.filters.copy(tagIds = tagIds)) }
 
-    /** The dates and the kind the query names become the conditions, which the user can still change (#203). */
+    /**
+     * The dates and the kind the query names become the conditions, which the user can still change (#203). The rules
+     * read them at once; then the answering model reads the sentence, and its dates, kind, place and words replace
+     * the rules' when they differ. A sentence the model takes as a question is answered from the results.
+     */
     fun search(query: String) {
         val read = QueryReader.read(query, ZonedDateTime.now())
         change {
@@ -239,6 +253,24 @@ class SearchViewModel(
                 kind = read.kind ?: it.kind,
                 filters = if (read.fromMs != null) it.filters.copy(fromMs = read.fromMs, untilMs = read.untilMs) else it.filters,
             )
+        }
+        reading?.cancel()
+        val chat = chat?.takeIf { canAsk && query.isNotBlank() } ?: return
+        reading = viewModelScope.launch {
+            _ui.update { it.copy(reading = true) }
+            val model = try {
+                chat.reread(query)
+            } finally {
+                _ui.update { it.copy(reading = false) }
+            } ?: return@launch
+            val read = model.read
+            val now = _ui.value
+            val next = now.copy(rest = read.rest, kind = read.kind, filters = now.filters.copy(fromMs = read.fromMs, untilMs = read.untilMs, place = read.place, area = null))
+            if (next != now) change { next }
+            if (!model.show) {
+                running?.join()
+                ask()
+            }
         }
     }
 
@@ -303,8 +335,11 @@ fun SearchScreen(
     onOpenSettings: () -> Unit,
     /** Set for the "similar photos" page, which has a way back instead of a search bar. */
     onBack: (() -> Unit)? = null,
-    /** Opens the screen to ask AI freely (#202); null hides its button. */
-    onOpenAsk: (() -> Unit)? = null,
+    /**
+     * Set when opened from the gallery's bar: the field takes the keyboard at once, and a way back to the gallery
+     * stands where the place picker and the settings were, which the gallery has.
+     */
+    onClose: (() -> Unit)? = null,
     /** Set when opened from a chat's question: the bar keeps its search and gets a way back to the chat. */
     onBackToChat: (() -> Unit)? = null,
 ) {
@@ -337,7 +372,7 @@ fun SearchScreen(
         onOpen = { hit -> hit.timestampMs?.let { onPlayAt(hit.item.assetId, it) } ?: onOpenMedia(hit.item.assetId) },
         onOpenSettings = onOpenSettings,
         onAsk = if (viewModel.canAsk) viewModel::ask else null,
-        onOpenAsk = onOpenAsk,
+        onClose = onClose,
     )
 }
 
@@ -367,7 +402,7 @@ internal fun SearchContent(
     placeCounts: suspend () -> Map<String, Int> = { emptyMap() },
     onBack: (() -> Unit)? = null,
     onAsk: (() -> Unit)? = null,
-    onOpenAsk: (() -> Unit)? = null,
+    onClose: (() -> Unit)? = null,
     onBackToChat: (() -> Unit)? = null,
     accounts: List<CloudAccount> = emptyList(),
     hiddenSources: Set<String> = emptySet(),
@@ -389,7 +424,7 @@ internal fun SearchContent(
     ) {
         SearchPage(
             ui, spaces, onSearch, onToggleMeaning, onToggleText, onToggleMemo, onKind, onToggleCompare, onSpace, onOpen, onOpenSettings, tags,
-            onDates, onTags, onToggleInferredPlaces, onPlace, placeCounts, onBack, onAsk, onOpenAsk, onBackToChat,
+            onDates, onTags, onToggleInferredPlaces, onPlace, placeCounts, onBack, onAsk, onClose, onBackToChat,
             onOpenSources = { drawerScope.launch { drawer.open() } },
         )
     }
@@ -417,11 +452,15 @@ private fun SearchPage(
     placeCounts: suspend () -> Map<String, Int>,
     onBack: (() -> Unit)?,
     onAsk: (() -> Unit)?,
-    onOpenAsk: (() -> Unit)?,
+    onClose: (() -> Unit)?,
     onBackToChat: (() -> Unit)?,
     onOpenSources: () -> Unit,
 ) {
     val text = rememberTextFieldState(ui.query)
+    val focus = remember { FocusRequester() }
+    BackHandler(enabled = onClose != null) { onClose?.invoke() }
+    // Opened from the gallery's bar to type in it, so the keyboard comes up without a second tap.
+    LaunchedEffect(Unit) { if (onClose != null && ui.query.isEmpty()) focus.requestFocus() }
     var tuning by rememberSaveable { mutableStateOf(false) }
     // The query arrives after the first frame when the page opens with one, so the field takes it up then.
     LaunchedEffect(ui.query) { if (text.text.isEmpty() && ui.query.isNotEmpty()) text.setTextAndPlaceCursorAtEnd(ui.query) }
@@ -442,23 +481,23 @@ private fun SearchPage(
                 // A field shaped like a search bar, not a SearchBar: the results show below it on this screen, and a
                 // collapsed SearchBar keeps the keyboard away until it expands to a full-screen bar of its own.
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // The place picker sits outside the field, as menus beside a search bar usually do.
-                    IconButton(onClick = onOpenSources) { Icon(painterResource(IrohacoIcons.Menu), stringResource(R.string.timeline_sources_open)) }
+                    // The place picker and the settings sit outside the field, as menus beside a search bar usually do.
+                    if (onClose != null) {
+                        IconButton(onClick = onClose) { Icon(painterResource(IrohacoIcons.ArrowBack), stringResource(R.string.search_close)) }
+                    } else {
+                        IconButton(onClick = onOpenSources) { Icon(painterResource(IrohacoIcons.Menu), stringResource(R.string.timeline_sources_open)) }
+                    }
                     TextField(
                         state = text,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).focusRequester(focus),
                         placeholder = { Text(stringResource(R.string.search_placeholder)) },
-                        leadingIcon = {
-                            if (onBackToChat != null) {
-                                IconButton(onClick = onBackToChat) { Icon(painterResource(IrohacoIcons.ArrowBack), stringResource(R.string.search_back_to_chat)) }
-                            } else {
-                                Icon(painterResource(IrohacoIcons.Search), null)
-                            }
+                        // No search mark: the field's place and hint say what it is, and the sentence gets the room.
+                        leadingIcon = onBackToChat?.let { back ->
+                            { IconButton(onClick = back) { Icon(painterResource(IrohacoIcons.ArrowBack), stringResource(R.string.search_back_to_chat)) } }
                         },
                         trailingIcon = {
                             Row {
                                 IconButton(onClick = { tuning = true }) { Icon(painterResource(IrohacoIcons.Tune), stringResource(R.string.search_options)) }
-                                IconButton(onClick = onOpenSettings) { Icon(painterResource(IrohacoIcons.Settings), stringResource(R.string.timeline_settings)) }
                             }
                         },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -473,10 +512,18 @@ private fun SearchPage(
                             disabledIndicatorColor = Color.Transparent,
                         ),
                     )
+                    // Outside the field like the place picker, so the field keeps room for the sentence.
+                    if (onClose == null) IconButton(onClick = onOpenSettings) { Icon(painterResource(IrohacoIcons.Settings), stringResource(R.string.timeline_settings)) }
                 }
             }
-            // Asking AI is a way of its own beside the search, not hidden in the bar.
-            if (onOpenAsk != null && ui.results == null) item(span = { GridItemSpan(maxLineSpan) }) { AskEntry(onOpenAsk) }
+            if (ui.reading) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.s), modifier = Modifier.padding(top = IrohacoSpacing.xs)) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Text(stringResource(R.string.search_reading), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Conditions(
                     ui, spaces, labels, onToggleMeaning, onToggleText, onToggleMemo, onKind, onToggleCompare, onSpace, tags, onDates, onTags,
@@ -836,6 +883,18 @@ private val previewHits = listOf(
 
 @IrohacoPreviews
 @Composable
+private fun SearchReadingPreview() {
+    val spaces = listOf(SpaceChoice(previewSpace("a", SpaceState.READY, isDefault = true), null))
+    IrohacoTheme(dynamicColor = false) {
+        SearchContent(
+            SearchUi(query = "去年の夏の花火の写真", rest = "花火", kind = MediaKind.IMAGE, reading = true, results = SearchResults(previewHits, spaces, meaningUnavailable = false)),
+            spaces, {}, {}, {}, {}, {}, {}, {}, {}, {}, onClose = {},
+        )
+    }
+}
+
+@IrohacoPreviews
+@Composable
 private fun SearchResultsPreview() {
     val spaces = listOf(
         SpaceChoice(previewSpace("a", SpaceState.READY, isDefault = true), null),
@@ -854,24 +913,5 @@ private fun SearchResultsPreview() {
 private fun SearchNoIndexPreview() {
     IrohacoTheme(dynamicColor = false) {
         SearchContent(SearchUi(query = "駅", results = SearchResults(emptyList(), emptyList(), meaningUnavailable = true)), emptyList(), {}, {}, {}, {}, {}, {}, {}, {}, {})
-    }
-}
-
-/** The way into the chat with AI, set apart from the search above it. */
-@Composable
-private fun AskEntry(onOpenAsk: () -> Unit) {
-    Card(
-        onClick = onOpenAsk,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-        modifier = Modifier.fillMaxWidth().padding(top = IrohacoSpacing.s),
-    ) {
-        Row(Modifier.padding(IrohacoSpacing.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.m)) {
-            Icon(painterResource(IrohacoIcons.SmartToy), contentDescription = null)
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.ask_title), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.search_ask_entry), style = MaterialTheme.typography.bodyMedium)
-            }
-            Icon(painterResource(IrohacoIcons.ChevronRight), contentDescription = null)
-        }
     }
 }
