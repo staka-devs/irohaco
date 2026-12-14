@@ -874,6 +874,18 @@ private val previewHits = listOf(
 
 @IrohacoPreviews
 @Composable
+private fun SearchReadingPreview() {
+    val spaces = listOf(SpaceChoice(previewSpace("a", SpaceState.READY, isDefault = true), null))
+    IrohacoTheme(dynamicColor = false) {
+        SearchContent(
+            SearchUi(query = "去年の夏の花火の写真", rest = "花火", kind = MediaKind.IMAGE, reading = true, results = SearchResults(previewHits, spaces, meaningUnavailable = false)),
+            spaces, {}, {}, {}, {}, {}, {}, {}, {}, {}, onOpenAsk = {},
+        )
+    }
+}
+
+@IrohacoPreviews
+@Composable
 private fun SearchResultsPreview() {
     val spaces = listOf(
         SpaceChoice(previewSpace("a", SpaceState.READY, isDefault = true), null),
