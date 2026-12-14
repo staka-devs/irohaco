@@ -342,15 +342,15 @@ internal fun ModelPicker(models: AnswerChoices, onChoose: (String) -> Unit, onEf
         colors = ButtonDefaults.textButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         modifier = Modifier.heightIn(min = 32.dp),
     ) {
-        if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        if (loading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
         else current?.let { ModelMark(it.name, it.id, service = it.service) }
         Text(
             current?.name ?: stringResource(R.string.ask_model_choose),
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.padding(horizontal = IrohacoSpacing.s),
         )
-        models.effort?.let { Text(effortLabel(it), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = IrohacoSpacing.xs)) }
-        Icon(painterResource(IrohacoIcons.ExpandMore), contentDescription = stringResource(R.string.ask_model_choose))
+        models.effort?.let { Text(effortLabel(it), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = IrohacoSpacing.xs)) }
+        Icon(painterResource(IrohacoIcons.ExpandMore), contentDescription = stringResource(R.string.ask_model_choose), modifier = Modifier.size(18.dp))
     }
     if (open) IrohacoBottomSheet(onDismiss = { open = false }) { ModelList(models, onChoose, onEffort) }
 }
