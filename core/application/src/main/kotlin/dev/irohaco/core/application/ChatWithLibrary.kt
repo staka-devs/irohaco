@@ -27,7 +27,7 @@ class ChatWithLibrary(
 
     /**
      * Reads [question] with the answering model, in any language, so the search gets fitting words instead of the
-     * question's own ("去年の夏はどこに行った？" searches for trips in last summer). Right after photos were found, the
+     * question's own ("去年の夏の花火を見せて" searches for 花火 in last summer). Right after photos were found, the
      * model gets that search too, so "一昨年は？" or "動画は？" changes it. Without a model the fixed rules read it.
      */
     suspend fun read(question: String, earlier: Found? = null): Reading {

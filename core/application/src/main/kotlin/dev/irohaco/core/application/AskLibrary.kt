@@ -102,13 +102,14 @@ const val PLAN_INSTRUCTION =
     """You turn a message about the user's own photos and videos into a search of them. Reply with one JSON
 object and nothing else:
 {"words": [a few words for what the photos show, in the language of the message; leave out question words, dates,
-places and words such as photo or video; when the message names nothing to look for, words for photos that would
-answer it, such as travel and sightseeing for "where did I go?"],
+places and words such as photo or video; none when the message names nothing to look for, as in "where did I go?",
+which the answer shows on a map],
  "place": a place the message names, or null,
  "from": the first day it means as "YYYY-MM-DD", or null,
  "until": the last day it means as "YYYY-MM-DD", or null,
  "kind": "photo", "video" or "any",
- "show": true when the user wants to see photos, false when the user asks something to be answered}
+ "show": true when the user wants to see photos, false when the user asks something to be answered, as with where,
+ when or what}
 When a previous search is given and the message only changes it, such as "and the year before?" or "videos?", keep
 what it does not change."""
 
