@@ -58,6 +58,10 @@ class LibraryTools(
 
     val seen = mutableListOf<SearchHit>()
 
+    /** The period the model last asked to show on the map, from and until in ms; null until it calls [MAP]. */
+    var map: Pair<Long, Long>? = null
+        private set
+
     private fun number(hit: SearchHit): Int {
         val at = seen.indexOfFirst { it.item.assetId == hit.item.assetId && it.timestampMs == hit.timestampMs }
         return if (at >= 0) at + 1 else seen.also { it += hit }.size
@@ -69,6 +73,7 @@ class LibraryTools(
         AgentTool(DATES, "Count the photos and videos by day, month or year.", SCHEMA_DATES),
         AgentTool(DETAILS, "Everything known about up to 4 files found before, by their numbers: place, tags, albums, the user's memos and the text read in them in full.", SCHEMA_LOOK),
         AgentTool(LOOK, "Look at up to 4 photos or video scenes found before, by their numbers.", SCHEMA_LOOK),
+        AgentTool(MAP, "Show the user a map of where their photos and videos in a period were taken. It opens when you answer.", SCHEMA_MAP),
     )
 
     suspend fun run(call: ToolCall, remote: Boolean): Output {
@@ -79,6 +84,7 @@ class LibraryTools(
             DATES -> summarizeDates(a)
             DETAILS -> details(a, remote)
             LOOK -> lookAt(a)
+            MAP -> showMap(a)
             else -> Output(ToolStep(call.name, "", null), setOf(EgressPayload.QUERY_TEXT), emptySet()) { _, _ -> "There is no tool named ${call.name}." to emptyList() }
         }
     }
@@ -252,6 +258,19 @@ class LibraryTools(
         }
     }
 
+    private fun showMap(a: Map<String, Any?>): Output {
+        val f = filter(a)
+        val from = f.fromMs
+        val until = f.untilMs
+        val text = if (from != null && until != null) {
+            map = from to until
+            "The map of ${span(f)} opens for the user when you answer. Answer in words too."
+        } else {
+            "Give both from and until."
+        }
+        return Output(ToolStep(MAP, span(f).orEmpty(), null), setOf(EgressPayload.QUERY_TEXT), emptySet()) { _, _ -> text to emptyList() }
+    }
+
     private fun date(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
 
     companion object {
@@ -260,6 +279,7 @@ class LibraryTools(
         const val DATES = "summarize_dates"
         const val LOOK = "look_at"
         const val DETAILS = "get_details"
+        const val MAP = "show_map"
 
         private const val MAX_SHOWN = 20
         private const val MAX_LOOK = 4
@@ -286,6 +306,10 @@ class LibraryTools(
 
         private const val SCHEMA_DATES = """{"type": "object", "properties": {$FILTER_PROPS,
 "unit": {"type": "string", "enum": ["day", "month", "year"]}}}"""
+
+        private const val SCHEMA_MAP = """{"type": "object", "properties": {
+"from": {"type": "string", "description": "First day, YYYY-MM-DD"},
+"until": {"type": "string", "description": "Last day, YYYY-MM-DD"}}, "required": ["from", "until"]}"""
 
         private const val SCHEMA_LOOK = """{"type": "object", "properties": {"numbers": {"type": "array", "items": {"type": "integer"}, "description": "Numbers [n] from earlier results"}}, "required": ["numbers"]}"""
     }

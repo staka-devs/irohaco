@@ -66,6 +66,8 @@ sealed interface AskResult {
         val thought: String = "",
         /** The tools the model called to find it out, in order (ADR-0034). */
         val steps: List<ToolStep> = emptyList(),
+        /** The period the model opened the map of (show_map), from and until in ms; null when it did not. */
+        val map: Pair<Long, Long>? = null,
     ) : AskResult
 
     /** No answer model is installed; Settings > AI downloads one. */
@@ -436,7 +438,7 @@ class AskLibrary(
             messages += AgentMessage.Results(if (last) results.map { it.copy(text = it.text + "\n(No more tools can be called; answer now from what you have.)") } else results)
             reply = step(messages)
         }
-        return parseAnswer(reply.text, tools.seen).copy(steps = steps)
+        return parseAnswer(reply.text, tools.seen).copy(steps = steps, map = tools.map)
     }
 
     suspend fun release() {
@@ -508,7 +510,8 @@ class AskLibrary(
 
         const val TOOL_INSTRUCTION =
             """You answer questions about the user's own photos and videos. Find out with the tools before you answer: search,
-count by place or by date, and look at the photos when what they show matters. Search again with other words, dates
+count by place or by date, and look at the photos when what they show matters. When the user asks where they went or
+were in a period, also call show_map with that period, so the user sees the places on the map. Search again with other words, dates
 or places when a search finds nothing useful. Each file the tools return has a number [n]. Use only what the tools
 returned. Do not make up names, places or dates. When you know enough, reply in the language of the question, in
 exactly this form:

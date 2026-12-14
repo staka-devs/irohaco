@@ -35,6 +35,12 @@ class ChatWithLibraryTest {
     }
 
     @Test
+    fun `the rules' dates stay when the model gave none`() {
+        val rules = ReadQuery("どこ 行った", 1L, 2L)
+        assertEquals(ReadQuery("去年 夏 どこ 行った", 1L, 2L), ChatWithLibrary.merge(rules, SearchPlan("去年 夏 どこ 行った", null, null, null, show = true)))
+    }
+
+    @Test
     fun `a first question is answered from the search alone`() {
         assertEquals(listOf("x", "y"), ChatWithLibrary.sources(listOf(hit("x"), hit("y")), emptyList()).map { it.item.assetId })
     }

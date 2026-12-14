@@ -34,7 +34,8 @@ class ChatWithLibrary(
         val rules = QueryReader.read(question, now())
         val plan = ask.plan(question, now(), earlier?.read)
             ?: return follow(question, rules, earlier?.read)?.let { Reading(it, show = true) } ?: Reading(rules, QueryReader.asksForMedia(question))
-        return Reading(merge(rules, plan), plan.show)
+        // A question word asks for an answer in words, though a small model may read it as a request for photos.
+        return Reading(merge(rules, plan), plan.show && !QueryReader.isQuestion(question))
     }
 
     /**
@@ -81,10 +82,11 @@ class ChatWithLibrary(
         // The numbers in an earlier answer point at that answer's sources, not this one's.
         private val CITATION = Regex("""\s*\[\d+]""")
 
-        /** The model's reading; only when it gave no words does the search fall back on the rules' words. */
+        /** The model's reading; only when it gave no words, or no dates, does the search fall back on the rules' own. */
         fun merge(rules: ReadQuery, plan: SearchPlan): ReadQuery {
             val words = plan.words.takeIf { it.isNotBlank() }
-            return ReadQuery(words ?: rules.rest, plan.fromMs, plan.untilMs, plan.kind, hasWords = words != null || rules.hasWords, place = plan.place)
+            val dates = if (plan.fromMs != null || plan.untilMs != null) plan.fromMs to plan.untilMs else rules.fromMs to rules.untilMs
+            return ReadQuery(words ?: rules.rest, dates.first, dates.second, plan.kind, hasWords = words != null || rules.hasWords, place = plan.place)
         }
 
         /** The last search with the dates or kind [read] names put in its place; null unless [question] is only that. */

@@ -217,8 +217,10 @@ internal fun AskContent(
                                 }
                             }
                             // "Where did I go last summer?" is best answered by the map of that summer.
-                            val from = read.fromMs
-                            val until = read.untilMs
+                            // The period the model showed on the map, else the one the question names.
+                            val shown = (turn.answer as? AskResult.Answered)?.map
+                            val from = shown?.first ?: read.fromMs
+                            val until = shown?.second ?: read.untilMs
                             if (onShowMap != null && from != null && until != null) {
                                 TextButton(onClick = { onShowMap(from, until) }) {
                                     Icon(painterResource(IrohacoIcons.Map), contentDescription = null)

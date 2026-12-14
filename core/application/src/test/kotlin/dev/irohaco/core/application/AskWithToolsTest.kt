@@ -90,7 +90,7 @@ class AskWithToolsTest {
         override suspend fun createAlbum(title: String) = ""
         override suspend fun addToAlbum(albumId: String, assetIds: List<String>) = Unit
     }
-    private val search = SearchMedia(SearchByMeaning(vectors, embedText = { floatArrayOf(1f) }, modelDigest = "d"), SearchText(texts), { ids, _ -> catalog.filter { it.assetId in ids } }, { it })
+    private val search = SearchMedia(SearchByMeaning(vectors, embedText = { floatArrayOf(1f) }, modelDigest = "d"), SearchText(texts), { ids, _, _ -> catalog.filter { it.assetId in ids } }, { it })
     private val timeline = object : TimelineReader {
         override suspend fun count(query: TimelineQuery) = page(query, 0, Int.MAX_VALUE).size
         override suspend fun page(query: TimelineQuery, offset: Int, limit: Int) =
@@ -254,6 +254,20 @@ class AskWithToolsTest {
 
         val result = assertIs<AgentMessage.Results>(seen[1].last()).results.single().text
         assertTrue("2 files" in result && "Naha: 2 files" in result, result)
+    }
+
+    @Test
+    fun `the map the model shows comes with its answer, its last day included`() = runTest {
+        script = { step ->
+            if (step == 1) AgentMessage.Reply("", listOf(call(1, LibraryTools.MAP, "from" to "2025-06-01", "until" to "2025-08-31")), "[]")
+            else AgentMessage.Reply("ANSWER: Naha.\nKNOWN: yes", emptyList(), "[]")
+        }
+        val answer = assertIs<AskResult.Answered>(library().agreed("Where did I go last summer?"))
+
+        val june = java.time.LocalDate.of(2025, 6, 1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val september = java.time.LocalDate.of(2025, 9, 1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        assertEquals(june to september, answer.map)
+        assertEquals(LibraryTools.MAP, answer.steps.single().tool)
     }
 
     @Test
