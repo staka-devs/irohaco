@@ -566,17 +566,16 @@ internal fun TimelineContent(
                             }
                         },
                         actions = {
-                            IconButton(onClick = onOpenSettings) {
-                                Icon(painterResource(IrohacoIcons.Settings), stringResource(R.string.timeline_settings))
-                            }
                             if (!noAccess) {
                                 IconButton(onClick = { sorting = true }) { Icon(painterResource(IrohacoIcons.Sort), stringResource(R.string.timeline_sort_title)) }
-                                // Pinch changes the columns; the menu keeps a way without gestures, as for TalkBack (M1-30).
-                                var menu by remember { mutableStateOf(false) }
-                                IconButton(onClick = { menu = true }) {
-                                    Icon(painterResource(IrohacoIcons.MoreVert), stringResource(R.string.timeline_more))
-                                }
-                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            }
+                            // Pinch changes the columns; the menu keeps a way without gestures, as for TalkBack (M1-30).
+                            var menu by remember { mutableStateOf(false) }
+                            IconButton(onClick = { menu = true }) {
+                                Icon(painterResource(IrohacoIcons.MoreVert), stringResource(R.string.timeline_more))
+                            }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                if (!noAccess) {
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.viewer_show_on_map)) },
                                         leadingIcon = { Icon(painterResource(IrohacoIcons.Map), null) },
@@ -584,6 +583,11 @@ internal fun TimelineContent(
                                     )
                                     ColumnsSlider(columns, range, onColumns)
                                 }
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.timeline_settings)) },
+                                    leadingIcon = { Icon(painterResource(IrohacoIcons.Settings), null) },
+                                    onClick = { menu = false; onOpenSettings() },
+                                )
                             }
                         },
                     )
