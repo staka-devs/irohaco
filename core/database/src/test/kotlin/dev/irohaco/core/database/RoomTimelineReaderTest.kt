@@ -68,6 +68,26 @@ class RoomTimelineReaderTest {
     }
 
     @Test
+    fun `on this day lists the same day of earlier years, not today or other days`() = runTest {
+        val today = java.time.LocalDate.now()
+        fun noon(day: java.time.LocalDate) = day.atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        RoomCatalogStore(db).apply(
+            CatalogChanges(
+                observedAtMs = 1,
+                newVolumes = listOf(CatalogVolume("v1", "external_primary", null, null)),
+                newAssets = listOf(
+                    asset("lastYear", id = 1, taken = noon(today.minusYears(1)), modified = 1),
+                    asset("twoYears", id = 2, taken = noon(today.minusYears(2)), modified = 1),
+                    asset("otherDay", id = 3, taken = noon(today.minusYears(1).minusDays(3)), modified = 1),
+                    asset("today", id = 4, taken = noon(today), modified = 1),
+                ),
+            ),
+        )
+        val query = TimelineQuery(onThisDay = java.time.MonthDay.from(today))
+        assertEquals(listOf("lastYear", "twoYears"), reader.page(query, 0, 10).map { it.assetId })
+    }
+
+    @Test
     fun `sorts by name or size in either direction and filters by kind`() = runTest {
         RoomCatalogStore(db).apply(
             CatalogChanges(

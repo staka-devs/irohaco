@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,8 +52,6 @@ import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.DateRangePickerState
-import androidx.compose.ui.res.pluralStringResource
-import java.time.LocalDate
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextButton
@@ -705,6 +705,8 @@ internal fun DateRangeDialog(
     onDismiss: () -> Unit,
     /** Takes the dates off; offered only while some are set. */
     onClear: (() -> Unit)? = null,
+    /** Lists this day in every earlier year; null where only a range can be set. */
+    onThisDay: (() -> Unit)? = null,
     onPick: (Long, Long) -> Unit,
 ) {
     val zone = ZoneId.systemDefault()
@@ -731,33 +733,23 @@ internal fun DateRangeDialog(
             }
         },
     ) {
-        // A day N years back, as photos from this day in past years are often looked for.
-        YearsAgo { years ->
-            val day = LocalDate.now(zone).minusYears(years.toLong())
-            onPick(day.atStartOfDay(zone).toInstant().toEpochMilli(), day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
-        }
+        // Photos from this day in past years are often looked for, so one tap lists them all.
+        if (onThisDay != null) OnThisDayButton(onThisDay)
         DateRangePicker(state, modifier = Modifier.heightIn(max = 520.dp), headline = { RangeHeadline(state) })
     }
 }
 
-/** Buttons for this day one to five years ago. */
+/** Lists this day in every earlier year. */
 @Composable
-private fun YearsAgo(onPick: (Int) -> Unit) {
-    Row(
-        Modifier.horizontalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.s),
-    ) {
-        (1..5).forEach { years ->
-            SuggestionChip(onClick = { onPick(years) }, label = { Text(pluralStringResource(R.plurals.search_years_ago, years, years)) })
-        }
-    }
+private fun OnThisDayButton(onClick: () -> Unit) {
+    SuggestionChip(onClick = onClick, label = { Text(stringResource(R.string.search_on_this_day)) }, modifier = Modifier.padding(start = 24.dp, top = 16.dp))
 }
 
 /**
  * The picked days, smaller than the picker's own headline, which breaks the end date in two in a dialog.
- * Each date is one piece that never breaks, so a long range wraps only between the two dates.
+ * A range is the start, a tilde and the end on lines of their own, so a date never breaks.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RangeHeadline(state: DateRangePickerState) {
     // In the screen's language, as the picker's own text is.
@@ -766,10 +758,12 @@ private fun RangeHeadline(state: DateRangePickerState) {
     fun date(ms: Long) = formatter.format(Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate())
     val dates = listOfNotNull(state.selectedStartDateMillis, state.selectedEndDateMillis).map(::date).distinct()
     // Lined up with the picker's title above it.
-    FlowRow(Modifier.padding(start = 64.dp, end = 12.dp, bottom = 12.dp)) {
-        if (dates.isEmpty()) Text(stringResource(R.string.search_dates), style = MaterialTheme.typography.titleLarge)
+    Column(Modifier.padding(start = 64.dp, end = 12.dp, bottom = 12.dp).width(IntrinsicSize.Max)) {
+        val style = MaterialTheme.typography.titleLarge
+        if (dates.isEmpty()) Text(stringResource(R.string.search_dates), style = style)
         dates.forEachIndexed { i, text ->
-            Text(if (i < dates.lastIndex) "$text – " else text, style = MaterialTheme.typography.titleLarge, softWrap = false)
+            if (i > 0) Text("~", style = style, modifier = Modifier.align(Alignment.CenterHorizontally))
+            Text(text, style = style, softWrap = false)
         }
     }
 }
@@ -785,7 +779,7 @@ private fun DateRangePreview() {
             val day = 86_400_000L
             val state = rememberDateRangePickerState(20_437 * day, 20_440 * day, initialDisplayedMonthMillis = 20_423 * day)
             Column {
-                YearsAgo {}
+                OnThisDayButton {}
                 DateRangePicker(state, modifier = Modifier.heightIn(max = 520.dp), headline = { RangeHeadline(state) })
             }
         }

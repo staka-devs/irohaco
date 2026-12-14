@@ -198,6 +198,11 @@ class RoomTimelineReader(private val db: IrohacoDatabase) : TimelineReader, Medi
             }
             if (query.takenFromMs != null) append(" AND $TIME >= ?")
             if (query.takenUntilMs != null) append(" AND $TIME < ?")
+            // In the device's days, and before this year, so today's own photos stay out.
+            if (query.onThisDay != null) {
+                append(" AND strftime('%m-%d', $TIME / 1000, 'unixepoch', 'localtime') = ?")
+                append(" AND strftime('%Y', $TIME / 1000, 'unixepoch', 'localtime') < strftime('%Y', 'now', 'localtime')")
+            }
             if (query.minRating != null) append(" AND COALESCE(r.rating, 0) >= ?")
             when (query.located) {
                 true -> append(" AND ${hasLocation(places)}")
@@ -223,6 +228,7 @@ class RoomTimelineReader(private val db: IrohacoDatabase) : TimelineReader, Medi
             query.area?.let { add(it.south); add(it.north); add(it.west); add(it.east) }
             query.takenFromMs?.let { add(it) }
             query.takenUntilMs?.let { add(it) }
+            query.onThisDay?.let { add("%02d-%02d".format(it.monthValue, it.dayOfMonth)) }
             query.minRating?.let { add(it) }
             query.place?.let { add(it); add(it); add(it) }
         }.toTypedArray()

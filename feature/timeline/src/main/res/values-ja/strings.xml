@@ -242,9 +242,7 @@
     <string name="map_consent_decline">今はしない</string>
     <string name="map_declined">地図は表示しません。写真の「地図上で表示」からは、端末の地図アプリで開けます。</string>
     <string name="map_area_title">地図の写真</string>
-    <plurals name="search_years_ago">
-        <item quantity="other">%d年前の今日</item>
-    </plurals>
+    <string name="search_on_this_day">過去の今日</string>
     <string name="ask_show_map">地図で見る</string>
     <plurals name="map_marker_description">
         <item quantity="other">ここで撮った写真と動画 %d件</item>
