@@ -190,6 +190,7 @@ class MainActivity : ComponentActivity() {
                                             onOpenTrash = { open(Route.TRASH) },
                                             onPlayAt = { assetId, ms -> open(Route.playVideoAt(assetId, ms)) },
                                             onShowPhotos = { open(Route.photosFor(it)) },
+                                            onShowMap = { open(Route.map(it)) },
                                             onOpenLocationHistory = { open(Route.locationHistory(it)) },
                                             onOpenUnplaced = { open(Route.unplaced(it)) },
                                         )
@@ -216,6 +217,7 @@ class MainActivity : ComponentActivity() {
         onOpenTrash: () -> Unit,
         onPlayAt: (assetId: String, startMs: Long) -> Unit,
         onShowPhotos: (ReadQuery) -> Unit,
+        onShowMap: (dates: Pair<Long, Long>) -> Unit,
         onOpenLocationHistory: (assetIds: List<String>) -> Unit,
         onOpenUnplaced: (dates: Pair<Long, Long>?) -> Unit,
     ) {
@@ -281,6 +283,7 @@ class MainActivity : ComponentActivity() {
                     onOpen = { hit -> hit.timestampMs?.let { onPlayAt(hit.item.assetId, it) } ?: onOpenMedia(hit.item.assetId, null) },
                     onOpenSettings = onOpenSettings,
                     onShowPhotos = onShowPhotos,
+                    onShowMap = { from, until -> onShowMap(from to until) },
                 )
             }
         }
@@ -349,8 +352,14 @@ class MainActivity : ComponentActivity() {
             )
             route == Route.IDENTITY -> IdentityScreen(viewModel { IdentityViewModel(container.reconcileIdentity) }, onBack)
             route == Route.TRASH -> TrashScreen(viewModel { TrashViewModel(container.browseTrash, container::syncCatalog) }, onBack)
+            Route.isMap(route) -> MapScreen(
+                viewModel { MapViewModel(container.browseMap, startDates = Route.parseDates(route)) },
+                onOpenArea = { open(Route.list(MediaList.Area(it))) },
+                onBack = onBack,
+                onOpenUnplaced = { open(Route.unplaced(it)) },
+            )
             Route.isUnplaced(route) -> LocationHistoryScreen(
-                viewModel { LocationHistoryViewModel(container.locationHistory, container.browseMap.allowed, startTab = HistoryTab.UNMATCHED, startDates = Route.parseUnplaced(route)) },
+                viewModel { LocationHistoryViewModel(container.locationHistory, container.browseMap.allowed, startTab = HistoryTab.UNMATCHED, startDates = Route.parseDates(route)) },
                 onBack,
             )
             Route.isLocationHistory(route) -> LocationHistoryScreen(
@@ -444,6 +453,7 @@ object Route {
     const val TRASH = "trash"
     private const val LOCATION_HISTORY = "location_history"
     private const val UNPLACED = "unplaced"
+    private const val MAP = "map"
     private const val VIEWER = "viewer:"
     private const val LIST = "list:"
     private const val SIMILAR = "similar:"
@@ -495,7 +505,13 @@ object Route {
 
     fun isUnplaced(route: String) = route.substringBefore(SEP) == UNPLACED
 
-    fun parseUnplaced(route: String): Pair<Long, Long>? =
+    /** The map over a chat, showing the period it read. */
+    fun map(dates: Pair<Long, Long>) = "$MAP$SEP${dates.first}$SEP${dates.second}"
+
+    fun isMap(route: String) = route.substringBefore(SEP) == MAP
+
+    /** The days a map or the photos with no place opened on. */
+    fun parseDates(route: String): Pair<Long, Long>? =
         route.split(SEP).drop(1).mapNotNull { it.toLongOrNull() }.takeIf { it.size == 2 }?.let { (from, until) -> from to until }
 
     fun isLocationHistory(route: String) = route.substringBefore(SEP) == LOCATION_HISTORY

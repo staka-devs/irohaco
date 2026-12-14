@@ -171,7 +171,7 @@ class AskViewModel(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AskScreen(viewModel: AskViewModel, onOpen: (SearchHit) -> Unit, onOpenSettings: () -> Unit, onBack: (() -> Unit)? = null, onShowPhotos: ((ReadQuery) -> Unit)? = null) {
+fun AskScreen(viewModel: AskViewModel, onOpen: (SearchHit) -> Unit, onOpenSettings: () -> Unit, onBack: (() -> Unit)? = null, onShowPhotos: ((ReadQuery) -> Unit)? = null, onShowMap: ((fromMs: Long, untilMs: Long) -> Unit)? = null) {
     val turns by viewModel.turns.collectAsStateWithLifecycle()
     val models by viewModel.models.collectAsStateWithLifecycle()
     val conversations by viewModel.conversations.collectAsStateWithLifecycle()
@@ -222,6 +222,7 @@ fun AskScreen(viewModel: AskViewModel, onOpen: (SearchHit) -> Unit, onOpenSettin
             onRetryLoad = viewModel::warmUp,
             onStop = viewModel::stop,
             onShowPhotos = onShowPhotos,
+            onShowMap = onShowMap,
             // The model in use sits over the field, by the thumb, as in the sheet.
             models = models,
             onChoose = viewModel::choose,

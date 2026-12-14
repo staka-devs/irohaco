@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -47,6 +48,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.DateRangePickerState
+import androidx.compose.ui.res.pluralStringResource
+import java.time.LocalDate
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextButton
@@ -101,6 +106,8 @@ import dev.irohaco.core.designsystem.component.GridThumbnail
 import dev.irohaco.core.designsystem.component.MediaThumbnail
 import dev.irohaco.core.designsystem.component.StatusBadge
 import dev.irohaco.core.designsystem.icon.IrohacoIcons
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.tooling.preview.Preview
 import dev.irohaco.core.designsystem.preview.IrohacoPreviews
 import dev.irohaco.core.designsystem.theme.IrohacoTheme
 import dev.irohaco.core.designsystem.tokens.IrohacoSpacing
@@ -724,7 +731,64 @@ internal fun DateRangeDialog(
             }
         },
     ) {
-        DateRangePicker(state, modifier = Modifier.heightIn(max = 520.dp))
+        // A day N years back, as photos from this day in past years are often looked for.
+        YearsAgo { years ->
+            val day = LocalDate.now(zone).minusYears(years.toLong())
+            onPick(day.atStartOfDay(zone).toInstant().toEpochMilli(), day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
+        }
+        DateRangePicker(state, modifier = Modifier.heightIn(max = 520.dp), headline = { RangeHeadline(state) })
+    }
+}
+
+/** Buttons for this day one to five years ago. */
+@Composable
+private fun YearsAgo(onPick: (Int) -> Unit) {
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.s),
+    ) {
+        (1..5).forEach { years ->
+            SuggestionChip(onClick = { onPick(years) }, label = { Text(pluralStringResource(R.plurals.search_years_ago, years, years)) })
+        }
+    }
+}
+
+/**
+ * The picked days, smaller than the picker's own headline, which breaks the end date in two in a dialog.
+ * Each date is one piece that never breaks, so a long range wraps only between the two dates.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun RangeHeadline(state: DateRangePickerState) {
+    // In the screen's language, as the picker's own text is.
+    val locale = LocalConfiguration.current.locales[0]
+    val formatter = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
+    fun date(ms: Long) = formatter.format(Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate())
+    val dates = listOfNotNull(state.selectedStartDateMillis, state.selectedEndDateMillis).map(::date).distinct()
+    // Lined up with the picker's title above it.
+    FlowRow(Modifier.padding(start = 64.dp, end = 12.dp, bottom = 12.dp)) {
+        if (dates.isEmpty()) Text(stringResource(R.string.search_dates), style = MaterialTheme.typography.titleLarge)
+        dates.forEachIndexed { i, text ->
+            Text(if (i < dates.lastIndex) "$text – " else text, style = MaterialTheme.typography.titleLarge, softWrap = false)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@IrohacoPreviews
+@Preview(name = "Japanese", locale = "ja")
+@Composable
+private fun DateRangePreview() {
+    IrohacoTheme(dynamicColor = false) {
+        Surface {
+            // A fixed month and range, so the image does not change with the day it is recorded.
+            val day = 86_400_000L
+            val state = rememberDateRangePickerState(20_437 * day, 20_440 * day, initialDisplayedMonthMillis = 20_423 * day)
+            Column {
+                YearsAgo {}
+                DateRangePicker(state, modifier = Modifier.heightIn(max = 520.dp), headline = { RangeHeadline(state) })
+            }
+        }
     }
 }
 

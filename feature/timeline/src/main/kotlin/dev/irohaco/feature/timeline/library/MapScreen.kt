@@ -95,13 +95,17 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class MapViewModel(private val browse: BrowseMap) : ViewModel() {
+class MapViewModel(
+    private val browse: BrowseMap,
+    /** The days it opens on, as a chat's period; null shows every photo with a place. */
+    startDates: Pair<Long, Long>? = null,
+) : ViewModel() {
     /** Null while the points load; newest first. */
     val located: StateFlow<List<LocatedAsset>?> = browse.changes().map { browse.located() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The days shown, start and end of whole local days; null shows every photo with a place. */
-    private val _dates = MutableStateFlow<Pair<Long, Long>?>(null)
+    private val _dates = MutableStateFlow(startDates)
     val dates: StateFlow<Pair<Long, Long>?> = _dates.asStateFlow()
 
     /** null clears the dates. */

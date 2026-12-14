@@ -51,10 +51,12 @@ class RouteTest {
     }
 
     @Test
-    fun `the photos with no place keep the map's days, or none`() {
+    fun `the map and the photos with no place keep their days, or none`() {
         assertTrue(Route.isUnplaced(Route.unplaced(null)))
-        assertEquals(null, Route.parseUnplaced(Route.unplaced(null)))
-        assertEquals(10L to 20L, Route.parseUnplaced(Route.unplaced(10L to 20L)))
+        assertEquals(null, Route.parseDates(Route.unplaced(null)))
+        assertEquals(10L to 20L, Route.parseDates(Route.unplaced(10L to 20L)))
+        assertTrue(Route.isMap(Route.map(10L to 20L)))
+        assertEquals(10L to 20L, Route.parseDates(Route.map(10L to 20L)))
         assertFalse(Route.isLocationHistory(Route.unplaced(null)))
     }
 }
