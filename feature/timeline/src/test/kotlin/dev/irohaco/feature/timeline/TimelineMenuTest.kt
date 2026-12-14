@@ -20,7 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import java.time.ZoneOffset
 import kotlin.test.assertEquals
 
-/** The top bar's overflow menu (M1-30): the map, and the column count without a pinch. */
+/** The top bar: its overflow menu (M1-30) opens the map, and its search bar opens the search. */
 @RunWith(RobolectricTestRunner::class)
 class TimelineMenuTest {
     @get:Rule val rule = createComposeRule()
@@ -37,6 +37,19 @@ class TimelineMenuTest {
         }
         rule.onNodeWithContentDescription("More").performClick()
         rule.onNodeWithText("Show on map").performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun `the bar on the gallery opens the search`() {
+        var opened = 0
+        rule.setContent {
+            IrohacoTheme(dynamicColor = false) {
+                val cells = remember { flowOf(PagingData.from(emptyList<TimelineItem>()).withDateHeaders(ZoneOffset.UTC)) }.collectAsLazyPagingItems()
+                TimelineContent(MediaLibraryAccess(LibraryAccess.FULL, LibraryAccess.FULL), cells, {}, {}, onSearch = { opened++ })
+            }
+        }
+        rule.onNodeWithText("Search by things, text or a sentence").performClick()
         assertEquals(1, opened)
     }
 }

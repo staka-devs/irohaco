@@ -32,7 +32,7 @@ import dev.irohaco.core.designsystem.theme.IrohacoTheme
 enum class TopLevelDestination(@StringRes val label: Int, @DrawableRes val icon: Int, @DrawableRes val selectedIcon: Int) {
     PHOTOS(R.string.destination_photos, IrohacoIcons.Photo, IrohacoIcons.PhotoFilled),
     ALBUMS(R.string.destination_albums, IrohacoIcons.PhotoAlbum, IrohacoIcons.PhotoAlbumFilled),
-    SEARCH(R.string.destination_search, IrohacoIcons.Search, IrohacoIcons.Search),
+    AI(R.string.destination_ai, IrohacoIcons.SmartToy, IrohacoIcons.SmartToy),
     LIBRARY(R.string.destination_library, IrohacoIcons.Folder, IrohacoIcons.FolderFilled),
 }
 
@@ -88,5 +88,5 @@ private fun IrohacoAppPreview() {
 @Preview(name = "Expanded", device = "spec:width=1280dp,height=800dp,dpi=240")
 @Composable
 private fun IrohacoAppExpandedPreview() {
-    IrohacoTheme(dynamicColor = false) { IrohacoApp(TopLevelDestination.SEARCH) }
+    IrohacoTheme(dynamicColor = false) { IrohacoApp(TopLevelDestination.AI) }
 }

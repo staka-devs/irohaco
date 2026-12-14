@@ -86,6 +86,8 @@ import dev.irohaco.core.application.ReadQuery
 import dev.irohaco.core.application.ShownSources
 import dev.irohaco.core.contracts.CloudAccount
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
@@ -333,8 +335,11 @@ fun SearchScreen(
     onOpenSettings: () -> Unit,
     /** Set for the "similar photos" page, which has a way back instead of a search bar. */
     onBack: (() -> Unit)? = null,
-    /** Opens the screen to ask AI freely (#202); null hides its button. */
-    onOpenAsk: (() -> Unit)? = null,
+    /**
+     * Set when opened from the gallery's bar: the field takes the keyboard at once, and a way back to the gallery
+     * stands where the place picker and the settings were, which the gallery has.
+     */
+    onClose: (() -> Unit)? = null,
     /** Set when opened from a chat's question: the bar keeps its search and gets a way back to the chat. */
     onBackToChat: (() -> Unit)? = null,
 ) {
@@ -367,7 +372,7 @@ fun SearchScreen(
         onOpen = { hit -> hit.timestampMs?.let { onPlayAt(hit.item.assetId, it) } ?: onOpenMedia(hit.item.assetId) },
         onOpenSettings = onOpenSettings,
         onAsk = if (viewModel.canAsk) viewModel::ask else null,
-        onOpenAsk = onOpenAsk,
+        onClose = onClose,
     )
 }
 
@@ -397,7 +402,7 @@ internal fun SearchContent(
     placeCounts: suspend () -> Map<String, Int> = { emptyMap() },
     onBack: (() -> Unit)? = null,
     onAsk: (() -> Unit)? = null,
-    onOpenAsk: (() -> Unit)? = null,
+    onClose: (() -> Unit)? = null,
     onBackToChat: (() -> Unit)? = null,
     accounts: List<CloudAccount> = emptyList(),
     hiddenSources: Set<String> = emptySet(),
@@ -419,7 +424,7 @@ internal fun SearchContent(
     ) {
         SearchPage(
             ui, spaces, onSearch, onToggleMeaning, onToggleText, onToggleMemo, onKind, onToggleCompare, onSpace, onOpen, onOpenSettings, tags,
-            onDates, onTags, onToggleInferredPlaces, onPlace, placeCounts, onBack, onAsk, onOpenAsk, onBackToChat,
+            onDates, onTags, onToggleInferredPlaces, onPlace, placeCounts, onBack, onAsk, onClose, onBackToChat,
             onOpenSources = { drawerScope.launch { drawer.open() } },
         )
     }
@@ -447,11 +452,15 @@ private fun SearchPage(
     placeCounts: suspend () -> Map<String, Int>,
     onBack: (() -> Unit)?,
     onAsk: (() -> Unit)?,
-    onOpenAsk: (() -> Unit)?,
+    onClose: (() -> Unit)?,
     onBackToChat: (() -> Unit)?,
     onOpenSources: () -> Unit,
 ) {
     val text = rememberTextFieldState(ui.query)
+    val focus = remember { FocusRequester() }
+    BackHandler(enabled = onClose != null) { onClose?.invoke() }
+    // Opened from the gallery's bar to type in it, so the keyboard comes up without a second tap.
+    LaunchedEffect(Unit) { if (onClose != null && ui.query.isEmpty()) focus.requestFocus() }
     var tuning by rememberSaveable { mutableStateOf(false) }
     // The query arrives after the first frame when the page opens with one, so the field takes it up then.
     LaunchedEffect(ui.query) { if (text.text.isEmpty() && ui.query.isNotEmpty()) text.setTextAndPlaceCursorAtEnd(ui.query) }
@@ -472,25 +481,23 @@ private fun SearchPage(
                 // A field shaped like a search bar, not a SearchBar: the results show below it on this screen, and a
                 // collapsed SearchBar keeps the keyboard away until it expands to a full-screen bar of its own.
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // The place picker sits outside the field, as menus beside a search bar usually do.
-                    IconButton(onClick = onOpenSources) { Icon(painterResource(IrohacoIcons.Menu), stringResource(R.string.timeline_sources_open)) }
+                    // The place picker and the settings sit outside the field, as menus beside a search bar usually do.
+                    if (onClose != null) {
+                        IconButton(onClick = onClose) { Icon(painterResource(IrohacoIcons.ArrowBack), stringResource(R.string.search_close)) }
+                    } else {
+                        IconButton(onClick = onOpenSources) { Icon(painterResource(IrohacoIcons.Menu), stringResource(R.string.timeline_sources_open)) }
+                    }
                     TextField(
                         state = text,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).focusRequester(focus),
                         placeholder = { Text(stringResource(R.string.search_placeholder)) },
-                        leadingIcon = {
-                            if (onBackToChat != null) {
-                                IconButton(onClick = onBackToChat) { Icon(painterResource(IrohacoIcons.ArrowBack), stringResource(R.string.search_back_to_chat)) }
-                            } else {
-                                Icon(painterResource(IrohacoIcons.Search), null)
-                            }
+                        // No search mark: the field's place and hint say what it is, and the sentence gets the room.
+                        leadingIcon = onBackToChat?.let { back ->
+                            { IconButton(onClick = back) { Icon(painterResource(IrohacoIcons.ArrowBack), stringResource(R.string.search_back_to_chat)) } }
                         },
                         trailingIcon = {
                             Row {
-                                // Asking AI freely, beside the bar that also reads sentences with it.
-                                if (onOpenAsk != null) IconButton(onClick = onOpenAsk) { Icon(painterResource(IrohacoIcons.SmartToy), stringResource(R.string.ask_title)) }
                                 IconButton(onClick = { tuning = true }) { Icon(painterResource(IrohacoIcons.Tune), stringResource(R.string.search_options)) }
-                                IconButton(onClick = onOpenSettings) { Icon(painterResource(IrohacoIcons.Settings), stringResource(R.string.timeline_settings)) }
                             }
                         },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -505,6 +512,8 @@ private fun SearchPage(
                             disabledIndicatorColor = Color.Transparent,
                         ),
                     )
+                    // Outside the field like the place picker, so the field keeps room for the sentence.
+                    if (onClose == null) IconButton(onClick = onOpenSettings) { Icon(painterResource(IrohacoIcons.Settings), stringResource(R.string.timeline_settings)) }
                 }
             }
             if (ui.reading) {
@@ -879,7 +888,7 @@ private fun SearchReadingPreview() {
     IrohacoTheme(dynamicColor = false) {
         SearchContent(
             SearchUi(query = "去年の夏の花火の写真", rest = "花火", kind = MediaKind.IMAGE, reading = true, results = SearchResults(previewHits, spaces, meaningUnavailable = false)),
-            spaces, {}, {}, {}, {}, {}, {}, {}, {}, {}, onOpenAsk = {},
+            spaces, {}, {}, {}, {}, {}, {}, {}, {}, {}, onClose = {},
         )
     }
 }

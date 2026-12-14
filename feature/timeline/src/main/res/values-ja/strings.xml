@@ -253,7 +253,7 @@
     <string name="timeline_distance_farther">%1$s km より遠く</string>
     <string name="timeline_distance_none">場所なし</string>
     <string name="timeline_unrated">評価なし</string>
-    <string name="search_placeholder">ものや文字で探す</string>
+    <string name="search_placeholder">ものや文字、文章で探す</string>
     <string name="search_options">検索の設定</string>
     <string name="search_all_kinds">すべての種類</string>
     <string name="search_by_meaning_hint">写っているものから探す(Embedding)</string>
@@ -492,4 +492,5 @@
     <string name="ask_stop">回答を止める</string>
     <string name="ask_took">%1$s 秒</string>
     <string name="ask_copy">回答をコピー</string>
+    <string name="search_close">写真の一覧に戻る</string>
 </resources>

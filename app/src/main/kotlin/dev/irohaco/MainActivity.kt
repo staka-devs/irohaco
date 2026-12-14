@@ -189,7 +189,7 @@ class MainActivity : ComponentActivity() {
                                             onOpenTrash = { open(Route.TRASH) },
                                             onOpenMap = { open(Route.MAP) },
                                             onPlayAt = { assetId, ms -> open(Route.playVideoAt(assetId, ms)) },
-                                            onOpenAsk = { open(Route.ASK) },
+                                            onShowPhotos = { open(Route.photosFor(it)) },
                                             onOpenLocationHistory = { open(Route.locationHistory(it)) },
                                         )
                                     }
@@ -215,12 +215,20 @@ class MainActivity : ComponentActivity() {
         onOpenTrash: () -> Unit,
         onOpenMap: () -> Unit,
         onPlayAt: (assetId: String, startMs: Long) -> Unit,
-        onOpenAsk: () -> Unit,
+        onShowPhotos: (ReadQuery) -> Unit,
         onOpenLocationHistory: (assetIds: List<String>) -> Unit,
     ) {
+        // The search opens over the gallery from its bar, and closes back to it.
+        var searching by rememberSaveable { mutableStateOf(false) }
         IrohacoApp { destination ->
             when (destination) {
-                TopLevelDestination.PHOTOS -> TimelineScreen(
+                TopLevelDestination.PHOTOS -> if (searching) SearchScreen(
+                    viewModel { SearchViewModel(container.searchMedia, container.manageCollections, askLibrary = container.askLibrary, sources = container.shownSources, chat = ChatWithLibrary(container.searchMedia, container.askLibrary)) },
+                    onOpenMedia = { onOpenMedia(it, null) },
+                    onPlayAt = onPlayAt,
+                    onOpenSettings = onOpenSettings,
+                    onClose = { searching = false },
+                ) else TimelineScreen(
                     viewModel {
                         TimelineViewModel(
                             container.getTimelinePage,
@@ -241,6 +249,7 @@ class MainActivity : ComponentActivity() {
                     onOpenMedia = { onOpenMedia(it, null) },
                     onOpenSettings = onOpenSettings,
                     onOpenMap = onOpenMap,
+                    onSearch = { searching = true },
                     onPlace = onOpenLocationHistory,
                 )
                 TopLevelDestination.ALBUMS -> AlbumsScreen(
@@ -262,12 +271,11 @@ class MainActivity : ComponentActivity() {
                     onOpenMap = onOpenMap,
                     onOpenLocationHistory = { onOpenLocationHistory(emptyList()) },
                 )
-                TopLevelDestination.SEARCH -> SearchScreen(
-                    viewModel { SearchViewModel(container.searchMedia, container.manageCollections, askLibrary = container.askLibrary, sources = container.shownSources, chat = ChatWithLibrary(container.searchMedia, container.askLibrary)) },
-                    onOpenMedia = { onOpenMedia(it, null) },
-                    onPlayAt = onPlayAt,
+                TopLevelDestination.AI -> AskScreen(
+                    viewModel { AskViewModel(ChatWithLibrary(container.searchMedia, container.askLibrary, tools = container::libraryTools), container.askLibrary, container.askHistory) },
+                    onOpen = { hit -> hit.timestampMs?.let { onPlayAt(hit.item.assetId, it) } ?: onOpenMedia(hit.item.assetId, null) },
                     onOpenSettings = onOpenSettings,
-                    onOpenAsk = onOpenAsk,
+                    onShowPhotos = onShowPhotos,
                 )
             }
         }
@@ -344,13 +352,6 @@ class MainActivity : ComponentActivity() {
             Route.isLocationHistory(route) -> LocationHistoryScreen(
                 viewModel { LocationHistoryViewModel(container.locationHistory, container.browseMap.allowed, Route.parseLocationHistory(route)) },
                 onBack,
-            )
-            route == Route.ASK -> AskScreen(
-                viewModel { AskViewModel(ChatWithLibrary(container.searchMedia, container.askLibrary, tools = container::libraryTools), container.askLibrary, container.askHistory) },
-                onOpen = { hit -> open(hit.timestampMs?.let { Route.playVideoAt(hit.item.assetId, it) } ?: Route.viewer(hit.item.assetId)) },
-                onOpenSettings = { open(Route.SETTINGS) },
-                onBack = onBack,
-                onShowPhotos = { open(Route.photosFor(it)) },
             )
             Route.isPhotosFor(route) -> SearchScreen(
                 viewModel(key = route) {
@@ -438,7 +439,6 @@ object Route {
     const val IDENTITY = "identity"
     const val TRASH = "trash"
     const val MAP = "map"
-    const val ASK = "ask"
     private const val LOCATION_HISTORY = "location_history"
     private const val VIEWER = "viewer:"
     private const val LIST = "list:"

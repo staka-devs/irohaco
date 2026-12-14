@@ -171,7 +171,7 @@ class AskViewModel(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AskScreen(viewModel: AskViewModel, onOpen: (SearchHit) -> Unit, onOpenSettings: () -> Unit, onBack: () -> Unit, onShowPhotos: ((ReadQuery) -> Unit)? = null) {
+fun AskScreen(viewModel: AskViewModel, onOpen: (SearchHit) -> Unit, onOpenSettings: () -> Unit, onBack: (() -> Unit)? = null, onShowPhotos: ((ReadQuery) -> Unit)? = null) {
     val turns by viewModel.turns.collectAsStateWithLifecycle()
     val models by viewModel.models.collectAsStateWithLifecycle()
     val conversations by viewModel.conversations.collectAsStateWithLifecycle()
@@ -189,7 +189,8 @@ fun AskScreen(viewModel: AskViewModel, onOpen: (SearchHit) -> Unit, onOpenSettin
                         models?.takeIf { it.all.isNotEmpty() }?.let { ModelPicker(it, viewModel::choose, viewModel::chooseEffort, loading = load == ModelLoad.LOADING) }
                     }
                 },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(painterResource(IrohacoIcons.ArrowBack), stringResource(R.string.viewer_back)) } },
+                // A tab of its own has no way back; null leaves the arrow out.
+                navigationIcon = { onBack?.let { IconButton(onClick = it) { Icon(painterResource(IrohacoIcons.ArrowBack), stringResource(R.string.viewer_back)) } } },
                 actions = {
                     IconButton(onClick = viewModel::newConversation) { Icon(painterResource(IrohacoIcons.Add), stringResource(R.string.ask_new_conversation)) }
                     IconButton(onClick = { listing = true }) { Icon(painterResource(IrohacoIcons.History), stringResource(R.string.ask_conversations)) }
