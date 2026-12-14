@@ -6,6 +6,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.AssistChip
 import dev.irohaco.feature.timeline.kindLabel
 import dev.irohaco.feature.timeline.ChoiceChip
+import dev.irohaco.feature.timeline.ratingLabel
 import dev.irohaco.core.designsystem.component.IrohacoBottomSheet
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Switch
@@ -282,7 +283,10 @@ class SearchViewModel(
     }
 
     /** Only files at [place], a place name or one of its parts; null for every place. */
-    fun showPlace(choice: PlaceChoice) = change { it.copy(filters = it.filters.copy(place = choice.place, area = choice.area)) }
+    fun showPlace(choice: PlaceChoice) = change { it.copy(filters = it.filters.copy(place = choice.place, area = choice.area, located = choice.located)) }
+
+    /** Favorites and stars, which the chips change on [SearchFilters] as it is. */
+    fun showFilters(filters: SearchFilters) = change { it.copy(filters = filters) }
 
     suspend fun placeCounts(): Map<String, Int> = search.placeCounts(_ui.value.inferredPlaces)
 
@@ -366,6 +370,7 @@ fun SearchScreen(
         onTags = viewModel::showTags,
         onToggleInferredPlaces = viewModel::toggleInferredPlaces,
         onPlace = viewModel::showPlace,
+        onFilters = viewModel::showFilters,
         placeCounts = viewModel::placeCounts,
         onBack = onBack,
         onBackToChat = onBackToChat,
@@ -414,6 +419,7 @@ internal fun SearchContent(
     accounts: List<CloudAccount> = emptyList(),
     hiddenSources: Set<String> = emptySet(),
     onSource: (String) -> Unit = {},
+    onFilters: (SearchFilters) -> Unit = {},
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val drawerScope = rememberCoroutineScope()
@@ -433,6 +439,7 @@ internal fun SearchContent(
             ui, spaces, onSearch, onToggleMeaning, onToggleText, onToggleMemo, onKind, onToggleCompare, onSpace, onOpen, onOpenSettings, tags,
             onDates, onTags, onToggleInferredPlaces, onPlace, placeCounts, onBack, onAsk, onClose, onBackToChat,
             onOpenSources = { drawerScope.launch { drawer.open() } },
+            onFilters = onFilters,
         )
     }
 }
@@ -462,6 +469,7 @@ private fun SearchPage(
     onClose: (() -> Unit)?,
     onBackToChat: (() -> Unit)?,
     onOpenSources: () -> Unit,
+    onFilters: (SearchFilters) -> Unit,
 ) {
     val text = rememberTextFieldState(ui.query)
     val focus = remember { FocusRequester() }
@@ -535,6 +543,7 @@ private fun SearchPage(
                 Conditions(
                     ui, spaces, labels, onToggleMeaning, onToggleText, onToggleMemo, onKind, onToggleCompare, onSpace, tags, onDates, onTags,
                     onToggleInferredPlaces, onPlace, placeCounts, similar = onBack != null, tuning = tuning, onTuned = { tuning = false },
+                    onTune = { tuning = true }, onFilters = onFilters,
                 )
             }
             // While searching again, the notices would still be about the last search's place and target.
@@ -584,6 +593,8 @@ private fun Conditions(
     /** The search options sheet is open: what to search in, which rarely changes, kept off the screen. */
     tuning: Boolean = false,
     onTuned: () -> Unit = {},
+    onTune: () -> Unit = {},
+    onFilters: (SearchFilters) -> Unit = {},
 ) {
     val searchable = spaces.count { it.space.state in PICKABLE }
     var pickingDates by rememberSaveable { mutableStateOf(false) }
@@ -601,7 +612,21 @@ private fun Conditions(
     Column(verticalArrangement = Arrangement.spacedBy(IrohacoSpacing.xs)) {
         // The conditions on the files, in one row that scrolls sideways.
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.s)) {
+            // What the words are looked for in, also under the bar's tune button; the similar page has no words.
+            if (!similar) {
+                AssistChip(
+                    onClick = onTune,
+                    label = { Text(stringResource(R.string.search_options_sources)) },
+                    leadingIcon = { Icon(painterResource(IrohacoIcons.Tune), null) },
+                )
+            }
             ChoiceChip(ui.kind, listOf(null, MediaKind.IMAGE, MediaKind.VIDEO), { kindLabel(it) }, onKind)
+            FilterChip(
+                selected = ui.filters.favoritesOnly,
+                onClick = { onFilters(ui.filters.copy(favoritesOnly = !ui.filters.favoritesOnly)) },
+                label = { Text(stringResource(R.string.timeline_filter_favorites)) },
+                leadingIcon = if (ui.filters.favoritesOnly) ({ Icon(painterResource(IrohacoIcons.Check), null) }) else null,
+            )
             val dates = ui.filters.fromMs?.let { from -> ui.filters.untilMs?.let { until -> dateRangeLabel(from, until) } }
             FilterChip(
                 dates != null,
@@ -609,7 +634,8 @@ private fun Conditions(
                 label = { Text(dates ?: stringResource(R.string.search_dates)) },
                 trailingIcon = { Icon(painterResource(IrohacoIcons.ExpandMore), null) },
             )
-            PlaceChip(PlaceChoice(ui.filters.place, ui.filters.area), placeCounts, onPlace)
+            ChoiceChip(ui.filters.minRating, listOf(null, 1, 2, 3, 4, 5), { ratingLabel(it) }) { onFilters(ui.filters.copy(minRating = it)) }
+            PlaceChip(PlaceChoice(ui.filters.place, ui.filters.area, ui.filters.located), placeCounts, onPlace, offerLocated = true)
             TagFilterChips(tags, ui.filters.tagIds, onTags)
         }
         ui.results?.place?.takeIf { ui.filters.place == null && ui.filters.area == null && !similar }?.let { place ->

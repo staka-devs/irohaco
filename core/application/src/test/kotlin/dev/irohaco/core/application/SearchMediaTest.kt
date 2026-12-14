@@ -53,7 +53,7 @@ class SearchMediaTest {
     private val search = SearchMedia(
         SearchByMeaning(vectors, embedText = { embeds++; if (modelMissing) throw ModelNotInstalledException() else floatArrayOf(1f) }, modelDigest = "d"),
         SearchText(texts),
-        { ids, tags -> catalog.filter { it.assetId in ids && tags.all { tag -> it.assetId in tagged.getValue(tag) } } },
+        { ids, tags, _ -> catalog.filter { it.assetId in ids && tags.all { tag -> it.assetId in tagged.getValue(tag) } } },
         { items -> items.filter { it.assetId !in revoked } },
         hidden = { hidden },
     )
@@ -72,7 +72,7 @@ class SearchMediaTest {
             override suspend fun assetsAt(place: String, includeInferred: Boolean) = if (place == "京都府") setOf("p2") else emptySet()
             override suspend fun assetsIn(area: GeoBounds, includeInferred: Boolean) = setOf("p2")
         }
-        val atPlaces = SearchMedia(SearchByMeaning(vectors, embedText = { floatArrayOf(1f) }, modelDigest = "d"), SearchText(texts), { ids, _ -> catalog.filter { it.assetId in ids } }, { it }, SearchPlaces(places))
+        val atPlaces = SearchMedia(SearchByMeaning(vectors, embedText = { floatArrayOf(1f) }, modelDigest = "d"), SearchText(texts), { ids, _, _ -> catalog.filter { it.assetId in ids } }, { it }, SearchPlaces(places))
         // Named in the query, the place is offered, not applied.
         assertEquals("京都府", atPlaces("京都の看板").place)
         val narrowed = atPlaces("京都の看板", filters = SearchFilters(place = "京都府"))
@@ -162,5 +162,14 @@ class SearchMediaTest {
         vectorHits = listOf(VectorHit("gone", null, 0.5f))
         textHits = emptyList()
         assertEquals(emptyList(), search("駅").hits)
+    }
+
+    @Test
+    fun `stars and a place narrow the files as the gallery does`() {
+        val rated = TimelineItem("r", MediaKind.IMAGE, "", 0, rating = 4, hasLocation = true)
+        val plain = TimelineItem("p", MediaKind.IMAGE, "", 0)
+        assertEquals(listOf(rated), listOf(rated, plain).filter(SearchFilters(minRating = 3)::admits))
+        assertEquals(listOf(plain), listOf(rated, plain).filter(SearchFilters(located = false)::admits))
+        assertEquals(listOf(rated, plain), listOf(rated, plain).filter(SearchFilters()::admits))
     }
 }

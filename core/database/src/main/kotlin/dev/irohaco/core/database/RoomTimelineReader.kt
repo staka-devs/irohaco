@@ -45,16 +45,16 @@ class RoomTimelineReader(private val db: IrohacoDatabase) : TimelineReader, Medi
     }
 
     // A file in two places has two sources; the result keeps one row per asset.
-    override suspend fun items(assetIds: List<String>, tagIds: Set<String>): List<TimelineItem> = assetIds.distinct().chunked(MAX_ARGS).flatMap { ids ->
+    override suspend fun items(assetIds: List<String>, tagIds: Set<String>, favoritesOnly: Boolean): List<TimelineItem> = assetIds.distinct().chunked(MAX_ARGS).flatMap { ids ->
         db.timelineDao().page(
             SimpleSQLiteQuery(
                 """SELECT a.asset_id AS assetId, a.media_kind AS mediaKind, s.content_uri AS contentUri, $TIME AS sortTimeMs, s.mime_type AS mimeType,
-                          s.observed_duration_ms AS durationMs, s.display_name AS displayName, s.file_size_bytes AS sizeBytes, 0 AS rating, $HAS_LOCATION AS hasLocation, NULL AS distance
+                          s.observed_duration_ms AS durationMs, s.display_name AS displayName, s.file_size_bytes AS sizeBytes, COALESCE(r.rating, 0) AS rating, $HAS_LOCATION AS hasLocation, NULL AS distance
                    $FROM WHERE s.access_state = 'AVAILABLE' AND a.tombstoned_at IS NULL AND a.asset_id IN (${ids.joinToString { "?" }})
-                     ${HAS_TAG.repeat(tagIds.size)}""",
+                     ${HAS_TAG.repeat(tagIds.size)}${if (favoritesOnly) " AND r.is_favorite = 1" else ""}""",
                 (ids + tagIds).toTypedArray(),
             ),
-        ).map { TimelineItem(it.assetId, MediaKind.valueOf(it.mediaKind), it.contentUri, it.sortTimeMs, it.mimeType, it.durationMs, it.displayName, it.sizeBytes, hasLocation = it.hasLocation == true) }
+        ).map { TimelineItem(it.assetId, MediaKind.valueOf(it.mediaKind), it.contentUri, it.sortTimeMs, it.mimeType, it.durationMs, it.displayName, it.sizeBytes, it.rating ?: 0, it.hasLocation == true) }
     }.distinctBy { it.assetId }
 
     override suspend fun count(query: TimelineQuery): Int =

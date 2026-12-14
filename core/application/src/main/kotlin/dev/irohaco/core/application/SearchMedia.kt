@@ -161,11 +161,11 @@ class SearchMedia(
         }
         val hiddenFiles = hiddenNow ?: hidden()
         val ids = fused.keys.map { it.first }.filter { it !in hiddenFiles }
-        val found = access.readableNow(items.items(ids, filters.tagIds)).associateBy { it.assetId }
+        val found = access.readableNow(items.items(ids, filters.tagIds, filters.favoritesOnly)).associateBy { it.assetId }
         val hits = fused.entries
             .sortedByDescending { it.value.score }
             .mapNotNull { (key, f) ->
-                val item = found[key.first]?.takeIf { (kind == null || it.kind == kind) && filters.admits(it.sortTimeMs) } ?: return@mapNotNull null
+                val item = found[key.first]?.takeIf { (kind == null || it.kind == kind) && filters.admits(it) } ?: return@mapNotNull null
                 SearchHit(item, key.second, f.evidence, f.text, f.ranks, f.similarities)
             }
             .take(LIMIT)
@@ -221,6 +221,15 @@ data class SearchFilters(
     val place: String? = null,
     /** Only files inside this part of the map. */
     val area: GeoBounds? = null,
+    val favoritesOnly: Boolean = false,
+    /** Only files rated at least this many stars; null has no bound. */
+    val minRating: Int? = null,
+    /** Only files with a place the app shows (true) or without one (false); null for both. */
+    val located: Boolean? = null,
 ) {
     fun admits(timeMs: Long) = (fromMs == null || timeMs >= fromMs) && (untilMs == null || timeMs < untilMs)
+
+    /** The period, the stars and the place; [favoritesOnly] and the tags are asked of the catalog. */
+    fun admits(item: TimelineItem) =
+        admits(item.sortTimeMs) && (minRating == null || item.rating >= minRating) && (located == null || item.hasLocation == located)
 }

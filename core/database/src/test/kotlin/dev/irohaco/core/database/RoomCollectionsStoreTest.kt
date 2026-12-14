@@ -61,7 +61,7 @@ class RoomCollectionsStoreTest {
         // Two tags narrow to the items that carry both.
         val beach = store.tags().first().single { it.name == "beach" }.tagId
         assertEquals(listOf("a"), timeline.page(TimelineQuery(TimelineSortKey.NAME, descending = false, tagIds = setOf(trip, beach)), 0, 10).map { it.assetId })
-        assertEquals(listOf("a"), timeline.items(listOf("a", "b", "c"), setOf(trip, beach)).map { it.assetId })
+        assertEquals(listOf("a"), timeline.items(listOf("a", "b", "c"), setOf(trip, beach), favoritesOnly = false).map { it.assetId })
 
         store.deleteTag(trip)
         assertEquals(listOf("beach" to 1), store.tags().first().map { it.name to it.itemCount })

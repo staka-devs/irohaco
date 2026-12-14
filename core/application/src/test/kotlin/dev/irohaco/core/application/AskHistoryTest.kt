@@ -30,7 +30,7 @@ class AskHistoryTest {
 
     private val store = Store()
     // "b" is gone from the library.
-    private val history = AskHistory(store, { ids, _ -> ids.filter { it != "b" }.map(::item) }, { "c1" }, { 5 })
+    private val history = AskHistory(store, { ids, _, _ -> ids.filter { it != "b" }.map(::item) }, { "c1" }, { 5 })
 
     @Test
     fun `an answer and a request for photos come back as they were asked, without photos that are gone`() = runTest {

@@ -49,7 +49,7 @@ class AskHistory(
     /** The turns of [conversationId]; photos no longer in the library are left out. */
     suspend fun open(conversationId: String): List<Turn> {
         val stored = store.turns(conversationId)
-        val present = items.items(stored.flatMap { t -> t.media.map { it.assetId } }.distinct(), emptySet()).associateBy { it.assetId }
+        val present = items.items(stored.flatMap { t -> t.media.map { it.assetId } }.distinct(), emptySet(), favoritesOnly = false).associateBy { it.assetId }
         return stored.map { t ->
             val read = t.read?.let { ReadQuery(it.rest, it.fromMs, it.untilMs, it.kind, it.hasWords, it.place) }
             val hits = t.media.mapNotNull { m -> present[m.assetId]?.let { m to SearchHit(it, m.timestampMs, emptySet(), null) } }

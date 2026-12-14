@@ -132,7 +132,7 @@ internal fun kindLabel(kind: MediaKind?) = stringResource(
 )
 
 @Composable
-private fun ratingLabel(min: Int?) = min?.let { stringResource(R.string.timeline_filter_rating_at_least, "★".repeat(it)) } ?: stringResource(R.string.timeline_filter_rating)
+internal fun ratingLabel(min: Int?) = min?.let { stringResource(R.string.timeline_filter_rating_at_least, "★".repeat(it)) } ?: stringResource(R.string.timeline_filter_rating)
 
 @IrohacoPreviews
 @Composable
