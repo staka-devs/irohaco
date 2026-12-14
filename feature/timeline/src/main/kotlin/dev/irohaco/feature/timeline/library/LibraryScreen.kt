@@ -148,7 +148,6 @@ fun LibraryScreen(
     onOpenSettings: () -> Unit,
     onOpenCandidates: () -> Unit = {},
     onOpenTrash: () -> Unit = {},
-    onOpenMap: () -> Unit = {},
     /** Opens the places from the location history, for photos without one (#213). */
     onOpenLocationHistory: () -> Unit = {},
 ) {
@@ -174,7 +173,6 @@ fun LibraryScreen(
                     candidates = candidates,
                     onOpenCandidates = onOpenCandidates,
                     onOpenTrash = onOpenTrash,
-                    onOpenMap = onOpenMap,
                     onOpenLocationHistory = onOpenLocationHistory,
                     pinned = pinned,
                     onMovePinned = viewModel::movePinned,
@@ -218,7 +216,6 @@ internal fun LibraryContent(
     candidates: Int = 0,
     onOpenCandidates: () -> Unit = {},
     onOpenTrash: () -> Unit = {},
-    onOpenMap: () -> Unit = {},
     onOpenLocationHistory: () -> Unit = {},
     pinned: List<FolderRef> = emptyList(),
     onMovePinned: (FolderRef, Int) -> Unit = { _, _ -> },
@@ -245,7 +242,7 @@ internal fun LibraryContent(
     ) {
         LibraryPage(
             folders?.filter { if (place == TimelineQuery.DEVICE) it.accountName == null else it.folder.volumeId == place },
-            excluded, onOpenFolder, onOpenSettings, candidates, onOpenCandidates, onOpenTrash, onOpenMap, onOpenLocationHistory,
+            excluded, onOpenFolder, onOpenSettings, candidates, onOpenCandidates, onOpenTrash, onOpenLocationHistory,
             pinned, onMovePinned, onUnpin, layout, onLayout, onOpenSources = { drawerScope.launch { drawer.open() } },
             serviceIcons = accounts.associate { it.volumeId to it.service.icon() },
         )
@@ -261,7 +258,6 @@ private fun LibraryPage(
     candidates: Int,
     onOpenCandidates: () -> Unit,
     onOpenTrash: () -> Unit,
-    onOpenMap: () -> Unit,
     onOpenLocationHistory: () -> Unit,
     pinned: List<FolderRef>,
     onMovePinned: (FolderRef, Int) -> Unit,
@@ -322,7 +318,7 @@ private fun LibraryPage(
         val contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding())
         when (layout) {
             LibraryLayout.TREE -> LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
-                item(key = "shortcuts") { Shortcuts(onOpenMap, onOpenLocationHistory, onOpenTrash) }
+                item(key = "shortcuts") { Shortcuts(onOpenLocationHistory, onOpenTrash) }
                 if (candidates > 0) item(key = "candidates") { CandidatesItem(candidates, onOpenCandidates) }
                 pinnedSection(pinnedLines, onOpenFolder, onMovePinned, onUnpin)
                 for ((volumeId, entry) in volumes) {
@@ -371,7 +367,7 @@ private fun LibraryPage(
             ) {
                 fullLine("candidates-and-pinned") {
                     Column {
-                        Shortcuts(onOpenMap, onOpenLocationHistory, onOpenTrash)
+                        Shortcuts(onOpenLocationHistory, onOpenTrash)
                         if (candidates > 0) CandidatesItem(candidates, onOpenCandidates)
                         pinnedLines.forEachIndexed { index, (ref, volume, line) ->
                             PinnedItem(ref, volume, line, index, pinnedLines.size, onOpenFolder, onMovePinned, onUnpin)
@@ -421,12 +417,11 @@ internal fun LazyGridScope.fullLine(key: String, content: @Composable () -> Unit
     }
 }
 
-/** The map, the photos without a place and the trash: tools rather than places, so they sit small above the folders. */
+/** The photos without a place and the trash: tools rather than places, so they sit small above the folders. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Shortcuts(onOpenMap: () -> Unit, onOpenLocationHistory: () -> Unit, onOpenTrash: () -> Unit) {
+private fun Shortcuts(onOpenLocationHistory: () -> Unit, onOpenTrash: () -> Unit) {
     FlowRow(Modifier.fillMaxWidth().padding(horizontal = IrohacoSpacing.l), horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.s)) {
-        Shortcut(IrohacoIcons.Map, R.string.library_map, onOpenMap)
         Shortcut(IrohacoIcons.LocationOn, R.string.library_unlocated, onOpenLocationHistory)
         Shortcut(IrohacoIcons.Delete, R.string.library_trash, onOpenTrash)
     }

@@ -5,7 +5,8 @@ import dev.irohaco.core.domain.GeoPoint
 import kotlinx.coroutines.flow.Flow
 
 /** An available photo or video whose file says where it was taken (PRD GAL-017). */
-data class LocatedAsset(val assetId: String, val point: GeoPoint, val contentUri: String = "")
+/** [takenMs] is when it was taken, so the map can show a period alone. */
+data class LocatedAsset(val assetId: String, val point: GeoPoint, val contentUri: String = "", val takenMs: Long = 0)
 
 /** The EXIF and video GPS read into `location_evidence` as source EXIF (GAL-017). */
 interface LocationStore {

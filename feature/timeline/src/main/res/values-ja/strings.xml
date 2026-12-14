@@ -234,7 +234,6 @@
     <string name="library_trash">ゴミ箱</string>
     <string name="timeline_animated_description">アニメーション画像、%1$s</string>
     <string name="viewer_play_animation">アニメーションを再生</string>
-    <string name="library_map">地図</string>
     <string name="map_title">地図</string>
     <string name="map_provider_openfreemap">OpenFreeMap</string>
     <string name="map_consent_title">オンラインの地図を使いますか？</string>

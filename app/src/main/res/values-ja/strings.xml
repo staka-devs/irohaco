@@ -2,6 +2,7 @@
 <resources>
     <string name="destination_photos">写真</string>
     <string name="destination_albums">アルバム</string>
+    <string name="destination_map">地図</string>
     <string name="destination_ai">AI</string>
     <string name="destination_library">ライブラリ</string>
     <string name="indexing_channel">インデックスの作成</string>

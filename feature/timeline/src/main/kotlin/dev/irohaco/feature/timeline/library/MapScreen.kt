@@ -2,6 +2,18 @@ package dev.irohaco.feature.timeline.library
 
 import dev.irohaco.core.domain.GeoPoint
 import androidx.compose.material3.Surface
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.saveable.rememberSaveable
+import dev.irohaco.feature.timeline.search.DateRangeDialog
+import dev.irohaco.feature.timeline.search.dateRangeLabel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
@@ -88,6 +100,15 @@ class MapViewModel(private val browse: BrowseMap) : ViewModel() {
     val located: StateFlow<List<LocatedAsset>?> = browse.changes().map { browse.located() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** The days shown, start and end of whole local days; null shows every photo with a place. */
+    private val _dates = MutableStateFlow<Pair<Long, Long>?>(null)
+    val dates: StateFlow<Pair<Long, Long>?> = _dates.asStateFlow()
+
+    /** null clears the dates. */
+    fun showDates(fromMs: Long?, untilMs: Long?) {
+        _dates.value = if (fromMs != null && untilMs != null) fromMs to untilMs else null
+    }
+
     /** Null until the setting loads; nothing is fetched before then. */
     val allowed: StateFlow<Boolean?> = browse.allowed.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -104,9 +125,18 @@ class MapViewModel(private val browse: BrowseMap) : ViewModel() {
  * allowed OpenFreeMap to receive the area shown (ADR-0011); declining points to the device's map app.
  */
 @Composable
-fun MapScreen(viewModel: MapViewModel, onOpenArea: (GeoBounds) -> Unit, onBack: () -> Unit) {
+fun MapScreen(
+    viewModel: MapViewModel,
+    onOpenArea: (GeoBounds) -> Unit,
+    /** null for the map's own tab, which has no way back. */
+    onBack: (() -> Unit)?,
+    /** Opens the photos with no place taken in the days shown, where a place can be given to them; null hides it. */
+    onOpenUnplaced: ((dates: Pair<Long, Long>?) -> Unit)? = null,
+) {
     val points by viewModel.located.collectAsStateWithLifecycle()
     val allowed by viewModel.allowed.collectAsStateWithLifecycle()
+    val dates by viewModel.dates.collectAsStateWithLifecycle()
+    val shown = remember(points, dates) { dates?.let { (from, until) -> points.orEmpty().filter { it.takenMs in from..until } } ?: points.orEmpty() }
     var declined by remember { mutableStateOf(false) }
     // Once the map is agreed to, ask the OS for the GPS permission too: without it no location is read
     // at all (M1-32). Returning from the system dialog resumes the app, which re-runs IndexLocations.
@@ -123,8 +153,37 @@ fun MapScreen(viewModel: MapViewModel, onOpenArea: (GeoBounds) -> Unit, onBack: 
         onDecline = { declined = true },
         onBack = onBack,
         providerName = stringResource(R.string.map_provider_openfreemap),
+        filters = { MapFilters(dates, viewModel::showDates, onOpenUnplaced?.let { open -> { open(dates) } }) },
     ) {
-        MapLibreClusterMap(points.orEmpty(), onOpenArea)
+        // Shows the whole period again each time the days change.
+        MapLibreClusterMap(shown, onOpenArea, fitAgain = dates)
+    }
+}
+
+/** The days the map shows, and the way to the photos it cannot show for want of a place. */
+@Composable
+private fun MapFilters(dates: Pair<Long, Long>?, onDates: (Long?, Long?) -> Unit, onOpenUnplaced: (() -> Unit)?) {
+    var picking by rememberSaveable { mutableStateOf(false) }
+    if (picking) {
+        DateRangeDialog(dates?.first, dates?.second, onDismiss = { picking = false }, onClear = { picking = false; onDates(null, null) }) { from, until ->
+            picking = false
+            onDates(from, until)
+        }
+    }
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = IrohacoSpacing.l),
+        horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.s),
+    ) {
+        val label = dates?.let { (from, until) -> dateRangeLabel(from, until) }
+        FilterChip(
+            label != null,
+            { picking = true },
+            label = { Text(label ?: stringResource(R.string.search_dates)) },
+            trailingIcon = { Icon(painterResource(IrohacoIcons.ExpandMore), null) },
+        )
+        if (onOpenUnplaced != null) {
+            AssistChip(onClick = onOpenUnplaced, label = { Text(stringResource(R.string.library_unlocated)) })
+        }
     }
 }
 
@@ -185,10 +244,11 @@ internal fun MapContent(
     declined: Boolean,
     onAllow: () -> Unit,
     onDecline: () -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     providerName: String,
     title: String = stringResource(R.string.map_title),
     bottomBar: @Composable () -> Unit = {},
+    filters: @Composable () -> Unit = {},
     map: @Composable () -> Unit,
 ) {
     if (allowed == false && !declined) {
@@ -205,21 +265,24 @@ internal fun MapContent(
             TopAppBar(
                 title = { Text(title) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(painterResource(IrohacoIcons.ArrowBack), stringResource(R.string.viewer_back)) }
+                    onBack?.let { IconButton(onClick = it) { Icon(painterResource(IrohacoIcons.ArrowBack), stringResource(R.string.viewer_back)) } }
                 },
             )
         },
         bottomBar = bottomBar,
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            when {
-                allowed == true -> map()
-                declined -> Text(
-                    stringResource(R.string.map_declined),
-                    style = MaterialTheme.typography.bodyLarge,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.align(Alignment.Center).padding(IrohacoSpacing.xxl),
-                )
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            if (allowed == true) filters()
+            Box(Modifier.fillMaxSize()) {
+                when {
+                    allowed == true -> map()
+                    declined -> Text(
+                        stringResource(R.string.map_declined),
+                        style = MaterialTheme.typography.bodyLarge,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.align(Alignment.Center).padding(IrohacoSpacing.xxl),
+                    )
+                }
             }
         }
     }
@@ -242,6 +305,8 @@ private fun MapLibreClusterMap(
     /** Moves the map to here, close up, once it is known. */
     center: GeoPoint? = null,
     onView: (GeoBounds) -> Unit = {},
+    /** Fits the map to [located] again whenever this changes, as when the days shown change. */
+    fitAgain: Any? = null,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -282,7 +347,7 @@ private fun MapLibreClusterMap(
         }
     }
     // Starts at the area chosen before, else with every point in view; later the user moves the map.
-    LaunchedEffect(map, located.isNotEmpty()) {
+    LaunchedEffect(map, located.isNotEmpty(), fitAgain) {
         val m = map ?: return@LaunchedEffect
         if (initial != null) {
             m.moveCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.from(initial.north, initial.east, initial.south, initial.west), 0))

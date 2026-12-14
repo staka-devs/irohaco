@@ -181,7 +181,6 @@ fun TimelineScreen(
     viewModel: TimelineViewModel,
     onOpenMedia: (assetId: String) -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenMap: () -> Unit = {},
     /** Opens the search over this gallery; null keeps the plain title. */
     onSearch: (() -> Unit)? = null,
     /** Opens the places from the location history for the picked photos (#213). */
@@ -329,7 +328,6 @@ fun TimelineScreen(
         },
         onOpenMedia = onOpenMedia,
         onOpenSettings = onOpenSettings,
-        onOpenMap = onOpenMap,
         onSearch = onSearch,
         onPlace = { items ->
             viewModel.clearSelection()
@@ -453,7 +451,6 @@ internal fun TimelineContent(
     onOpenSystemSettings: () -> Unit,
     onOpenMedia: (String) -> Unit = {},
     onOpenSettings: () -> Unit = {},
-    onOpenMap: () -> Unit = {},
     onSearch: (() -> Unit)? = null,
     selection: Map<String, TimelineItem> = emptyMap(),
     onToggle: (TimelineItem) -> Unit = {},
@@ -575,14 +572,7 @@ internal fun TimelineContent(
                                 Icon(painterResource(IrohacoIcons.MoreVert), stringResource(R.string.timeline_more))
                             }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                if (!noAccess) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.viewer_show_on_map)) },
-                                        leadingIcon = { Icon(painterResource(IrohacoIcons.Map), null) },
-                                        onClick = { menu = false; onOpenMap() },
-                                    )
-                                    ColumnsSlider(columns, range, onColumns)
-                                }
+                                if (!noAccess) ColumnsSlider(columns, range, onColumns)
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.timeline_settings)) },
                                     leadingIcon = { Icon(painterResource(IrohacoIcons.Settings), null) },

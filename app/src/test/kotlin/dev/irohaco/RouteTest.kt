@@ -49,4 +49,12 @@ class RouteTest {
         assertEquals(null, Route.parseLocationHistory(Route.locationHistory(emptyList())))
         assertEquals(setOf("a-1", "b-2"), Route.parseLocationHistory(Route.locationHistory(listOf("a-1", "b-2"))))
     }
+
+    @Test
+    fun `the photos with no place keep the map's days, or none`() {
+        assertTrue(Route.isUnplaced(Route.unplaced(null)))
+        assertEquals(null, Route.parseUnplaced(Route.unplaced(null)))
+        assertEquals(10L to 20L, Route.parseUnplaced(Route.unplaced(10L to 20L)))
+        assertFalse(Route.isLocationHistory(Route.unplaced(null)))
+    }
 }

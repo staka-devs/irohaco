@@ -23,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** GPS read from the files into `location_evidence` (PRD GAL-017). */
 @RunWith(RobolectricTestRunner::class)
@@ -59,7 +60,7 @@ class RoomLocationStoreTest {
         store.recordExif("tokyo", GeoPoint(0.0, 0.0)) // read again by a resumed run: the first record stays
 
         assertEquals(listOf("later"), store.unindexed(10).map { it.assetId })
-        assertEquals(listOf(LocatedAsset("tokyo", tokyo, "content://media/0")), store.located())
+        assertEquals(listOf(LocatedAsset("tokyo", tokyo, "content://media/0")), store.located().map { it.copy(takenMs = 0) })
     }
 
     @Test
@@ -67,7 +68,10 @@ class RoomLocationStoreTest {
         catalog("older", "newer")
         store.recordExif("older", GeoPoint(35.68, 139.76))
         store.recordExif("newer", GeoPoint(35.69, 139.77))
-        assertEquals(listOf("newer", "older"), store.located().map { it.assetId })
+        val located = store.located()
+        assertEquals(listOf("newer", "older"), located.map { it.assetId })
+        // The time taken rides along, so the map can show a period alone.
+        assertTrue(located[0].takenMs > located[1].takenMs)
     }
 
     @Test

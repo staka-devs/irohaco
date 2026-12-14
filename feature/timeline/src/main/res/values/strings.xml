@@ -238,7 +238,6 @@
     <string name="library_trash">Trash</string>
     <string name="timeline_animated_description">Animated image, %1$s</string>
     <string name="viewer_play_animation">Play animation</string>
-    <string name="library_map">Map</string>
     <string name="map_title">Map</string>
     <string name="map_provider_openfreemap">OpenFreeMap</string>
     <string name="map_consent_title">Use an online map?</string>

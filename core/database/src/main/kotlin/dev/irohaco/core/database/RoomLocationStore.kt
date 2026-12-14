@@ -57,7 +57,7 @@ interface LocationDao {
     }
 
     @Query(
-        """SELECT le.asset_id AS assetId, le.latitude AS latitude, le.longitude AS longitude, MIN(s.content_uri) AS contentUri
+        """SELECT le.asset_id AS assetId, le.latitude AS latitude, le.longitude AS longitude, MIN(s.content_uri) AS contentUri, $TAKEN AS timeMs
            FROM location_evidence le JOIN media_assets a ON a.asset_id = le.asset_id JOIN media_sources s ON s.asset_id = a.asset_id
            WHERE $SHOWN AND s.access_state = 'AVAILABLE' AND a.tombstoned_at IS NULL
            GROUP BY le.asset_id
@@ -292,7 +292,7 @@ data class HistoryRow(
     val confidence: Double,
 )
 
-data class LocatedRow(val assetId: String, val latitude: Double, val longitude: Double, val contentUri: String)
+data class LocatedRow(val assetId: String, val latitude: Double, val longitude: Double, val contentUri: String, val timeMs: Long)
 
 data class AreaRow(val latitude: Double, val longitude: Double)
 
@@ -339,7 +339,7 @@ class RoomLocationStore(private val db: IrohacoDatabase, private val newId: () -
 
     /** Newest first, so a map marker can show its group's newest photo. */
     override suspend fun located(): List<LocatedAsset> =
-        dao.located().map { LocatedAsset(it.assetId, GeoPoint(it.latitude, it.longitude), it.contentUri) }
+        dao.located().map { LocatedAsset(it.assetId, GeoPoint(it.latitude, it.longitude), it.contentUri, it.timeMs) }
 
     override suspend fun placeName(assetId: String): String? = dao.placeName(assetId)
 
