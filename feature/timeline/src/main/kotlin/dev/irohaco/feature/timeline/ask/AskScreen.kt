@@ -182,13 +182,7 @@ fun AskScreen(viewModel: AskViewModel, onOpen: (SearchHit) -> Unit, onOpenSettin
     Scaffold(
         topBar = {
             TopAppBar(
-                // As in on-device chat apps, the model in use sits under the title and switches from there.
-                title = {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(stringResource(R.string.ask_title), style = MaterialTheme.typography.titleMedium)
-                        models?.takeIf { it.all.isNotEmpty() }?.let { ModelPicker(it, viewModel::choose, viewModel::chooseEffort, loading = load == ModelLoad.LOADING) }
-                    }
-                },
+                title = { Text(stringResource(R.string.ask_title)) },
                 // A tab of its own has no way back; null leaves the arrow out.
                 navigationIcon = { onBack?.let { IconButton(onClick = it) { Icon(painterResource(IrohacoIcons.ArrowBack), stringResource(R.string.viewer_back)) } } },
                 actions = {
@@ -228,6 +222,10 @@ fun AskScreen(viewModel: AskViewModel, onOpen: (SearchHit) -> Unit, onOpenSettin
             onRetryLoad = viewModel::warmUp,
             onStop = viewModel::stop,
             onShowPhotos = onShowPhotos,
+            // The model in use sits over the field, by the thumb, as in the sheet.
+            models = models,
+            onChoose = viewModel::choose,
+            onEffort = viewModel::chooseEffort,
             examples = listOf(stringResource(R.string.ask_example_find), stringResource(R.string.ask_example_question)),
         )
     }
