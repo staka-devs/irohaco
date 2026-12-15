@@ -372,7 +372,7 @@
     <string name="search_ask_nothing">答えに使える写真がありません。</string>
     <string name="search_ask_failed">回答できませんでした。</string>
     <string name="search_ask_retry">もう一度</string>
-    <string name="search_ask_caution">%1$s の回答は間違っていることがあります。必ず確かめてください。</string>
+    <string name="search_ask_caution">%1$s はAIであり、間違いを犯すことがあります。回答を必ずご確認ください。</string>
     <string name="search_basis_observed">写真から</string>
     <string name="search_basis_user_stated">メモから</string>
     <string name="search_basis_inferred">推測</string>
@@ -391,7 +391,7 @@
     <string name="ask_model_on_device">この端末</string>
     <string name="ask_model_at">%1$s</string>
     <string name="viewer_asking">この写真や場面を見て答えを作っています</string>
-    <string name="viewer_ask_caution">%1$s の回答は間違っていることがあります。必ず確かめてください。</string>
+    <string name="viewer_ask_caution">%1$s はAIであり、間違いを犯すことがあります。回答を必ずご確認ください。</string>
     <string name="ask_new_conversation">新しい会話</string>
     <string name="ask_conversations">会話</string>
     <string name="ask_conversations_empty">AI に聞いた会話は、ここに残ります。</string>
