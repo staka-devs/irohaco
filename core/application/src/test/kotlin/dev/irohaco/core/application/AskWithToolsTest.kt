@@ -176,7 +176,7 @@ class AskWithToolsTest {
         override fun close() = Unit
     }
 
-    private fun TestScope.library(picked: String? = "claude", onDevice: Boolean = false, tools: Boolean = true) = AskLibrary(
+    private fun TestScope.library(picked: String? = "claude", onDevice: Boolean = false, tools: Boolean = true, language: java.util.Locale = java.util.Locale.ENGLISH) = AskLibrary(
         installed = { id -> "path".takeIf { onDevice && id == "g" } },
         settings = object : AnswerModelSettings {
             override val answerModel = MutableStateFlow(picked)
@@ -190,6 +190,7 @@ class AskWithToolsTest {
         backend = { AiBackend.CPU },
         remote = remote,
         now = { ZonedDateTime.of(2026, 12, 15, 9, 0, 0, 0, ZoneOffset.UTC) },
+        language = { language },
     )
 
     private fun call(n: Int, name: String, vararg args: Pair<String, Any?>) = ToolCall("c$n", name, mapOf(*args))
@@ -229,7 +230,9 @@ class AskWithToolsTest {
         assertEquals(listOf(LibraryTools.SEARCH, LibraryTools.LOOK), answer.steps.map { it.tool })
         assertEquals("Claude", answer.remoteModel)
         // "Last year" is read from the device's date, not from when the model was trained.
-        assertTrue(instructions.all { it.endsWith("Today is 2026-12-15 (Tuesday) on the user's device. Read dates such as \"last year\" or \"last summer\" from it, not from what you know.") })
+        assertTrue(instructions.all { "Today is 2026-12-15 (Tuesday) on the user's device. Read dates such as \"last year\" or \"last summer\" from it, not from what you know." in it })
+        // Answers are in the app's language, whatever the question or the tools are in.
+        assertTrue(instructions.all { it.endsWith("Always answer in English, even when the question or the tools are in another language.") })
         val found = assertIs<AgentMessage.Results>(seen[1].last()).results.single()
         assertTrue("Grandma's 80th birthday" in found.text && "place guessed: Naha" in found.text, found.text)
         // A remote model is not told when a file was taken.
@@ -274,10 +277,44 @@ class AskWithToolsTest {
         }
         val answer = assertIs<AskResult.Answered>(library().agreed("去年の夏どこ行った？"))
 
-        val (summer, none) = assertIs<AgentMessage.Results>(seen[1].last()).results.map { it.text }
+        val (summer, none) = assertIs<AgentMessage.Results>(seen[1].last()).results.map { it.text.lines().first() }
         assertEquals("from: 2025-06-01, until: 2025-08-31", summer)
         assertEquals("No days could be read from \"花火\". Today is 2026-12-15.", none)
         assertEquals(listOf("去年の夏", "花火"), answer.steps.map { it.subject })
+    }
+
+    @Test
+    fun `the model reads a skill the instruction lists, which the user is not shown as a step`() = runTest {
+        script = { step ->
+            when (step) {
+                1 -> AgentMessage.Reply("", listOf(call(1, LibraryTools.SKILL, "name" to "dates"), call(2, LibraryTools.SKILL, "name" to "cooking")), "[]")
+                else -> AgentMessage.Reply("ANSWER: Naha.\nKNOWN: yes", emptyList(), "[]")
+            }
+        }
+        val answer = assertIs<AskResult.Answered>(library().agreed("去年の夏どこ行った？"))
+
+        assertTrue("- dates: when the question has words for a time" in instructions.first(), instructions.first())
+        val (dates, none) = assertIs<AgentMessage.Results>(seen[1].last()).results.map { it.text.lines().first() }
+        assertTrue(dates.startsWith("Call work_out_dates"), dates)
+        assertEquals("There is no skill named \"cooking\". The skills: dates, places, searching.", none)
+        assertEquals(emptyList(), answer.steps)
+    }
+
+    @Test
+    fun `an answer not in the app's language is asked for again once, after results that remind the model of it`() = runTest {
+        script = { step ->
+            when (step) {
+                1 -> AgentMessage.Reply("", listOf(call(1, LibraryTools.SEARCH, "words" to "cake")), "[]")
+                2 -> AgentMessage.Reply("ANSWER: In Naha [1].\nKNOWN: yes\nSOURCES: 1=OBSERVED", emptyList(), "[]")
+                else -> AgentMessage.Reply("ANSWER: 那覇です [1]。\nKNOWN: yes\nSOURCES: 1=OBSERVED", emptyList(), "[]")
+            }
+        }
+        val answer = assertIs<AskResult.Answered>(library(language = java.util.Locale.JAPANESE).agreed("Where was the cake?"))
+
+        assertTrue(assertIs<AgentMessage.Results>(seen[1].last()).results.last().text.endsWith("(Answer the user in Japanese.)"))
+        assertEquals("Write your answer again in Japanese, in the same form.", assertIs<AgentMessage.Question>(seen[2].last()).text)
+        assertEquals("那覇です [1]。", answer.text)
+        assertEquals(3, seen.size)
     }
 
     @Test

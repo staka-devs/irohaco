@@ -141,6 +141,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
 import java.util.UUID
 
 /** Wires adapters to use cases (CONTRIBUTING §3.1: the app module is where dependencies are assembled). */
@@ -489,6 +490,8 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
             },
             remote = remoteAnswering,
             places = locationStore,
+            // The language the app's own text resolved to, not the device's: a device in French sees the app in English.
+            language = { Locale.forLanguageTag(appContext.getString(R.string.answer_language)) },
         )
     }
 

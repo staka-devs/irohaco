@@ -77,7 +77,8 @@ class LibraryTools(
         AgentTool(DETAILS, "Everything known about up to 4 files found before, by their numbers: place, tags, albums, the user's memos and the text read in them in full.", SCHEMA_LOOK),
         AgentTool(LOOK, "Look at up to 4 photos or video scenes found before, by their numbers.", SCHEMA_LOOK),
         AgentTool(WHEN, "Work out the days that words about time mean, such as \"yesterday\", \"last summer\" or \"3 days ago\", from today on the user's device. Use the days it returns as from and until.", SCHEMA_WHEN),
-        AgentTool(MAP, "Show the user a map of where their photos and videos in a period were taken. It opens when you answer.", SCHEMA_MAP),
+        AgentTool(MAP, "Show the user a map of where their photos and videos in a period were taken. It opens when you answer. Use it when the user asks where they went or were.", SCHEMA_MAP),
+        AgentTool(SKILL, "Read a skill: how to answer a kind of question with these tools.", SCHEMA_SKILL),
     )
 
     suspend fun run(call: ToolCall, remote: Boolean): Output {
@@ -90,6 +91,7 @@ class LibraryTools(
             LOOK -> lookAt(a)
             MAP -> showMap(a)
             WHEN -> workOutDates(a)
+            SKILL -> readSkill(a)
             else -> Output(ToolStep(call.name, "", null), setOf(EgressPayload.QUERY_TEXT), emptySet()) { _, _ -> "There is no tool named ${call.name}." to emptyList() }
         }
     }
@@ -290,6 +292,12 @@ class LibraryTools(
         return Output(ToolStep(WHEN, words, null), setOf(EgressPayload.QUERY_TEXT), emptySet()) { _, _ -> text to emptyList() }
     }
 
+    private fun readSkill(a: Map<String, Any?>): Output {
+        val name = (a["name"] as? String).orEmpty()
+        val text = ANSWER_SKILLS.find { it.name == name }?.text ?: "There is no skill named \"$name\". The skills: ${ANSWER_SKILLS.joinToString { it.name }}."
+        return Output(ToolStep(SKILL, name, null), setOf(EgressPayload.QUERY_TEXT), emptySet()) { _, _ -> text to emptyList() }
+    }
+
     private fun date(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
 
     companion object {
@@ -300,6 +308,8 @@ class LibraryTools(
         const val DETAILS = "get_details"
         const val MAP = "show_map"
         const val WHEN = "work_out_dates"
+        const val SKILL = "read_skill"
+
 
         private const val MAX_SHOWN = 20
         private const val MAX_LOOK = 4
@@ -330,6 +340,9 @@ class LibraryTools(
         private const val SCHEMA_MAP = """{"type": "object", "properties": {
 "from": {"type": "string", "description": "First day, YYYY-MM-DD"},
 "until": {"type": "string", "description": "Last day, YYYY-MM-DD"}}, "required": ["from", "until"]}"""
+
+        private val SCHEMA_SKILL = """{"type": "object", "properties": {
+"name": {"type": "string", "enum": [${ANSWER_SKILLS.joinToString { "\"${it.name}\"" }}]}}, "required": ["name"]}"""
 
         private const val SCHEMA_WHEN = """{"type": "object", "properties": {
 "text": {"type": "string", "description": "The words about time, as the user said them, e.g. 去年の夏 or yesterday"}}, "required": ["text"]}"""

@@ -19,7 +19,7 @@ import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
-import dev.irohaco.core.application.dated
+import dev.irohaco.core.application.systemPrompt
 import dev.irohaco.core.application.PLAN_INSTRUCTION
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.runBlocking
@@ -89,7 +89,7 @@ class AnswerSpeedTest {
         }
         args.getString("plan")?.let { message ->
             engine.use {
-                engine.createConversation(ConversationConfig(systemInstruction = Contents.of(dated(PLAN_INSTRUCTION, java.time.ZonedDateTime.now())), thinkingConfig = ThinkingConfig(false))).use {
+                engine.createConversation(ConversationConfig(systemInstruction = Contents.of(systemPrompt(PLAN_INSTRUCTION, java.time.ZonedDateTime.now())), thinkingConfig = ThinkingConfig(false))).use {
                     start = SystemClock.elapsedRealtime()
                     val reply = it.sendMessage(Contents.of(Content.Text("Question: $message"))).contents.contents
                         .filterIsInstance<Content.Text>().joinToString("") { part -> part.text }

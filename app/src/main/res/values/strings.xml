@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- The language AI answers are written in: the one this file is in. -->
+    <string name="answer_language">en</string>
     <string name="destination_photos">Photos</string>
     <string name="destination_albums">Albums</string>
     <string name="destination_map">Map</string>

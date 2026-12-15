@@ -43,6 +43,15 @@ class ReadQueryTest {
     }
 
     @Test
+    fun `the summer holiday is shorter than the summer, and the seasons turn round south of the equator`() {
+        assertEquals(ReadQuery("海", ms(2025, 7, 20), ms(2025, 9, 1)), read("去年の夏休みの海"))
+        assertEquals(ReadQuery("海", ms(2026, 7, 20), ms(2026, 9, 1)), read("夏休みの海"))
+        assertEquals(ReadQuery("beach", ms(2025, 12, 1), ms(2026, 3, 1)), QueryReader.read("beach in summer", now, southern = true))
+        assertEquals(ReadQuery("海", ms(2026, 6, 1), ms(2026, 9, 1)), QueryReader.read("冬の海", now, southern = true))
+        assertEquals(ReadQuery("海", ms(2026, 6, 1), ms(2026, 9, 1)), QueryReader.read("夏の海", now, southern = false))
+    }
+
+    @Test
     fun `so many days, weeks, months or years ago is that day, week, month or whole year`() {
         assertEquals(ReadQuery("花火", ms(2026, 10, 26), ms(2026, 10, 27)), read("3日前の花火"))
         assertEquals(ReadQuery("花火", ms(2026, 10, 12), ms(2026, 10, 19)), read("2週間前の花火"))

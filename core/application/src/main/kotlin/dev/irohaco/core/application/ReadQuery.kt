@@ -6,6 +6,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZonedDateTime
 import java.time.temporal.TemporalAdjusters
+import java.util.Locale
 
 /**
  * What a search sentence asks for besides its words: capture times in [fromMs, untilMs) and the kind (#203).
@@ -27,7 +28,8 @@ data class ReadQuery(
  * for "京都". Place names stay in the words, where the place search finds them.
  */
 object QueryReader {
-    fun read(query: String, now: ZonedDateTime): ReadQuery {
+    /** [southern]: the seasons are the other way round, as in the user's region by default. */
+    fun read(query: String, now: ZonedDateTime, southern: Boolean = Locale.getDefault().country in SOUTHERN): ReadQuery {
         var text = Normalizer.normalize(query, Normalizer.Form.NFKC)
         fun take(regex: Regex): MatchResult? = regex.find(text)?.also { text = text.replaceRange(it.range, " ") }
 
@@ -36,13 +38,18 @@ object QueryReader {
         val today = now.toLocalDate()
         val span: Pair<LocalDate, LocalDate>? = take(AGO)?.let { ago(it, today) } ?: RELATIVE.firstNotNullOfOrNull { (regex, span) -> take(regex)?.let { span(today) } } ?: run {
             val year = YEARS.firstNotNullOfOrNull { (regex, year) -> take(regex)?.let { year(today, it) } }
+            val holiday = take(SUMMER_HOLIDAY_JA)
             val season = take(SEASON_JA)?.let { seasonStart(it.groupValues[1]) to false }
                 ?: take(SEASON_EN)?.let { seasonStart(it.groupValues[2].lowercase()) to it.groupValues[1].isNotBlank() }
             val month = take(MONTH_JA)?.groupValues?.get(1)?.let(::number)?.takeIf { it in 1..12 }
                 ?: take(MONTH_EN)?.let { MONTHS.indexOf(it.value.lowercase()) + 1 }
             when {
-                season != null -> latest(today, year, season.first, 3, endedOnly = season.second)
-                month != null -> latest(today, year, month, 1, endedOnly = false)
+                holiday != null -> latest(today, year, endedOnly = false) { LocalDate.of(it, 7, 20) to LocalDate.of(it, 9, 1) }
+                season != null -> {
+                    val start = if (southern) (season.first + 5) % 12 + 1 else season.first
+                    latest(today, year, endedOnly = season.second) { months(it, start, 3) }
+                }
+                month != null -> latest(today, year, endedOnly = false) { months(it, month, 1) }
                 year != null -> LocalDate.of(year, 1, 1) to LocalDate.of(year + 1, 1, 1)
                 else -> null
             }
@@ -72,9 +79,10 @@ object QueryReader {
     /** Whether the sentence asks something with a question word (where, when, what...), to be answered in words. */
     fun isQuestion(query: String): Boolean = QUESTION.containsMatchIn(Normalizer.normalize(query, Normalizer.Form.NFKC))
 
-    /** The months [startMonth] onward, [months] long, in [year] or else the latest such stretch that began (or ended) by [today]. */
-    private fun latest(today: LocalDate, year: Int?, startMonth: Int, months: Long, endedOnly: Boolean): Pair<LocalDate, LocalDate> {
-        fun at(y: Int) = LocalDate.of(y, startMonth, 1).let { it to it.plusMonths(months) }
+    private fun months(year: Int, startMonth: Int, months: Long) = LocalDate.of(year, startMonth, 1).let { it to it.plusMonths(months) }
+
+    /** The days [at] gives for [year], or else for the latest year whose days began (or ended) by [today]. */
+    private fun latest(today: LocalDate, year: Int?, endedOnly: Boolean, at: (Int) -> Pair<LocalDate, LocalDate>): Pair<LocalDate, LocalDate> {
         if (year != null) return at(year)
         val thisYear = at(today.year)
         val ready = if (endedOnly) !thisYear.second.isAfter(today) else !thisYear.first.isAfter(today)
@@ -162,6 +170,12 @@ object QueryReader {
         // 二〇二四年 and 二千二十四年; only a year from 1900, so 三十年 stays words.
         Regex("([一二][〇一二三四五六七八九]{3}|(?:二千|千九百)[〇一二三四五六七八九十百]*)年") to { _, m -> number(m.groupValues[1]) ?: 0 },
     )
+
+    // Japan's school summer holiday, which is shorter than the summer.
+    private val SUMMER_HOLIDAY_JA = Regex("夏休み")
+
+    // shortcut: regions that lie mostly south of the equator, by country code; a region split by it keeps the north's seasons.
+    private val SOUTHERN = setOf("AR", "AU", "BO", "BR", "BW", "CL", "FJ", "LS", "MG", "MU", "MZ", "NA", "NZ", "PE", "PY", "SZ", "UY", "ZA", "ZM", "ZW")
 
     // A season word stands alone or before a particle, so 秋田 and 春巻き stay words.
     private val SEASON_JA = Regex("(春|夏|秋|冬)(?=の|に|は|休み|頃|ごろ|、|\\s|$)")
