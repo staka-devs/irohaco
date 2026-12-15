@@ -439,12 +439,12 @@ private fun ColumnScope.RemoteModelBody(
         Text(stringResource(R.string.settings_remote_parameters_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val options = (lookup as? SettingsViewModel.OptionsLookup.Found)?.options
         parameters.forEach { parameter ->
-            val effort = parameter.path.endsWith("effort")
+            val effort = parameter.effort
             val choices = if (effort) options?.efforts ?: parameter.values else parameter.values
             val hint = when {
                 effort && options?.efforts != null -> stringResource(R.string.settings_remote_parameters_listed, options.efforts!!.joinToString(", "))
                 parameter.path == "thinking.budget_tokens" && options?.minBudget != null -> stringResource(R.string.settings_remote_parameters_min, options.minBudget!!)
-                parameter.path.startsWith("max_") && options?.maxOutput != null -> stringResource(R.string.settings_remote_parameters_max, options.maxOutput!!)
+                (parameter.path.startsWith("max_") || parameter.path.endsWith("maxOutputTokens")) && options?.maxOutput != null -> stringResource(R.string.settings_remote_parameters_max, options.maxOutput!!)
                 parameter.path == "max_tokens" -> stringResource(R.string.settings_remote_parameters_default, 1024)
                 else -> null
             }

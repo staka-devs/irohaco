@@ -25,7 +25,7 @@ import kotlin.test.assertTrue
  */
 @RunWith(RobolectricTestRunner::class)
 class RemoteAnswerSessionTest {
-    private class Request(val path: String, val headers: Map<String, String>, val body: JSONObject)
+    private class Request(val path: String, val query: String?, val headers: Map<String, String>, val body: JSONObject)
 
     private val requests = mutableListOf<Request>()
     private var status = 200
@@ -36,6 +36,7 @@ class RemoteAnswerSessionTest {
         createContext("/") { exchange ->
             requests += Request(
                 exchange.requestURI.path,
+                exchange.requestURI.query,
                 exchange.requestHeaders.mapKeys { it.key.lowercase() }.mapValues { it.value.first() },
                 JSONObject(exchange.requestBody.bufferedReader().readText()),
             )
@@ -138,6 +139,33 @@ class RemoteAnswerSessionTest {
     }
 
     @Test
+    fun `gemini sends the instruction apart, the key in its own header and the image inline, and leaves thoughts out`() = runTest {
+        reply = """{"candidates":[{"content":{"role":"model","parts":[{"text":"thinking...","thought":true},{"text":"A dog","thoughtSignature":"sig"}]}}]}"""
+        assertEquals("A dog", session(RemoteProtocol.GEMINI_CHAT).answer("Be brief.", listOf(jpeg), "What?"))
+        val request = requests.single()
+        assertEquals("/v1/models/model-x:generateContent", request.path)
+        assertEquals("sk-test-secret-key", request.headers["x-goog-api-key"])
+        assertEquals(null, request.headers["authorization"])
+        assertEquals("Be brief.", request.body.getJSONObject("systemInstruction").getJSONArray("parts").getJSONObject(0).getString("text"))
+        val parts = request.body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts")
+        assertEquals("image/jpeg", parts.getJSONObject(0).getJSONObject("inlineData").getString("mimeType"))
+        assertEquals("What?", parts.getJSONObject(1).getString("text"))
+    }
+
+    @Test
+    fun `gemini streams over server-sent events, each event the next piece`() = runTest {
+        reply = sse(
+            null to """{"candidates":[{"content":{"role":"model","parts":[{"text":"A "}]}}]}""",
+            null to """{"candidates":[{"content":{"role":"model","parts":[{"text":"dog"}]},"finishReason":"STOP"}]}""",
+        )
+        val seen = mutableListOf<String>()
+        assertEquals("A dog", session(RemoteProtocol.GEMINI_CHAT, streaming = true).answer("i", emptyList(), "q") { seen += it })
+        assertEquals(listOf("A ", "A dog"), seen)
+        assertEquals("/v1/models/model-x:streamGenerateContent", requests.single().path)
+        assertEquals("alt=sse", requests.single().query)
+    }
+
+    @Test
     fun `a rate limit comes back with when to try again`() = runTest {
         status = 429
         replyHeaders = mapOf("Retry-After" to "12")
@@ -182,6 +210,6 @@ class RemoteAnswerSessionTest {
         events.joinToString("") { (event, data) -> (event?.let { "event: $it\n" } ?: "") + "data: $data\n\n" }
 
     private companion object {
-        val GENERATING = listOf(RemoteProtocol.OPENAI_CHAT, RemoteProtocol.OPENAI_RESPONSES, RemoteProtocol.ANTHROPIC_MESSAGES)
+        val GENERATING = listOf(RemoteProtocol.OPENAI_CHAT, RemoteProtocol.OPENAI_RESPONSES, RemoteProtocol.ANTHROPIC_MESSAGES, RemoteProtocol.GEMINI_CHAT)
     }
 }

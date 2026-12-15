@@ -40,7 +40,7 @@ class ServiceModelLister(private val modelsDev: ModelsDev, private val timeoutMs
             val base = baseUrl.trim().trimEnd('/') + "/models"
             return when (protocol) {
                 RemoteProtocol.ANTHROPIC_MESSAGES -> "$base?limit=1000"
-                RemoteProtocol.GEMINI_EMBED_CONTENT, RemoteProtocol.GEMINI_GENERATE_CONTENT -> "$base?pageSize=1000"
+                RemoteProtocol.GEMINI_CHAT, RemoteProtocol.GEMINI_EMBED_CONTENT, RemoteProtocol.GEMINI_GENERATE_CONTENT -> "$base?pageSize=1000"
                 RemoteProtocol.OPENROUTER_IMAGES -> "$base?output_modalities=image"
                 else -> base
             }
@@ -48,7 +48,7 @@ class ServiceModelLister(private val modelsDev: ModelsDev, private val timeoutMs
 
         private fun headers(protocol: RemoteProtocol, apiKey: String): Map<String, String> = when (protocol) {
             RemoteProtocol.ANTHROPIC_MESSAGES -> AnthropicMessages.headers(apiKey)
-            RemoteProtocol.GEMINI_EMBED_CONTENT, RemoteProtocol.GEMINI_GENERATE_CONTENT -> mapOf("x-goog-api-key" to apiKey)
+            RemoteProtocol.GEMINI_CHAT, RemoteProtocol.GEMINI_EMBED_CONTENT, RemoteProtocol.GEMINI_GENERATE_CONTENT -> GeminiChat.headers(apiKey)
             else -> mapOf("Authorization" to "Bearer $apiKey")
         }
 

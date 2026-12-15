@@ -220,7 +220,7 @@ internal fun AiSettings(
 /** The protocols that can do a job: chat formats answer, embedding formats index, image formats make images. */
 internal val RemoteRole.protocols: Set<RemoteProtocol>
     get() = when (this) {
-        RemoteRole.ANSWER -> setOf(RemoteProtocol.OPENAI_CHAT, RemoteProtocol.OPENAI_RESPONSES, RemoteProtocol.ANTHROPIC_MESSAGES)
+        RemoteRole.ANSWER -> setOf(RemoteProtocol.OPENAI_CHAT, RemoteProtocol.OPENAI_RESPONSES, RemoteProtocol.ANTHROPIC_MESSAGES, RemoteProtocol.GEMINI_CHAT)
         RemoteRole.INDEX -> setOf(RemoteProtocol.OPENAI_EMBEDDINGS, RemoteProtocol.GEMINI_EMBED_CONTENT)
         RemoteRole.IMAGE -> RemoteProtocol.entries.filter { it.makesImages }.toSet()
     }

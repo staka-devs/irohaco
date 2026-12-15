@@ -5,7 +5,7 @@
 - 関連: ADR-0002（ローカルファースト）、ADR-0003、ADR-0021、ADR-0031、API-001〜008、AC-009、ARCHITECTURE §4.2、§9、#49
 
 ## Context
-外部のAPIは8つの形式に対応する（ARCHITECTURE §9.1）。生成はOpenAI Chat Completions、OpenAI Responses、Anthropic Messagesで、EmbeddingはOpenAI EmbeddingsとGemini embedContentである。画像の生成と編集はOpenAI Images、OpenRouter Images、Gemini generateContentである。同じ形式でも、画像を入力できるか、答えを少しずつ返せるかはモデルによって違う。互換サーバーでは形式の名前から能力を推定できない（§4.2）。
+外部のAPIは9つの形式に対応する（ARCHITECTURE §9.1）。生成はOpenAI Chat Completions、OpenAI Responses、Anthropic Messages、Gemini generateContentで、EmbeddingはOpenAI EmbeddingsとGemini embedContentである。画像の生成と編集はOpenAI Images、OpenRouter Images、Gemini Imagesである。同じ形式でも、画像を入力できるか、答えを少しずつ返せるかはモデルによって違う。互換サーバーでは形式の名前から能力を推定できない（§4.2）。
 
 アプリの中では、検索と索引は`EmbeddingSession`の`embedText`と`embedImage`を、質問への答えは`AnswerSession`の`answer`を使っている。どちらもローカルのLiteRT-LMで実装している。DBには接続先（`provider_connections`）、モデル（`model_profiles`）、能力のコード（`model_capabilities`）、用途ごとのモデル（`task_model_assignments`）、通信の許可（`egress_grants`）の表がある。
 

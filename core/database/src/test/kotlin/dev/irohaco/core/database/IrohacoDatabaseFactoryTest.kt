@@ -70,6 +70,34 @@ class IrohacoDatabaseFactoryTest {
     }
 
     @Test
+    fun `widens the checks of an older database and keeps its rows`() {
+        val older = schemaSql.replace(",'GEMINI_CHAT'", "")
+            .replace(",'OPENAI_IMAGES','OPENROUTER_IMAGES','GEMINI_GENERATE_CONTENT'", "")
+            .replace(",'IMAGE_GENERATE','IMAGE_EDIT'", "")
+        check(older != schemaSql)
+        IrohacoDatabaseFactory.open(context, older, IrohacoDatabaseFactory.NAME).also { db = it }.openHelper.writableDatabase.apply {
+            execSQL("INSERT INTO provider_connections VALUES ('openai', 'OPENAI_CHAT', 'https://api.openai.com/v1', 'ref')")
+            execSQL("INSERT INTO model_profiles VALUES ('gpt', 'openai', 'gpt-x', NULL, 'GPT', NULL)")
+            execSQL("INSERT INTO egress_grants VALUES ('openai', 'RAG', 'QUERY_TEXT', 1)")
+            execSQL("INSERT INTO task_model_assignments VALUES ('RAG', 'gpt')")
+            assertFailsWith<SQLiteConstraintException> { execSQL("INSERT INTO provider_connections VALUES ('img', 'OPENAI_IMAGES', NULL, NULL)") }
+        }
+        db!!.close()
+
+        val sql = open().openHelper.writableDatabase
+        assertEquals("openai|OPENAI_CHAT|ref", sql.single("SELECT connection_id || '|' || protocol || '|' || credential_ref FROM provider_connections"))
+        assertEquals("1", sql.single("SELECT count(*) FROM egress_grants"))
+        assertEquals("gpt", sql.single("SELECT model_profile_id FROM task_model_assignments WHERE task_code = 'RAG'"))
+        sql.execSQL("INSERT INTO provider_connections VALUES ('img', 'OPENAI_IMAGES', NULL, NULL)")
+        sql.execSQL("INSERT INTO egress_grants VALUES ('img', 'IMAGE_EDIT', 'IMAGE_PIXELS', 1)")
+        // The new table still points the old way: a grant needs its connection.
+        assertFailsWith<SQLiteConstraintException> { sql.execSQL("INSERT INTO egress_grants VALUES ('gone', 'RAG', 'QUERY_TEXT', 1)") }
+        assertFailsWith<SQLiteConstraintException> { sql.execSQL("DELETE FROM provider_connections WHERE connection_id = 'openai'") }
+        assertEquals("ok", sql.single("PRAGMA integrity_check"))
+        sql.query("PRAGMA foreign_key_check").use { assertEquals(0, it.count) }
+    }
+
+    @Test
     fun `refuses a database that does not match the entities`() {
         val drifted = schemaSql.replace("CREATE INDEX ix_media_tags_tag ON media_tags(tag_id);", "")
         assertFailsWith<IllegalStateException> { IrohacoDatabaseFactory.open(context, drifted, IrohacoDatabaseFactory.NAME) }

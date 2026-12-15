@@ -17,11 +17,12 @@ enum class RemoteProtocol(val displayName: String, val defaultBaseUrl: String) {
     OPENAI_CHAT("OpenAI Chat Completions", "https://api.openai.com/v1"),
     OPENAI_RESPONSES("OpenAI Responses", "https://api.openai.com/v1"),
     ANTHROPIC_MESSAGES("Anthropic Messages", "https://api.anthropic.com/v1"),
+    GEMINI_CHAT("Gemini generateContent", "https://generativelanguage.googleapis.com/v1beta"),
     OPENAI_EMBEDDINGS("OpenAI Embeddings", "https://api.openai.com/v1"),
     GEMINI_EMBED_CONTENT("Gemini embedContent", "https://generativelanguage.googleapis.com/v1beta"),
     OPENAI_IMAGES("OpenAI Images", "https://api.openai.com/v1"),
     OPENROUTER_IMAGES("OpenRouter Images", "https://openrouter.ai/api/v1"),
-    GEMINI_GENERATE_CONTENT("Gemini generateContent", "https://generativelanguage.googleapis.com/v1beta"),
+    GEMINI_GENERATE_CONTENT("Gemini Images", "https://generativelanguage.googleapis.com/v1beta"),
     ;
 
     /** Whether the format makes images rather than text or vectors (RemoteImageSession). */
@@ -49,6 +50,9 @@ data class RemoteConnection(val id: String, val protocol: RemoteProtocol, val ba
  * are the ones the API documents for a choice; a model may take only some of them, and the user may type another.
  */
 data class GenerationParameter(val path: String, val number: Boolean = false, val values: List<String> = emptyList()) {
+    /** How hard the model thinks, which the chat lets the user switch per question. */
+    val effort: Boolean get() = path.endsWith("effort") || path.endsWith("thinkingLevel")
+
     companion object {
         private val OPENAI_EFFORT = listOf("none", "minimal", "low", "medium", "high", "xhigh")
         private val IMAGE_SIZES = listOf("auto", "1024x1024", "1536x1024", "1024x1536")
@@ -78,6 +82,11 @@ data class GenerationParameter(val path: String, val number: Boolean = false, va
                 GenerationParameter("quality", values = listOf("auto", "low", "medium", "high")),
                 GenerationParameter("size", values = IMAGE_SIZES),
                 GenerationParameter("aspect_ratio", values = ASPECT_RATIOS),
+            )
+            // Gemini 3 and later take a level; the older thinkingBudget is deprecated and cannot go with it.
+            RemoteProtocol.GEMINI_CHAT -> listOf(
+                GenerationParameter("generationConfig.thinkingConfig.thinkingLevel", values = listOf("minimal", "low", "medium", "high")),
+                GenerationParameter("generationConfig.maxOutputTokens", number = true),
             )
             RemoteProtocol.GEMINI_GENERATE_CONTENT -> listOf(
                 GenerationParameter("generationConfig.imageConfig.aspectRatio", values = ASPECT_RATIOS),

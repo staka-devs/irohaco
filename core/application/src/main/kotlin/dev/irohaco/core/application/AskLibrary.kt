@@ -505,7 +505,7 @@ class AskLibrary(
         const val IDLE_MS = 5 * 60_000L
 
         /** The request field a protocol sets its thinking depth with, if it has one. */
-        fun effortOf(protocol: RemoteProtocol): GenerationParameter? = GenerationParameter.of(protocol).firstOrNull { it.path.endsWith("effort") }
+        fun effortOf(protocol: RemoteProtocol): GenerationParameter? = GenerationParameter.of(protocol).firstOrNull { it.effort }
 
         /** Each image costs a model about 256 tokens; the smallest context here is 2,048. */
         const val MAX_SOURCES = 4

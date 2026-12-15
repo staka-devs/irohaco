@@ -251,7 +251,7 @@ data class LocationEvidence(
 
 ### 3.2 基本テーブルとRead Model
 
-SQLiteのFTS、ANNのインデックス、ランキングのキャッシュ、サムネイルは派生データで、3NFの基本テーブルから作り直せる。検索を速くするために基本テーブルを非正規化することは禁止する。`PRAGMA foreign_key_check`と、関数従属性の設計レビューを行う。初版はRoom database version 1として作り、移行の経路は持たない。リリース後にスキーマを変えるときはMigrationTestを必須とし、`fallbackToDestructiveMigration`は禁止する。
+SQLiteのFTS、ANNのインデックス、ランキングのキャッシュ、サムネイルは派生データで、3NFの基本テーブルから作り直せる。検索を速くするために基本テーブルを非正規化することは禁止する。`PRAGMA foreign_key_check`と、関数従属性の設計レビューを行う。初版はRoom database version 1として作り、移行の経路は持たない。リリースの前にCHECK制約の値を増やしたときは、`IrohacoDatabaseFactory`がRoomより先に既存のDBを開き、その表を新しいCHECKで作り直して行を写す。リリース後にスキーマを変えるときはMigrationTestを必須とし、`fallbackToDestructiveMigration`は禁止する。
 
 ### 3.3 データ整合性の前提
 
@@ -524,7 +524,7 @@ AndroidXの`ExifInterface`で書き込めるのはJPEG、PNG、WebPである。�
 - 他のアプリが所有するメディアを更新するときは、`MediaStore.createWriteRequest()`などで許可を得る。拒否されたらDB内の編集を残す。
 - 共有のためにGPSを除くときは、EXIFのGPSだけでなく、XMPなど位置を示すほかのメタデータも調べる。除く処理は原本ではなく、エクスポートしたコピーで行う。
 
-## 9. モデルの登録と8つのAPI形式
+## 9. モデルの登録と9つのAPI形式
 
 ### 9.1 プロバイダーと接続の方式
 
@@ -533,11 +533,12 @@ AndroidXの`ExifInterface`で書き込めるのはJPEG、PNG、WebPである。�
 | `OPENAI_CHAT` | OpenAI Chat Completions | `POST /v1/chat/completions` | 画像入力、JSON、streamはモデルによる |
 | `OPENAI_RESPONSES` | OpenAI Responses | `POST /v1/responses` | Responses固有の形式とイベントに対応する |
 | `ANTHROPIC_MESSAGES` | Anthropic Messages | `POST /v1/messages` | 独立したアダプター。認証とイベントの形式が異なる |
+| `GEMINI_CHAT` | Gemini generateContent | `POST /v1beta/models/{model}:generateContent`、`:streamGenerateContent?alt=sse` | 考える深さは`thinkingLevel`で指定する。道具を呼んだ返事は、思考の署名ごと次の要求に戻す |
 | `OPENAI_EMBEDDINGS` | OpenAI Embeddings | `POST /v1/embeddings` | 公式はテキストのみ。独自の互換サーバーは能力を手動で設定する |
 | `GEMINI_EMBED_CONTENT` | Gemini embedContent | `POST /v1beta/models/{model}:embedContent` | テキスト、画像、動画などのモデルの能力と制限を取得する |
 | `OPENAI_IMAGES` | OpenAI Images | `POST /v1/images/generations`、`POST /v1/images/edits` | 写真を受け取れるかはモデルによる |
 | `OPENROUTER_IMAGES` | OpenRouter Images | `POST /api/v1/images` | 写真は`input_references`で送る。受け取れるかはモデルによる |
-| `GEMINI_GENERATE_CONTENT` | Gemini generateContent | `POST /v1beta/models/{model}:generateContent` | 文と画像を返すように求める。画像の生成と編集にだけ使う |
+| `GEMINI_GENERATE_CONTENT` | Gemini Images | `POST /v1beta/models/{model}:generateContent` | 文と画像を返すように求める。画像の生成と編集にだけ使う |
 
 ベースURL、モデルID、認証の方式、APIキー、独自のヘッダー、タイムアウト、ストリームを使うかどうかを、プロファイルごとに管理する。APIキーは空欄でもよく、認証の要らないローカルの互換サーバーにも、明示すれば接続できる（HTTPのときは警告する）。URLのパスの結合はプロトコルごとに明示し、`/v1/v1`のようにパスが重ならないようにする。
 
@@ -745,4 +746,6 @@ AiResourceManager
 - EmbeddingGemma 2 Android LiteRT-LM 440M: https://huggingface.co/litert-community/embeddinggemma-2-text-vision-440m-litert-lm
 - Gemma 4: https://ai.google.dev/gemma/docs/core
 - Gemini multimodal embeddings: https://ai.google.dev/gemini-api/docs/embeddings
+- Gemini function calling: https://ai.google.dev/gemini-api/docs/generate-content/function-calling
+- Gemini thought signatures: https://ai.google.dev/gemini-api/docs/generate-content/thought-signatures
 - ML Kit OCR: https://developers.google.com/ml-kit/vision/text-recognition/v2/android

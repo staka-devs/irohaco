@@ -34,6 +34,7 @@ class RemoteAnswerSession(
         RemoteProtocol.OPENAI_CHAT -> ChatCompletions
         RemoteProtocol.OPENAI_RESPONSES -> Responses
         RemoteProtocol.ANTHROPIC_MESSAGES -> AnthropicMessages
+        RemoteProtocol.GEMINI_CHAT -> GeminiChat
         else -> throw IllegalArgumentException("$protocol does not generate text")
     }
 
@@ -43,7 +44,7 @@ class RemoteAnswerSession(
         if (decision is EgressDecision.Denied) throw EgressDeniedException(decision)
         val body = withParameters(format.body(model, instruction, images.map(::Image), question, streaming), protocol, parameters)
         return withContext(Dispatchers.IO) {
-            post(baseUrl.trimEnd('/') + format.path, format.headers(apiKey), body, apiKey, timeoutMs) { reader ->
+            post(baseUrl.trimEnd('/') + format.path(model, streaming), format.headers(apiKey), body, apiKey, timeoutMs) { reader ->
                 if (!streaming) return@post format.text(JSONObject(reader.readText()))
                 val text = StringBuilder()
                 readEvents(reader) { event, data ->
@@ -78,5 +79,5 @@ object RemoteAnswerSessions : RemoteSessions {
     override fun openTools(connection: RemoteConnection, apiKey: String, model: RemoteModel, authorize: suspend () -> EgressDecision): ToolSession? =
         if (connection.protocol in TOOL_PROTOCOLS) RemoteToolSession(connection.protocol, connection.baseUrl, apiKey, model.modelId, authorize, model.parameters) else null
 
-    private val TOOL_PROTOCOLS = setOf(RemoteProtocol.OPENAI_CHAT, RemoteProtocol.OPENAI_RESPONSES, RemoteProtocol.ANTHROPIC_MESSAGES)
+    private val TOOL_PROTOCOLS = setOf(RemoteProtocol.OPENAI_CHAT, RemoteProtocol.OPENAI_RESPONSES, RemoteProtocol.ANTHROPIC_MESSAGES, RemoteProtocol.GEMINI_CHAT)
 }

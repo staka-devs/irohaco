@@ -171,7 +171,8 @@ Irohacoはローカルの写真と動画をすばやく閲覧、整理でき、�
 | API-007 | 外部APIは既定で無効にし、用途ごとに個別に許可し、送信前に確認する | R0 |
 | API-008 | APIキーの保護、通信エラーの表示、予算の注意、ログからの秘密情報の除外 | R0 |
 | API-009 | 他のアプリに向けた読み取りと検索のIPC | R2 |
-| API-010 | OpenAI Images形式、OpenRouter Images形式、Gemini generateContent形式の画像モデルの登録 | R0（設定と実行） |
+| API-010 | OpenAI Images形式、OpenRouter Images形式、Gemini Images形式の画像モデルの登録 | R0（設定と実行） |
+| API-011 | Gemini generateContent形式の生成モデルの登録 | R0（設定と実行） |
 
 互換性の注意: OpenAIの公式Embeddingはテキスト入力用である。画像は説明文、OCR、メモを埋め込んで間接的に検索する。独自のOpenAI互換サーバーが画像のEmbeddingに拡張していることは前提にせず、能力を明示して設定する。Gemini Embedding 2はマルチモーダルだが、APIの制限と動画の送信条件に従う。
 

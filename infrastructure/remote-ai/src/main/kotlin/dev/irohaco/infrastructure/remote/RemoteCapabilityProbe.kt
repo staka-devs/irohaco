@@ -88,7 +88,7 @@ class RemoteCapabilityProbe(private val timeoutMs: Int = 30_000) : CapabilityPro
         const val DRAW = "A red circle on a white background."
         const val IMAGE_TIMEOUT_MS = 180_000
         const val IMAGE_SIDE = 256
-        val TOOL_PROTOCOLS = setOf(RemoteProtocol.OPENAI_CHAT, RemoteProtocol.OPENAI_RESPONSES, RemoteProtocol.ANTHROPIC_MESSAGES)
+        val TOOL_PROTOCOLS = setOf(RemoteProtocol.OPENAI_CHAT, RemoteProtocol.OPENAI_RESPONSES, RemoteProtocol.ANTHROPIC_MESSAGES, RemoteProtocol.GEMINI_CHAT)
 
         /** Red on the left, blue on the right: the app's own sample, not one of the user's photos. */
         fun sampleImage(side: Int = 64): ByteArray {
