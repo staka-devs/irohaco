@@ -540,7 +540,7 @@ AndroidXの`ExifInterface`で書き込めるのはJPEG、PNG、WebPである。�
 | `OPENROUTER_IMAGES` | OpenRouter Images | `POST /api/v1/images` | 写真は`input_references`で送る。受け取れるかはモデルによる |
 | `GEMINI_GENERATE_CONTENT` | Gemini Images | `POST /v1beta/models/{model}:generateContent` | 文と画像を返すように求める。画像の生成と編集にだけ使う |
 
-ベースURL、モデルID、認証の方式、APIキー、独自のヘッダー、タイムアウト、ストリームを使うかどうかを、プロファイルごとに管理する。APIキーは空欄でもよく、認証の要らないローカルの互換サーバーにも、明示すれば接続できる（HTTPのときは警告する）。URLのパスの結合はプロトコルごとに明示し、`/v1/v1`のようにパスが重ならないようにする。
+ベースURL、モデルID、認証の方式、APIキー、独自のヘッダー、タイムアウト、ストリームを使うかどうかを、プロファイルごとに管理する。APIキーは空欄でもよく、認証の要らないローカルの互換サーバーにも、明示すれば接続できる（HTTPのときは警告する）。URLのパスの結合はプロトコルごとに明示し、`/v1/v1`のようにパスが重ならないようにする。OpenAIの2つの形式では、サービスが答えを保存するかどうか（`store`）をモデルごとに設定できる。設定しないときは送らず、サービスの既定に従う。OpenRouterは`OPENAI_RESPONSES`の形式でもつなげるが、会話を保存しないので`store`をtrueにすると断られる。
 
 ### 9.2 タスクごとの割り当てと通信の許可
 

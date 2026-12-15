@@ -114,6 +114,16 @@ class RemoteAnswerSessionTest {
     }
 
     @Test
+    fun `responses through OpenRouter ends its stream with DONE, which is not an event`() = runTest {
+        reply = ": OPENROUTER PROCESSING\n\n" + sse(
+            null to """{"type":"response.output_text.delta","delta":"A park"}""",
+            null to """{"type":"response.completed","response":{"status":"completed"}}""",
+            null to "[DONE]",
+        )
+        assertEquals("A park", session(RemoteProtocol.OPENAI_RESPONSES, streaming = true).answer("i", emptyList(), "q"))
+    }
+
+    @Test
     fun `anthropic messages sends the key in its own header and the image as base64`() = runTest {
         reply = """{"content":[{"type":"text","text":"A cat"}]}"""
         assertEquals("A cat", session(RemoteProtocol.ANTHROPIC_MESSAGES).answer("Be brief.", listOf(jpeg), "What?"))

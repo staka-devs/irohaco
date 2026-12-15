@@ -46,10 +46,16 @@ data class RemoteConnection(val id: String, val protocol: RemoteProtocol, val ba
 
 /**
  * A request field [protocol]s define for how a model thinks and how long it answers, as its API documents it: [path] is
- * dotted (`reasoning.effort` is `{"reasoning": {"effort": …}}`), [number] fields are sent as integers, and [values]
- * are the ones the API documents for a choice; a model may take only some of them, and the user may type another.
+ * dotted (`reasoning.effort` is `{"reasoning": {"effort": …}}`), [number] fields are sent as integers, [flag] fields as
+ * true or false, and [values] are the ones the API documents for a choice; a model may take only some of them, and the
+ * user may type another.
  */
-data class GenerationParameter(val path: String, val number: Boolean = false, val values: List<String> = emptyList()) {
+data class GenerationParameter(
+    val path: String,
+    val number: Boolean = false,
+    val flag: Boolean = false,
+    val values: List<String> = if (flag) listOf("false", "true") else emptyList(),
+) {
     /** How hard the model thinks, which the chat lets the user switch per question. */
     val effort: Boolean get() = path.endsWith("effort") || path.endsWith("thinkingLevel")
 
@@ -62,10 +68,13 @@ data class GenerationParameter(val path: String, val number: Boolean = false, va
             RemoteProtocol.OPENAI_CHAT -> listOf(
                 GenerationParameter("reasoning_effort", values = OPENAI_EFFORT),
                 GenerationParameter("max_completion_tokens", number = true),
+                // Whether the service keeps the answer on its side; OpenRouter refuses true on Responses.
+                GenerationParameter("store", flag = true),
             )
             RemoteProtocol.OPENAI_RESPONSES -> listOf(
                 GenerationParameter("reasoning.effort", values = OPENAI_EFFORT),
                 GenerationParameter("max_output_tokens", number = true),
+                GenerationParameter("store", flag = true),
             )
             RemoteProtocol.ANTHROPIC_MESSAGES -> listOf(
                 GenerationParameter("thinking.type", values = listOf("disabled", "enabled", "adaptive")),

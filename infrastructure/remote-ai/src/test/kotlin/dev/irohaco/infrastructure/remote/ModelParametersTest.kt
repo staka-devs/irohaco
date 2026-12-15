@@ -24,6 +24,14 @@ class ModelParametersTest {
     }
 
     @Test
+    fun `store is sent as true or false, and anything else is left out`() {
+        val body = withParameters(Responses.body("m", "i", emptyList(), "q", false), RemoteProtocol.OPENAI_RESPONSES, mapOf("store" to "false"))
+        assertEquals(false, body.get("store"))
+        assertEquals(true, withParameters(ChatCompletions.body("m", "i", emptyList(), "q", false), RemoteProtocol.OPENAI_CHAT, mapOf("store" to "true")).get("store"))
+        assertEquals(false, withParameters(Responses.body("m", "i", emptyList(), "q", false), RemoteProtocol.OPENAI_RESPONSES, mapOf("store" to "no")).has("store"))
+    }
+
+    @Test
     fun `fields the protocol does not define, and numbers that are not numbers, are left out`() {
         val body = Responses.body("m", "i", emptyList(), "q", false)
         withParameters(body, RemoteProtocol.OPENAI_RESPONSES, mapOf("reasoning.effort" to "high", "model" to "other", "input" to "x"))

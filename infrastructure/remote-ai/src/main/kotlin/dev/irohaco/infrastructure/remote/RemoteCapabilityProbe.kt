@@ -13,6 +13,7 @@ import dev.irohaco.core.contracts.RemoteConnection
 import dev.irohaco.core.contracts.RemoteFailure
 import dev.irohaco.core.contracts.RemoteProtocol
 import kotlinx.coroutines.CancellationException
+import org.json.JSONException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -76,6 +77,8 @@ class RemoteCapabilityProbe(private val timeoutMs: Int = 30_000) : CapabilityPro
         throw e
     } catch (e: RemoteCallException) {
         if (e.failure is RemoteFailure.Failed) false else throw e
+    } catch (e: JSONException) {
+        false // an answer in a shape the format does not read
     }
 
     private companion object {

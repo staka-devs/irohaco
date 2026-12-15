@@ -54,7 +54,6 @@ internal object ChatCompletions : GenerationFormat {
         )
 
     override fun delta(event: String?, data: String): String? {
-        if (data == "[DONE]") return null
         return JSONObject(data).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta")?.optStringOrNull("content")
     }
 
@@ -181,16 +180,27 @@ internal fun withParameters(body: JSONObject, protocol: RemoteProtocol, values: 
         val parameter = defined[path] ?: return@forEach
         val keys = path.split('.')
         val parent = keys.dropLast(1).fold(body) { obj, key -> obj.optJSONObject(key) ?: JSONObject().also { obj.put(key, it) } }
-        parent.put(keys.last(), if (parameter.number) value.trim().toLongOrNull() ?: return@forEach else value.trim())
+        parent.put(
+            keys.last(),
+            when {
+                parameter.number -> value.trim().toLongOrNull() ?: return@forEach
+                parameter.flag -> value.trim().toBooleanStrictOrNull() ?: return@forEach
+                else -> value.trim()
+            },
+        )
     }
     return body
 }
 
-/** Reads Server-Sent Events: an `event:` line names the next `data:`; a blank line ends one event. */
+/**
+ * Reads Server-Sent Events: an `event:` line names the next `data:`; a blank line ends one event. The `[DONE]` that
+ * Chat Completions, and OpenRouter on every format, send last is not an event.
+ */
 internal fun readEvents(reader: BufferedReader, onEvent: (event: String?, data: String) -> Unit) {
     var event: String? = null
     val data = StringBuilder()
-    fun flush(): Pair<String?, String>? = if (data.isEmpty()) null else (event to data.toString()).also { event = null; data.clear() }
+    fun flush(): Pair<String?, String>? =
+        if (data.isEmpty()) null else (event to data.toString()).also { event = null; data.clear() }.takeIf { it.second != "[DONE]" }
     while (true) {
         val line = reader.readLine() ?: break
         when {
