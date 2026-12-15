@@ -19,8 +19,8 @@ sealed interface MediaList {
 
     data object Favorites : MediaList
 
-    /** A group on the map: the items whose file puts them in [bounds] (GAL-017). */
-    data class Area(val bounds: GeoBounds) : MediaList
+    /** A group on the map: the items whose file, or with [inferred] a guess, puts them in [bounds] (GAL-017). */
+    data class Area(val bounds: GeoBounds, val inferred: Boolean = false) : MediaList
 
     fun query(timeline: TimelineQuery): TimelineQuery {
         val base = timeline.copy(excludedFolders = emptySet(), hiddenSources = if (this is Folder) emptySet() else timeline.hiddenSources)
@@ -29,7 +29,7 @@ sealed interface MediaList {
             is Album -> base.copy(albumId = albumId)
             is Tag -> base.copy(tagIds = setOf(tagId))
             Favorites -> base.copy(favoritesOnly = true)
-            is Area -> timeline.copy(area = bounds)
+            is Area -> timeline.copy(area = bounds, placesIncludeInferred = inferred)
         }
     }
 }

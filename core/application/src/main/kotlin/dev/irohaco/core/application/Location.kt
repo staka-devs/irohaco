@@ -46,9 +46,11 @@ class BrowseMap(
     /** Files in the folders hidden from the timeline, which the map leaves out too (GAL-002). */
     private val hidden: suspend () -> Set<String> = { emptySet() },
 ) {
-    suspend fun located(): List<LocatedAsset> {
+    /** Newest first; with [inferred], the files placed by a guess too. */
+    suspend fun located(inferred: Boolean = false): List<LocatedAsset> {
         val hiddenNow = hidden()
-        return store.located().filter { it.assetId !in hiddenNow }
+        val points = if (inferred) (store.located() + store.guessed()).sortedByDescending { it.takenMs } else store.located()
+        return points.filter { it.assetId !in hiddenNow }
     }
 
     fun changes() = store.changes()

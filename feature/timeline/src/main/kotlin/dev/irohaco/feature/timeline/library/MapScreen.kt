@@ -91,7 +91,7 @@ import org.maplibre.android.maps.Style
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -101,7 +101,15 @@ class MapViewModel(
     startDates: Pair<Long, Long>? = null,
 ) : ViewModel() {
     /** Null while the points load; newest first. */
-    val located: StateFlow<List<LocatedAsset>?> = browse.changes().map { browse.located() }
+    /** Whether files placed by a guess are on the map too. */
+    private val _inferred = MutableStateFlow(false)
+    val inferred: StateFlow<Boolean> = _inferred.asStateFlow()
+
+    fun showInferred(on: Boolean) {
+        _inferred.value = on
+    }
+
+    val located: StateFlow<List<LocatedAsset>?> = combine(browse.changes(), _inferred) { _, inferred -> browse.located(inferred) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The days shown, start and end of whole local days; null shows every photo with a place. */
@@ -131,7 +139,7 @@ class MapViewModel(
 @Composable
 fun MapScreen(
     viewModel: MapViewModel,
-    onOpenArea: (GeoBounds) -> Unit,
+    onOpenArea: (MediaList.Area) -> Unit,
     /** null for the map's own tab, which has no way back. */
     onBack: (() -> Unit)?,
     /** Opens the photos with no place taken in the days shown, where a place can be given to them; null hides it. */
@@ -140,6 +148,7 @@ fun MapScreen(
     val points by viewModel.located.collectAsStateWithLifecycle()
     val allowed by viewModel.allowed.collectAsStateWithLifecycle()
     val dates by viewModel.dates.collectAsStateWithLifecycle()
+    val inferred by viewModel.inferred.collectAsStateWithLifecycle()
     val shown = remember(points, dates) { dates?.let { (from, until) -> points.orEmpty().filter { it.takenMs in from..until } } ?: points.orEmpty() }
     var declined by remember { mutableStateOf(false) }
     // Once the map is agreed to, ask the OS for the GPS permission too: without it no location is read
@@ -157,16 +166,22 @@ fun MapScreen(
         onDecline = { declined = true },
         onBack = onBack,
         providerName = stringResource(R.string.map_provider_openfreemap),
-        filters = { MapFilters(dates, viewModel::showDates, onOpenUnplaced?.let { open -> { open(dates) } }) },
+        filters = { MapFilters(dates, viewModel::showDates, inferred, viewModel::showInferred, onOpenUnplaced?.let { open -> { open(dates) } }) },
     ) {
         // Shows the whole period again each time the days change.
-        MapLibreClusterMap(shown, onOpenArea, fitAgain = dates)
+        MapLibreClusterMap(shown, { onOpenArea(MediaList.Area(it, inferred)) }, fitAgain = dates)
     }
 }
 
-/** The days the map shows, and the way to the photos it cannot show for want of a place. */
+/** The days the map shows, whether guessed places count, and the way to the photos it cannot show for want of a place. */
 @Composable
-private fun MapFilters(dates: Pair<Long, Long>?, onDates: (Long?, Long?) -> Unit, onOpenUnplaced: (() -> Unit)?) {
+private fun MapFilters(
+    dates: Pair<Long, Long>?,
+    onDates: (Long?, Long?) -> Unit,
+    inferred: Boolean,
+    onInferred: (Boolean) -> Unit,
+    onOpenUnplaced: (() -> Unit)?,
+) {
     var picking by rememberSaveable { mutableStateOf(false) }
     if (picking) {
         DateRangeDialog(dates?.first, dates?.second, onDismiss = { picking = false }, onClear = { picking = false; onDates(null, null) }) { from, until ->
@@ -185,6 +200,7 @@ private fun MapFilters(dates: Pair<Long, Long>?, onDates: (Long?, Long?) -> Unit
             label = { Text(label ?: stringResource(R.string.search_dates)) },
             trailingIcon = { Icon(painterResource(IrohacoIcons.ExpandMore), null) },
         )
+        FilterChip(inferred, { onInferred(!inferred) }, label = { Text(stringResource(R.string.search_inferred_places)) })
         if (onOpenUnplaced != null) {
             AssistChip(onClick = onOpenUnplaced, label = { Text(stringResource(R.string.library_unlocated)) })
         }

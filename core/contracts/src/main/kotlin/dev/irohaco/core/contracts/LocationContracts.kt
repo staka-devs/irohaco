@@ -24,6 +24,9 @@ interface LocationStore {
     /** Every available item with a GPS point from its file. */
     suspend fun located(): List<LocatedAsset>
 
+    /** Every available item with no point of its own, at the best place guessed for it (SRCH-003). */
+    suspend fun guessed(): List<LocatedAsset> = emptyList()
+
     suspend fun placeName(assetId: String): String?
 
     suspend fun setPlaceName(assetId: String, name: String)

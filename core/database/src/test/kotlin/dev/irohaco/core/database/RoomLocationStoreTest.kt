@@ -135,6 +135,7 @@ class RoomLocationStoreTest {
         assertEquals(listOf("gps"), store.filesAt(listOf("徳島市, 徳島県"), includeInferred = false, limit = 10).map { it.assetId })
         // A guess never touches the file's own record.
         assertEquals(listOf(LocatedAsset("gps", tokushima, "content://media/0")), store.located())
+        assertEquals(listOf("nogps" to tokushima), store.guessed().map { it.assetId to it.point })
     }
 
     @Test

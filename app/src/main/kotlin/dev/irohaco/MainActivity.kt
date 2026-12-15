@@ -274,7 +274,7 @@ class MainActivity : ComponentActivity() {
                 )
                 TopLevelDestination.MAP -> MapScreen(
                     viewModel { MapViewModel(container.browseMap) },
-                    onOpenArea = { onOpenList(MediaList.Area(it)) },
+                    onOpenArea = onOpenList,
                     onBack = null,
                     onOpenUnplaced = onOpenUnplaced,
                 )
@@ -354,7 +354,7 @@ class MainActivity : ComponentActivity() {
             route == Route.TRASH -> TrashScreen(viewModel { TrashViewModel(container.browseTrash, container::syncCatalog) }, onBack)
             Route.isMap(route) -> MapScreen(
                 viewModel { MapViewModel(container.browseMap, startDates = Route.parseDates(route)) },
-                onOpenArea = { open(Route.list(MediaList.Area(it))) },
+                onOpenArea = { open(Route.list(it)) },
                 onBack = onBack,
                 onOpenUnplaced = { open(Route.unplaced(it)) },
             )
@@ -529,13 +529,14 @@ object Route {
         is MediaList.Album -> "a$SEP${list.albumId}"
         is MediaList.Tag -> "t$SEP${list.tagId}"
         MediaList.Favorites -> "v"
-        is MediaList.Area -> listOf("g", list.bounds.south, list.bounds.west, list.bounds.north, list.bounds.east).joinToString("$SEP")
+        is MediaList.Area -> listOf("g", list.bounds.south, list.bounds.west, list.bounds.north, list.bounds.east, if (list.inferred) 1 else 0).joinToString("$SEP")
     }
 
     private fun decode(value: String): MediaList {
         if (value.startsWith("g$SEP")) {
-            val (south, west, north, east) = value.split(SEP).drop(1).map { it.toDouble() }
-            return MediaList.Area(GeoBounds(south, west, north, east))
+            val parts = value.split(SEP).drop(1)
+            val (south, west, north, east) = parts.take(4).map { it.toDouble() }
+            return MediaList.Area(GeoBounds(south, west, north, east), inferred = parts.getOrNull(4) == "1")
         }
         val parts = value.split(SEP, limit = 3)
         return when (parts[0]) {
