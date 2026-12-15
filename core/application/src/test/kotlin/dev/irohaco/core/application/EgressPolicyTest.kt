@@ -85,10 +85,12 @@ class EgressPolicyTest {
     private val manage = ManageEgress(store, connectionStore, credentials, { "c${ids++}" }, modelStore, probe)
 
     @Test
-    fun `an embedding format is offered the search and index jobs, a chat format the questions`() {
+    fun `an embedding format is offered the search and index jobs, a chat format the questions, an image format the images`() {
         assertEquals(setOf(TaskType.SEARCH_QUERY, IMAGE_INDEX, TaskType.VIDEO_INDEX), ManageEgress.offeredFor(RemoteProtocol.GEMINI_EMBED_CONTENT).keys)
         assertEquals(setOf(RAG), ManageEgress.offeredFor(RemoteProtocol.ANTHROPIC_MESSAGES).keys)
         assertEquals(ManageEgress.offered.getValue(RAG), ManageEgress.offeredFor(RemoteProtocol.OPENAI_CHAT).getValue(RAG))
+        assertEquals(setOf(TaskType.IMAGE_GENERATE, TaskType.IMAGE_EDIT), ManageEgress.offeredFor(RemoteProtocol.OPENROUTER_IMAGES).keys)
+        assertEquals(setOf(RAG), ManageEgress.offeredFor(RemoteProtocol.OPENAI_RESPONSES).keys)
     }
 
     @Test

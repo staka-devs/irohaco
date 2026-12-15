@@ -131,7 +131,14 @@ import java.time.format.DateTimeFormatter
 
 /** The full-screen photo viewer (PRD GAL-003, DESIGN §4.6). */
 @Composable
-fun MediaViewerScreen(viewModel: ViewerViewModel, onBack: () -> Unit, onFindSimilar: (String) -> Unit = {}, onOpenSettings: () -> Unit = {}) {
+fun MediaViewerScreen(
+    viewModel: ViewerViewModel,
+    onBack: () -> Unit,
+    onFindSimilar: (String) -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    /** Opens a photo to change with an image model; null hides "Edit with AI". */
+    onEditWithAi: ((TimelineItem) -> Unit)? = null,
+) {
     val start by viewModel.start.collectAsStateWithLifecycle()
     val items = viewModel.items.collectAsLazyPagingItems()
     val playing by viewModel.playing.collectAsStateWithLifecycle()
@@ -342,6 +349,7 @@ fun MediaViewerScreen(viewModel: ViewerViewModel, onBack: () -> Unit, onFindSimi
                 placeName = placeName,
                 onShare = { item -> share(listOf(item)) },
                 onFindSimilar = { onFindSimilar(it.assetId) },
+                onEditWithAi = onEditWithAi,
                 onAsk = if (viewModel.canAsk) { item -> askingAbout = item; viewModel.openAsk() } else null,
                 onShowOnMap = { (location as? Detail.Value<GeoPoint>)?.value?.let { context.startActivity(mapIntent(it)) } },
                 onTrash = onTrash@{ item ->
@@ -380,6 +388,8 @@ internal fun MediaViewerContent(
     onTrash: (TimelineItem) -> Unit = {},
     /** null hides "Ask AI" (#201). */
     onAsk: ((TimelineItem) -> Unit)? = null,
+    /** null hides "Edit with AI"; a video never shows it. */
+    onEditWithAi: ((TimelineItem) -> Unit)? = null,
 ) {
     var current by remember { mutableStateOf<TimelineItem?>(null) }
     LaunchedEffect(current) { onCurrentChanged(current) }
@@ -495,6 +505,7 @@ internal fun MediaViewerContent(
                                 onShare = { menu = false; onShare(item) },
                                 onFindSimilar = { menu = false; onFindSimilar(item) },
                                 onAsk = onAsk?.let { ask -> { menu = false; ask(item) } },
+                                onEditWithAi = onEditWithAi?.takeIf { item.kind == MediaKind.IMAGE }?.let { edit -> { menu = false; edit(item) } },
                                 onShowOnMap = { menu = false; onShowOnMap(item) },
                                 onShowDetails = { menu = false; onShowDetails(item) },
                                 onTrash = { menu = false; onTrash(item) },
@@ -519,12 +530,20 @@ private fun ColumnScope.ViewerActionsMenu(
     onShowDetails: () -> Unit,
     onTrash: () -> Unit,
     onAsk: (() -> Unit)?,
+    onEditWithAi: (() -> Unit)? = null,
 ) {
     if (onAsk != null) {
         DropdownMenuItem(
             text = { Text(stringResource(R.string.viewer_ask)) },
             leadingIcon = { Icon(painterResource(IrohacoIcons.SmartToy), contentDescription = null) },
             onClick = onAsk,
+        )
+    }
+    if (onEditWithAi != null) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.viewer_edit_with_ai)) },
+            leadingIcon = { Icon(painterResource(IrohacoIcons.Edit), contentDescription = null) },
+            onClick = onEditWithAi,
         )
     }
     DropdownMenuItem(

@@ -32,19 +32,23 @@ class ServiceModelLister(private val modelsDev: ModelsDev, private val timeoutMs
     companion object {
         private const val TIMEOUT_MS = 30_000
 
-        /** Where each protocol lists its models; Anthropic and Gemini page their lists, so one large page is asked for. */
+        /**
+         * Where each protocol lists its models; Anthropic and Gemini page their lists, so one large page is asked for, and
+         * OpenRouter is asked for its image models only.
+         */
         internal fun defaultEndpoint(protocol: RemoteProtocol, baseUrl: String): String {
             val base = baseUrl.trim().trimEnd('/') + "/models"
             return when (protocol) {
                 RemoteProtocol.ANTHROPIC_MESSAGES -> "$base?limit=1000"
-                RemoteProtocol.GEMINI_EMBED_CONTENT -> "$base?pageSize=1000"
+                RemoteProtocol.GEMINI_EMBED_CONTENT, RemoteProtocol.GEMINI_GENERATE_CONTENT -> "$base?pageSize=1000"
+                RemoteProtocol.OPENROUTER_IMAGES -> "$base?output_modalities=image"
                 else -> base
             }
         }
 
         private fun headers(protocol: RemoteProtocol, apiKey: String): Map<String, String> = when (protocol) {
             RemoteProtocol.ANTHROPIC_MESSAGES -> AnthropicMessages.headers(apiKey)
-            RemoteProtocol.GEMINI_EMBED_CONTENT -> mapOf("x-goog-api-key" to apiKey)
+            RemoteProtocol.GEMINI_EMBED_CONTENT, RemoteProtocol.GEMINI_GENERATE_CONTENT -> mapOf("x-goog-api-key" to apiKey)
             else -> mapOf("Authorization" to "Bearer $apiKey")
         }
 

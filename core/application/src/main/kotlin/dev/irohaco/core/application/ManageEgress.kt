@@ -142,17 +142,23 @@ class ManageEgress(
             }
         }
 
-        /** What each task could send; a place leaves only as its town name, never as coordinates. */
         /**
          * The jobs a connection's API format can do, each with what it may be sent: an embedding format searches and
-         * indexes, a chat format answers questions (RemoteEmbeddingSession, RemoteAnswerSession).
+         * indexes, an image format makes and changes images, a chat format answers questions (RemoteEmbeddingSession,
+         * RemoteImageSession, RemoteAnswerSession).
          */
         fun offeredFor(protocol: RemoteProtocol): Map<TaskType, List<EgressPayload>> = offered.filterKeys { task ->
-            when (protocol) {
-                RemoteProtocol.OPENAI_EMBEDDINGS, RemoteProtocol.GEMINI_EMBED_CONTENT -> task != TaskType.RAG
+            when {
+                protocol == RemoteProtocol.OPENAI_EMBEDDINGS || protocol == RemoteProtocol.GEMINI_EMBED_CONTENT -> task in EMBEDDING_TASKS
+                protocol.makesImages -> task in IMAGE_TASKS
                 else -> task == TaskType.RAG
             }
         }
+
+        private val EMBEDDING_TASKS = setOf(TaskType.SEARCH_QUERY, TaskType.IMAGE_INDEX, TaskType.VIDEO_INDEX)
+        private val IMAGE_TASKS = setOf(TaskType.IMAGE_GENERATE, TaskType.IMAGE_EDIT)
+
+        /** What each task could send; a place leaves only as its town name, never as coordinates. */
 
         val offered: Map<TaskType, List<EgressPayload>> = mapOf(
             TaskType.SEARCH_QUERY to listOf(EgressPayload.QUERY_TEXT),
@@ -166,6 +172,9 @@ class ManageEgress(
                 EgressPayload.USER_ANNOTATIONS,
                 EgressPayload.PLACE_NAME,
             ),
+            // The words the user typed, and for a change the photo itself, shrunk and without its metadata.
+            TaskType.IMAGE_GENERATE to listOf(EgressPayload.QUERY_TEXT),
+            TaskType.IMAGE_EDIT to listOf(EgressPayload.QUERY_TEXT, EgressPayload.IMAGE_PIXELS),
         )
     }
 }

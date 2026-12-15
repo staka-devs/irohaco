@@ -108,6 +108,9 @@ internal fun AiSettings(
     /** Null for the model on this device. */
     embeddingModel: String? = null,
     onSelectEmbeddingModel: (String?) -> Unit = {},
+    remoteImageModels: List<RemoteModel> = emptyList(),
+    imageModel: String? = null,
+    onSelectImageModel: (String) -> Unit = {},
     connections: List<RemoteConnection> = emptyList(),
     modelTest: SettingsViewModel.ModelTest? = null,
     onAddRemote: (RemoteRole, connectionId: String?, NewConnection?, modelId: String, name: String) -> Unit = { _, _, _, _, _ -> },
@@ -160,7 +163,7 @@ internal fun AiSettings(
         )
     }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
-    (remoteAnswerModels + remoteEmbeddingModels).firstOrNull { it.profileId == opened }?.let { model ->
+    (remoteAnswerModels + remoteEmbeddingModels + remoteImageModels).firstOrNull { it.profileId == opened }?.let { model ->
         RemoteModelScreen(
             model = model,
             connection = connections.firstOrNull { it.id == model.connectionId },
@@ -202,15 +205,24 @@ internal fun AiSettings(
                 }
             }
         }
+        // Only services make images; nothing on the device does.
+        RoleCard(R.string.settings_ai_image_card, R.string.settings_ai_image_card_hint, onAdd = { adding = RemoteRole.IMAGE }) {
+            remoteImageModels.forEach { model ->
+                RemoteRow(model, hosts[model.connectionId], selected = model.profileId == imageModel, onSelect = { onSelectImageModel(model.profileId) }) {
+                    opened = model.profileId
+                }
+            }
+        }
         Details(importResult, onImport, backend, gpuCheck, onSelectBackend)
     }
 }
 
-/** The protocols that can do a job: chat formats answer, embedding formats index (RemoteAnswerSession, RemoteEmbeddingSession). */
+/** The protocols that can do a job: chat formats answer, embedding formats index, image formats make images. */
 internal val RemoteRole.protocols: Set<RemoteProtocol>
     get() = when (this) {
         RemoteRole.ANSWER -> setOf(RemoteProtocol.OPENAI_CHAT, RemoteProtocol.OPENAI_RESPONSES, RemoteProtocol.ANTHROPIC_MESSAGES)
         RemoteRole.INDEX -> setOf(RemoteProtocol.OPENAI_EMBEDDINGS, RemoteProtocol.GEMINI_EMBED_CONTENT)
+        RemoteRole.IMAGE -> RemoteProtocol.entries.filter { it.makesImages }.toSet()
     }
 
 @Composable

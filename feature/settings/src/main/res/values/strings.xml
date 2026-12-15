@@ -64,15 +64,19 @@
     <string name="settings_ai_index_card_hint">The model that reads your photos so you can search them by meaning.</string>
     <string name="settings_ai_answer_card">Chat model (answering questions)</string>
     <string name="settings_ai_answer_card_hint">The model that looks at the photos a search finds and answers your question.</string>
+    <string name="settings_ai_image_card">Image model (making and changing images)</string>
+    <string name="settings_ai_image_card_hint">The model that makes images from your words in the AI tab, and changes a photo you open.</string>
     <string name="settings_ai_on_device">On this device</string>
     <string name="settings_ai_remote_at">%1$s</string>
     <string name="settings_ai_add_remote">Add a model from a service</string>
     <string name="settings_ai_add_remote_answer">Add a model that answers</string>
     <string name="settings_ai_add_remote_index">Add a model that indexes</string>
+    <string name="settings_ai_add_remote_image">Add a model that makes images</string>
     <string name="settings_ai_remote_connection">Service</string>
     <string name="settings_ai_remote_new_connection">A new service</string>
     <string name="settings_ai_remote_model">Model</string>
     <string name="settings_ai_remote_sends_answer">When you ask, your question and the photos and notes the search found go to this service. When you ask about an open photo, the town where it was taken goes too.</string>
+    <string name="settings_ai_remote_sends_image">When you make an image, your words go to this service. When you change a photo, the photo goes too, made smaller and without its location.</string>
     <string name="settings_ai_remote_sends_index">While indexing, photos, video scenes and notes go to this service, and so do your search words.</string>
     <string name="settings_ai_remote_test_and_use">Test and use</string>
     <string name="settings_ai_remote_ready">Ready to use.</string>
@@ -175,6 +179,8 @@
     <string name="settings_remote_task_image_index">Indexing photos</string>
     <string name="settings_remote_task_video_index">Indexing videos</string>
     <string name="settings_remote_task_rag">Questions to the AI</string>
+    <string name="settings_remote_task_image_generate">Making images</string>
+    <string name="settings_remote_task_image_edit">Changing photos</string>
     <string name="settings_remote_sends_nothing">Nothing is sent</string>
     <string name="settings_remote_add">Add a connection</string>
     <string name="settings_remote_add_confirm">Add</string>
@@ -236,6 +242,8 @@
     <string name="settings_remote_cap_tools">looks the library up</string>
     <string name="settings_remote_cap_text_only">Text only</string>
     <string name="settings_remote_cap_embedding">Embedding</string>
+    <string name="settings_remote_cap_makes_images">makes images</string>
+    <string name="settings_remote_model_cannot_image">It made no image, so it cannot make images for you.</string>
     <string name="settings_remote_model_cannot_index">It cannot read images, so it cannot index your photos.</string>
     <string name="settings_index_send_title">Send to the remote model?</string>
     <string name="settings_index_send_body">To build the index, these go to the remote model:\nPhotos: %1$d\nVideo scenes: %2$d\nMemos: %3$d\nData, roughly: %4$s\n\nPhotos are sent without their location. A memo that names a place sends that name too. The provider bills you for it.</string>

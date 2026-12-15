@@ -47,6 +47,8 @@ import dev.irohaco.core.database.RoomRestoreStore
 import dev.irohaco.infrastructure.backup.EncryptedBackupArchive
 import dev.irohaco.core.application.ImageSpaces
 import dev.irohaco.core.application.ManageModels
+import dev.irohaco.core.application.MakeImages
+import dev.irohaco.core.contracts.ImageSaver
 import dev.irohaco.core.application.MarkMedia
 import dev.irohaco.core.application.EditMetadata
 import dev.irohaco.core.application.WriteMetadataToFile
@@ -88,6 +90,7 @@ import dev.irohaco.infrastructure.remote.RemoteAnswerSessions
 import dev.irohaco.infrastructure.remote.ServiceModelLister
 import dev.irohaco.infrastructure.remote.RemoteCapabilityProbe
 import dev.irohaco.infrastructure.remote.RemoteEmbeddingSessionFactory
+import dev.irohaco.infrastructure.remote.RemoteImageSessionFactory
 import dev.irohaco.core.database.RoomIdentityStore
 import dev.irohaco.core.database.RoomMediaIndexStore
 import dev.irohaco.core.database.RoomMediaPurge
@@ -123,6 +126,7 @@ import dev.irohaco.infrastructure.media.AndroidMetadataFiles
 import dev.irohaco.infrastructure.media.AndroidShareFiles
 import dev.irohaco.infrastructure.media.AndroidTrashReader
 import dev.irohaco.infrastructure.media.MediaStoreCatalogSource
+import dev.irohaco.infrastructure.media.MediaStoreImageSaver
 import dev.irohaco.infrastructure.preferences.DataStoreAiSettings
 import dev.irohaco.infrastructure.preferences.DataStoreConnectionNames
 import dev.irohaco.infrastructure.preferences.DataStoreModelParameters
@@ -222,6 +226,20 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
 
     /** Remote models the user registered to index and search photos with, each request checked first (API-007). */
     val remoteEmbedding by lazy { RemoteEmbedding(egressStore, credentials, RemoteEmbeddingSessionFactory, GrantedEgressPolicy(egressStore)) }
+
+    /**
+     * Images made or changed by the remote model the user picked, each request checked first (API-007). A photo to change
+     * goes at 1,536 px, re-encoded; a saved image joins the library at once.
+     */
+    val makeImages by lazy {
+        MakeImages(
+            egressStore, credentials, RemoteImageSessionFactory, GrantedEgressPolicy(egressStore), DataStoreAiSettings(settingsStore),
+            sources = CloudIndexImageReader(AndroidIndexImageReader(appContext, sidePx = 1536), cloudMedia),
+            saver = ImageSaver { bytes -> MediaStoreImageSaver(appContext).save(bytes).also { scope.launch { syncCatalog() } } },
+            names = connectionNames,
+            parameters = modelParameters,
+        )
+    }
 
     /** The encrypted backup file, in a document the user picked (ADR-0010). */
     private val backupArchive by lazy {

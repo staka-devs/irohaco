@@ -132,6 +132,8 @@ fun SettingsScreen(
     val connectionFailed by viewModel.connectionFailed.collectAsStateWithLifecycle()
     val remoteEmbeddingModels by viewModel.remoteEmbeddingModels.collectAsStateWithLifecycle()
     val embeddingModel by viewModel.embeddingModel.collectAsStateWithLifecycle()
+    val remoteImageModels by viewModel.remoteImageModels.collectAsStateWithLifecycle()
+    val imageModel by viewModel.imageModel.collectAsStateWithLifecycle()
     val pendingSend by viewModel.pendingSend.collectAsStateWithLifecycle()
     val exportTarget by viewModel.exportTarget.collectAsStateWithLifecycle()
     val exportState by viewModel.exportState.collectAsStateWithLifecycle()
@@ -205,6 +207,9 @@ fun SettingsScreen(
                 remoteEmbeddingModels = remoteEmbeddingModels,
                 embeddingModel = embeddingModel,
                 onSelectEmbeddingModel = viewModel::selectEmbeddingModel,
+                remoteImageModels = remoteImageModels,
+                imageModel = imageModel,
+                onSelectImageModel = viewModel::selectImageModel,
                 connections = remoteConnections,
                 modelTest = modelTest,
                 onAddRemote = viewModel::addRemoteModel,

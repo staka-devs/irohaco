@@ -187,6 +187,7 @@ internal fun capabilitiesText(capabilities: Set<ModelCapability>) = listOfNotNul
     stringResource(R.string.settings_remote_cap_streaming).takeIf { ModelCapability.STREAMING in capabilities },
     stringResource(R.string.settings_remote_cap_tools).takeIf { ModelCapability.TOOLS in capabilities },
     stringResource(R.string.settings_remote_cap_embedding).takeIf { ModelCapability.OUTPUT_EMBEDDING in capabilities },
+    stringResource(R.string.settings_remote_cap_makes_images).takeIf { ModelCapability.OUTPUT_IMAGE in capabilities },
 ).ifEmpty { listOf(stringResource(R.string.settings_remote_cap_text_only)) }.joinToString(" · ")
 
 /** The format, URL and key of a new connection; plain http is added only once the user accepts it is unencrypted (PRD §10). */
@@ -257,6 +258,8 @@ private val TASK_LABELS = mapOf(
     TaskType.IMAGE_INDEX to R.string.settings_remote_task_image_index,
     TaskType.VIDEO_INDEX to R.string.settings_remote_task_video_index,
     TaskType.RAG to R.string.settings_remote_task_rag,
+    TaskType.IMAGE_GENERATE to R.string.settings_remote_task_image_generate,
+    TaskType.IMAGE_EDIT to R.string.settings_remote_task_image_edit,
 )
 
 

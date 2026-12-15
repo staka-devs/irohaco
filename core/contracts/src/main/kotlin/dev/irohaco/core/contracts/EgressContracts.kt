@@ -4,7 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import java.net.URI
 
 /** What a model is used for; the codes `egress_grants` and `task_model_assignments` store (ARCHITECTURE §9.2). */
-enum class TaskType { SEARCH_QUERY, IMAGE_INDEX, VIDEO_INDEX, CAPTION, RAG, OCR_ASSIST }
+enum class TaskType { SEARCH_QUERY, IMAGE_INDEX, VIDEO_INDEX, CAPTION, RAG, OCR_ASSIST, IMAGE_GENERATE, IMAGE_EDIT }
 
 /** A kind of content that could leave the device (ARCHITECTURE §9.2). */
 enum class EgressPayload { QUERY_TEXT, IMAGE_PIXELS, VIDEO_FRAMES, VIDEO_BYTES, OCR_TEXT, USER_ANNOTATIONS, GPS_EXIF, PLACE_NAME }
@@ -19,6 +19,13 @@ enum class RemoteProtocol(val displayName: String, val defaultBaseUrl: String) {
     ANTHROPIC_MESSAGES("Anthropic Messages", "https://api.anthropic.com/v1"),
     OPENAI_EMBEDDINGS("OpenAI Embeddings", "https://api.openai.com/v1"),
     GEMINI_EMBED_CONTENT("Gemini embedContent", "https://generativelanguage.googleapis.com/v1beta"),
+    OPENAI_IMAGES("OpenAI Images", "https://api.openai.com/v1"),
+    OPENROUTER_IMAGES("OpenRouter Images", "https://openrouter.ai/api/v1"),
+    GEMINI_GENERATE_CONTENT("Gemini generateContent", "https://generativelanguage.googleapis.com/v1beta"),
+    ;
+
+    /** Whether the format makes images rather than text or vectors (RemoteImageSession). */
+    val makesImages: Boolean get() = this in setOf(OPENAI_IMAGES, OPENROUTER_IMAGES, GEMINI_GENERATE_CONTENT)
 }
 
 /** A connection to a model outside the device; the local runtime is not one. [name] is what the user calls the service. */
@@ -44,6 +51,8 @@ data class RemoteConnection(val id: String, val protocol: RemoteProtocol, val ba
 data class GenerationParameter(val path: String, val number: Boolean = false, val values: List<String> = emptyList()) {
     companion object {
         private val OPENAI_EFFORT = listOf("none", "minimal", "low", "medium", "high", "xhigh")
+        private val IMAGE_SIZES = listOf("auto", "1024x1024", "1536x1024", "1024x1536")
+        private val ASPECT_RATIOS = listOf("1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9")
 
         fun of(protocol: RemoteProtocol): List<GenerationParameter> = when (protocol) {
             RemoteProtocol.OPENAI_CHAT -> listOf(
@@ -60,6 +69,19 @@ data class GenerationParameter(val path: String, val number: Boolean = false, va
                 GenerationParameter("output_config.effort", values = listOf("low", "medium", "high", "xhigh", "max")),
                 // Required by the API; the app sends 1,024 unless set, and thinking counts against it.
                 GenerationParameter("max_tokens", number = true),
+            )
+            RemoteProtocol.OPENAI_IMAGES -> listOf(
+                GenerationParameter("quality", values = listOf("auto", "low", "medium", "high", "xhigh", "max")),
+                GenerationParameter("size", values = IMAGE_SIZES),
+            )
+            RemoteProtocol.OPENROUTER_IMAGES -> listOf(
+                GenerationParameter("quality", values = listOf("auto", "low", "medium", "high")),
+                GenerationParameter("size", values = IMAGE_SIZES),
+                GenerationParameter("aspect_ratio", values = ASPECT_RATIOS),
+            )
+            RemoteProtocol.GEMINI_GENERATE_CONTENT -> listOf(
+                GenerationParameter("generationConfig.imageConfig.aspectRatio", values = ASPECT_RATIOS),
+                GenerationParameter("generationConfig.imageConfig.imageSize", values = listOf("512", "1K", "2K", "4K")),
             )
             else -> emptyList()
         }
@@ -179,7 +201,8 @@ class EgressDeniedException(val decision: EgressDecision.Denied) : IllegalStateE
 
 /** What a model was found to do in its connection test; only these are stored (ADR-0032). */
 /** [TOOLS]: the model called the sample tool in its test, so it may look the library up itself (ADR-0034). */
-enum class ModelCapability { INPUT_TEXT, INPUT_IMAGE, INPUT_VIDEO, OUTPUT_TEXT, OUTPUT_EMBEDDING, STREAMING, TOOLS }
+/** [OUTPUT_IMAGE]: the model made the sample picture, so it can make images for the user. */
+enum class ModelCapability { INPUT_TEXT, INPUT_IMAGE, INPUT_VIDEO, OUTPUT_TEXT, OUTPUT_EMBEDDING, STREAMING, TOOLS, OUTPUT_IMAGE }
 
 /** A model registered on a remote connection, with the capabilities its test confirmed. */
 data class RemoteModel(

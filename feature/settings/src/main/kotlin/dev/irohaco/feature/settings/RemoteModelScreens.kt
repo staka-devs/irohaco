@@ -169,7 +169,13 @@ internal fun AddRemoteModelScreen(
         }
     }
     FullScreenPage(
-        title = stringResource(if (role == RemoteRole.ANSWER) R.string.settings_ai_add_remote_answer else R.string.settings_ai_add_remote_index),
+        title = stringResource(
+            when (role) {
+                RemoteRole.ANSWER -> R.string.settings_ai_add_remote_answer
+                RemoteRole.INDEX -> R.string.settings_ai_add_remote_index
+                RemoteRole.IMAGE -> R.string.settings_ai_add_remote_image
+            },
+        ),
         onBack = back,
         closes = step == 0 || added,
         bottom = {
@@ -292,7 +298,13 @@ internal fun AddRemoteModelScreen(
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 ) { Text(modelId) }
                 Text(
-                    stringResource(if (role == RemoteRole.ANSWER) R.string.settings_ai_remote_sends_answer else R.string.settings_ai_remote_sends_index) +
+                    stringResource(
+                        when (role) {
+                            RemoteRole.ANSWER -> R.string.settings_ai_remote_sends_answer
+                            RemoteRole.INDEX -> R.string.settings_ai_remote_sends_index
+                            RemoteRole.IMAGE -> R.string.settings_ai_remote_sends_image
+                        },
+                    ) +
                         " " + stringResource(R.string.settings_remote_billing),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -307,7 +319,13 @@ internal fun AddRemoteModelScreen(
                         if (test.usable) {
                             stringResource(R.string.settings_ai_remote_ready)
                         } else {
-                            stringResource(if (role == RemoteRole.ANSWER) R.string.settings_remote_model_cannot_answer else R.string.settings_remote_model_cannot_index)
+                            stringResource(
+                                when (role) {
+                                    RemoteRole.ANSWER -> R.string.settings_remote_model_cannot_answer
+                                    RemoteRole.INDEX -> R.string.settings_remote_model_cannot_index
+                                    RemoteRole.IMAGE -> R.string.settings_remote_model_cannot_image
+                                },
+                            )
                         },
                         style = MaterialTheme.typography.titleMedium,
                     )

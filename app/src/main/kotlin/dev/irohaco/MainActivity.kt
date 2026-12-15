@@ -90,6 +90,9 @@ import dev.irohaco.feature.timeline.library.HistoryTab
 import dev.irohaco.feature.timeline.library.LocationHistoryScreen
 import dev.irohaco.feature.timeline.library.LocationHistoryViewModel
 import dev.irohaco.feature.timeline.ask.AskViewModel
+import dev.irohaco.feature.timeline.ask.ImageScreen
+import dev.irohaco.feature.timeline.ask.ImageViewModel
+import dev.irohaco.core.application.MakeImages
 import dev.irohaco.core.application.ChatWithLibrary
 import dev.irohaco.core.application.ReadQuery
 import dev.irohaco.core.domain.MediaKind
@@ -284,6 +287,7 @@ class MainActivity : ComponentActivity() {
                     onOpenSettings = onOpenSettings,
                     onShowPhotos = onShowPhotos,
                     onShowMap = { from, until -> onShowMap(from to until) },
+                    images = viewModel { ImageViewModel(container.makeImages) },
                 )
             }
         }
@@ -299,6 +303,7 @@ class MainActivity : ComponentActivity() {
                         container.manageModels, container::downloadModel, container.indexJobs, container.planMediaIndex,
                         container.indexSettings, container.searchByMeaning.spaces(), container.aiBackendChoice, container.askLibrary, container.timelineSettings,
                         container.manageEgress, container.embeddingModelSettings, container.exportBackup, container.restoreBackup, container.modelMarks,
+                        container.makeImages,
                     ) { IndexingService.start(applicationContext, it) }
                 },
                 onBack,
@@ -352,6 +357,11 @@ class MainActivity : ComponentActivity() {
             )
             route == Route.IDENTITY -> IdentityScreen(viewModel { IdentityViewModel(container.reconcileIdentity) }, onBack)
             route == Route.TRASH -> TrashScreen(viewModel { TrashViewModel(container.browseTrash, container::syncCatalog) }, onBack)
+            Route.isEditImage(route) -> ImageScreen(
+                viewModel { ImageViewModel(container.makeImages, Route.parseEditImage(route)) },
+                onBack,
+                onOpenSettings = { open(Route.SETTINGS) },
+            )
             Route.isMap(route) -> MapScreen(
                 viewModel { MapViewModel(container.browseMap, startDates = Route.parseDates(route)) },
                 onOpenArea = { open(Route.list(it)) },
@@ -409,6 +419,7 @@ class MainActivity : ComponentActivity() {
                     onBack,
                     onFindSimilar = { open(Route.similar(it)) },
                     onOpenSettings = { open(Route.SETTINGS) },
+                    onEditWithAi = { open(Route.editImage(MakeImages.Source(it.assetId, it.contentUri))) },
                 )
             }
         }
@@ -458,6 +469,7 @@ object Route {
     private const val LIST = "list:"
     private const val SIMILAR = "similar:"
     private const val PHOTOS_FOR = "photos_for:"
+    private const val EDIT_IMAGE = "edit_image:"
     private const val SEP = '\u0000'
 
     data class Viewer(val assetId: String, val startMs: Long?, val list: MediaList?)
@@ -483,6 +495,14 @@ object Route {
     }
 
     fun isSimilar(route: String) = route.startsWith(SIMILAR)
+
+    /** A photo changed with an image model, opened from the viewer. */
+    fun editImage(source: MakeImages.Source) = EDIT_IMAGE + source.assetId + SEP + source.contentUri
+
+    fun isEditImage(route: String) = route.startsWith(EDIT_IMAGE)
+
+    fun parseEditImage(route: String): MakeImages.Source =
+        route.removePrefix(EDIT_IMAGE).split(SEP, limit = 2).let { (assetId, uri) -> MakeImages.Source(assetId, uri) }
 
     fun parseSimilar(route: String) = route.removePrefix(SIMILAR)
 

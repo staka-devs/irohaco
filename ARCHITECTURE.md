@@ -275,7 +275,7 @@ SQLiteのFTS、ANNのインデックス、ランキングのキャッシュ、�
 
 ```kotlin
 enum class InputModality { TEXT, IMAGE, VIDEO, AUDIO }
-enum class TaskType { SEARCH_QUERY, IMAGE_INDEX, VIDEO_INDEX, CAPTION, RAG, OCR_ASSIST }
+enum class TaskType { SEARCH_QUERY, IMAGE_INDEX, VIDEO_INDEX, CAPTION, RAG, OCR_ASSIST, IMAGE_GENERATE, IMAGE_EDIT }
 
 data class ModelCapabilities(
     val inputs: Set<InputModality>,
@@ -524,7 +524,7 @@ AndroidXの`ExifInterface`で書き込めるのはJPEG、PNG、WebPである。�
 - 他のアプリが所有するメディアを更新するときは、`MediaStore.createWriteRequest()`などで許可を得る。拒否されたらDB内の編集を残す。
 - 共有のためにGPSを除くときは、EXIFのGPSだけでなく、XMPなど位置を示すほかのメタデータも調べる。除く処理は原本ではなく、エクスポートしたコピーで行う。
 
-## 9. モデルの登録と5つのAPI形式
+## 9. モデルの登録と8つのAPI形式
 
 ### 9.1 プロバイダーと接続の方式
 
@@ -535,6 +535,9 @@ AndroidXの`ExifInterface`で書き込めるのはJPEG、PNG、WebPである。�
 | `ANTHROPIC_MESSAGES` | Anthropic Messages | `POST /v1/messages` | 独立したアダプター。認証とイベントの形式が異なる |
 | `OPENAI_EMBEDDINGS` | OpenAI Embeddings | `POST /v1/embeddings` | 公式はテキストのみ。独自の互換サーバーは能力を手動で設定する |
 | `GEMINI_EMBED_CONTENT` | Gemini embedContent | `POST /v1beta/models/{model}:embedContent` | テキスト、画像、動画などのモデルの能力と制限を取得する |
+| `OPENAI_IMAGES` | OpenAI Images | `POST /v1/images/generations`、`POST /v1/images/edits` | 写真を受け取れるかはモデルによる |
+| `OPENROUTER_IMAGES` | OpenRouter Images | `POST /api/v1/images` | 写真は`input_references`で送る。受け取れるかはモデルによる |
+| `GEMINI_GENERATE_CONTENT` | Gemini generateContent | `POST /v1beta/models/{model}:generateContent` | 文と画像を返すように求める。画像の生成と編集にだけ使う |
 
 ベースURL、モデルID、認証の方式、APIキー、独自のヘッダー、タイムアウト、ストリームを使うかどうかを、プロファイルごとに管理する。APIキーは空欄でもよく、認証の要らないローカルの互換サーバーにも、明示すれば接続できる（HTTPのときは警告する）。URLのパスの結合はプロトコルごとに明示し、`/v1/v1`のようにパスが重ならないようにする。
 
@@ -557,6 +560,7 @@ data class EgressGrant(
 - `RAG`だけ外部を許可し、`IMAGE_INDEX`と`VIDEO_INDEX`は禁止する、といった設定を個別にできる。
 - 設定の登録時の「接続テスト」はユーザーの操作で行い、テストでネットワーク通信が発生することを示す。能力のテストには実際のメディアではなくサンプルを使うのを既定とする。
 - 外部のEmbeddingで大量に送るときは、対象の件数と、送る形式（フレームの画像、メモのテキスト、OCR）の内訳を確認してもらう。
+- 画像の生成（`IMAGE_GENERATE`）では入力した言葉（`QUERY_TEXT`）だけを、写真の編集（`IMAGE_EDIT`）では言葉と写真（`IMAGE_PIXELS`）を送る。作った画像はアプリの中だけに置き、利用者が保存したときだけ`Pictures/Irohaco`に新しいファイルとして書く。
 - 画像を送るときは、送信用にデコードした画像から位置のメタデータを除く。メモの本文にも地名が含まれうることを警告する。
 - 429とRetry-After、認証エラー、タイムアウト、バッチの一部だけの成功、利用の上限を画面に示す。外部へ無断で再試行して課金が重ならないよう、Idempotencyを管理する。
 - キーはAndroid Keystoreで保護した暗号化領域に保存し、設定のうち機密でない部分はDataStoreかRoomに保存する。Keystoreの鍵と資格情報は、通常のバックアップに含めない。

@@ -64,15 +64,19 @@
     <string name="settings_ai_index_card_hint">写真を読んで、意味で探せるようにするモデルです。</string>
     <string name="settings_ai_answer_card">チャットモデル(質問への回答)</string>
     <string name="settings_ai_answer_card_hint">検索で見つかった写真を見て、質問に答えるモデルです。</string>
+    <string name="settings_ai_image_card">画像モデル(画像の生成・編集)</string>
+    <string name="settings_ai_image_card_hint">AI タブで言葉から画像を作り、開いた写真を編集するモデルです。</string>
     <string name="settings_ai_on_device">この端末</string>
     <string name="settings_ai_remote_at">%1$s</string>
     <string name="settings_ai_add_remote">外部のモデルを追加</string>
     <string name="settings_ai_add_remote_answer">質問に答えるモデルを追加</string>
     <string name="settings_ai_add_remote_index">インデックスを作るモデルを追加</string>
+    <string name="settings_ai_add_remote_image">画像を作るモデルを追加</string>
     <string name="settings_ai_remote_connection">サービス</string>
     <string name="settings_ai_remote_new_connection">新しいサービス</string>
     <string name="settings_ai_remote_model">モデル</string>
     <string name="settings_ai_remote_sends_answer">質問すると、質問と、検索で見つかった写真やメモをこのサービスに送ります。写真を開いて質問したときは、撮影した市区町村の名前も送ります。</string>
+    <string name="settings_ai_remote_sends_image">画像を作るときは、入力した言葉をこのサービスに送ります。写真を編集するときは、その写真も、小さくして撮影場所を除いてから送ります。</string>
     <string name="settings_ai_remote_sends_index">インデックスを作るときは、写真、動画の場面、メモをこのサービスに送ります。検索したときは、検索の言葉も送ります。</string>
     <string name="settings_ai_remote_test_and_use">テストして使う</string>
     <string name="settings_ai_remote_ready">使えるようになりました。</string>
@@ -169,6 +173,8 @@
     <string name="settings_remote_task_image_index">写真のインデックス</string>
     <string name="settings_remote_task_video_index">動画のインデックス</string>
     <string name="settings_remote_task_rag">AI への質問</string>
+    <string name="settings_remote_task_image_generate">画像の生成</string>
+    <string name="settings_remote_task_image_edit">写真の編集</string>
     <string name="settings_remote_sends_nothing">送るものはありません</string>
     <string name="settings_remote_add">接続先を追加</string>
     <string name="settings_remote_add_confirm">追加</string>
@@ -230,6 +236,8 @@
     <string name="settings_remote_cap_tools">ライブラリを調べる</string>
     <string name="settings_remote_cap_text_only">テキストのみ</string>
     <string name="settings_remote_cap_embedding">Embedding</string>
+    <string name="settings_remote_cap_makes_images">画像を作れる</string>
+    <string name="settings_remote_model_cannot_image">画像を作れなかったため、画像の生成には使えません。</string>
     <string name="settings_remote_model_cannot_index">画像を読めないため、写真のインデックスには使えません。</string>
     <string name="settings_index_send_title">外部のモデルへ送りますか？</string>
     <string name="settings_index_send_body">インデックスを作るため、次のものを外部のモデルへ送ります。\n写真：%1$d枚\n動画の場面：%2$d枚\nメモ：%3$d件\nデータ量の目安：%4$s\n\n写真は位置情報を除いて送ります。メモに地名を書いていると、その地名も送られます。料金はプロバイダーから請求されます。</string>

@@ -25,6 +25,7 @@ import java.io.ByteArrayOutputStream
 class RemoteCapabilityProbe(private val timeoutMs: Int = 30_000) : CapabilityProbe {
     override suspend fun probe(connection: RemoteConnection, apiKey: String, modelId: String): ProbedModel {
         if (connection.protocol in EMBEDDING) return embeddings(connection, apiKey, modelId)
+        if (connection.protocol.makesImages) return images(connection, apiKey, modelId)
         fun session(streaming: Boolean) =
             RemoteAnswerSession(connection.protocol, connection.baseUrl, apiKey, modelId, streaming, { EgressDecision.Allowed }, timeoutMs)
         val found = mutableSetOf(ModelCapability.INPUT_TEXT, ModelCapability.OUTPUT_TEXT)
@@ -42,6 +43,21 @@ class RemoteCapabilityProbe(private val timeoutMs: Int = 30_000) : CapabilityPro
         val found = mutableSetOf(ModelCapability.INPUT_TEXT, ModelCapability.OUTPUT_EMBEDDING)
         if (connection.protocol == RemoteProtocol.GEMINI_EMBED_CONTENT && works { session.embedImage(sampleImage()).isNotEmpty() }) found += ModelCapability.INPUT_IMAGE
         ProbedModel(found, dimension)
+    }
+
+    /**
+     * The sample image changed, which shows the model takes a photo; when that is refused, a picture made from words. Each
+     * is billed as an image, so only one goes out when the first works, at the lowest quality the format has.
+     */
+    private suspend fun images(connection: RemoteConnection, apiKey: String, modelId: String): ProbedModel {
+        val session = RemoteImageSession(
+            connection.protocol, connection.baseUrl, apiKey, modelId, { EgressDecision.Allowed }, maxOf(timeoutMs, IMAGE_TIMEOUT_MS),
+            parameters = mapOf("quality" to "low"),
+        )
+        val found = setOf(ModelCapability.INPUT_TEXT, ModelCapability.OUTPUT_IMAGE)
+        if (works { session.make(CHANGE, listOf(sampleImage(IMAGE_SIDE))).images.isNotEmpty() }) return ProbedModel(found + ModelCapability.INPUT_IMAGE)
+        check(session.make(DRAW, emptyList()).images.isNotEmpty()) { "The model sent back no image" }
+        return ProbedModel(found)
     }
 
     /** The sample tool, which takes nothing and returns nothing: the model passes if it calls it. */
@@ -68,12 +84,16 @@ class RemoteCapabilityProbe(private val timeoutMs: Int = 30_000) : CapabilityPro
         const val TEXT = "Reply with the word OK."
         const val IMAGE = "What color is the left half of this image?"
         const val TOOL = "get_time"
+        const val CHANGE = "Make the red half of this image green."
+        const val DRAW = "A red circle on a white background."
+        const val IMAGE_TIMEOUT_MS = 180_000
+        const val IMAGE_SIDE = 256
         val TOOL_PROTOCOLS = setOf(RemoteProtocol.OPENAI_CHAT, RemoteProtocol.OPENAI_RESPONSES, RemoteProtocol.ANTHROPIC_MESSAGES)
 
         /** Red on the left, blue on the right: the app's own sample, not one of the user's photos. */
-        fun sampleImage(): ByteArray {
-            val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
-            for (x in 0 until 64) for (y in 0 until 64) bitmap.setPixel(x, y, if (x < 32) Color.RED else Color.BLUE)
+        fun sampleImage(side: Int = 64): ByteArray {
+            val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+            for (x in 0 until side) for (y in 0 until side) bitmap.setPixel(x, y, if (x < side / 2) Color.RED else Color.BLUE)
             return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
         }
     }

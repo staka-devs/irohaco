@@ -1,5 +1,6 @@
 package dev.irohaco
 
+import dev.irohaco.core.application.MakeImages
 import dev.irohaco.core.application.ReadQuery
 import dev.irohaco.core.contracts.FolderRef
 import dev.irohaco.core.domain.GeoBounds
@@ -49,6 +50,14 @@ class RouteTest {
         assertTrue(Route.isLocationHistory(Route.locationHistory(emptyList())))
         assertEquals(null, Route.parseLocationHistory(Route.locationHistory(emptyList())))
         assertEquals(setOf("a-1", "b-2"), Route.parseLocationHistory(Route.locationHistory(listOf("a-1", "b-2"))))
+    }
+
+    @Test
+    fun `the photo to change keeps its file and its address whole`() {
+        val source = MakeImages.Source("a-1", "content://media/external/images/media/42")
+        assertTrue(Route.isEditImage(Route.editImage(source)))
+        assertFalse(Route.isSimilar(Route.editImage(source)))
+        assertEquals(source, Route.parseEditImage(Route.editImage(source)))
     }
 
     @Test
