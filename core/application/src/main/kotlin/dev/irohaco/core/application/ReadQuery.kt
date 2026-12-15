@@ -34,7 +34,7 @@ object QueryReader {
         take(REQUEST_JA)
         val kind = KINDS.firstNotNullOfOrNull { (regex, kind) -> take(regex)?.let { kind } }
         val today = now.toLocalDate()
-        val span: Pair<LocalDate, LocalDate>? = RELATIVE.firstNotNullOfOrNull { (regex, span) -> take(regex)?.let { span(today) } } ?: run {
+        val span: Pair<LocalDate, LocalDate>? = take(AGO)?.let { ago(it, today) } ?: RELATIVE.firstNotNullOfOrNull { (regex, span) -> take(regex)?.let { span(today) } } ?: run {
             val year = YEARS.firstNotNullOfOrNull { (regex, year) -> take(regex)?.let { year(today, it) } }
             val season = take(SEASON_JA)?.let { seasonStart(it.groupValues[1]) to false }
                 ?: take(SEASON_EN)?.let { seasonStart(it.groupValues[2].lowercase()) to it.groupValues[1].isNotBlank() }
@@ -100,6 +100,20 @@ object QueryReader {
     }
 
     private fun month(n: Long): (LocalDate) -> Pair<LocalDate, LocalDate> = { today -> today.withDayOfMonth(1).minusMonths(n).let { it to it.plusMonths(1) } }
+
+    // shortcut: digits only, so 三日前 stays words; numerals in kanji would need their own reading.
+    private val AGO = Regex("(\\d+)\\s*(日|週間|週|か月|ヶ月|カ月|ケ月|年)前|\\b(\\d+)\\s+(day|week|month|year)s?\\s+ago\\b", RegexOption.IGNORE_CASE)
+
+    /** "3日前" is that day, "2週間前" that week, "3か月前" that month and "2年前" that whole year. */
+    private fun ago(m: MatchResult, today: LocalDate): Pair<LocalDate, LocalDate> {
+        val n = m.groupValues[1].ifEmpty { m.groupValues[3] }.toLong()
+        return when (m.groupValues[2].ifEmpty { m.groupValues[4].lowercase() }) {
+            "日", "day" -> day(n)(today)
+            "週間", "週", "week" -> week(n)(today)
+            "年", "year" -> (today.year - n.toInt()).let { LocalDate.of(it, 1, 1) to LocalDate.of(it + 1, 1, 1) }
+            else -> month(n)(today)
+        }
+    }
 
     private val RELATIVE = listOf(
         Regex("一昨日|おととい|\\bday before yesterday\\b", RegexOption.IGNORE_CASE) to day(2),

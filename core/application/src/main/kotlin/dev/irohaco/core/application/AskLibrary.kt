@@ -41,7 +41,9 @@ import java.time.LocalDate
 import java.time.ZonedDateTime
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /** Where a cited fact comes from (RAG-003): seen in the image, written by the user, or guessed. */
@@ -96,6 +98,14 @@ data class AskPartial(val thought: String, val text: String, val steps: List<Too
 
 /** When and where a source was taken, written beside it for the model; [guessed] when the place is only a guess. */
 data class SourceFacts(val takenAtMs: Long?, val place: String?, val guessed: Boolean = false)
+
+/**
+ * [instruction] with the device's date, so "last year" is read from it and not from when the model was trained.
+ * Only the date and weekday go out, not the time or the zone.
+ */
+fun dated(instruction: String, now: ZonedDateTime): String =
+    "$instruction\nToday is ${now.toLocalDate()} (${now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)}) on the user's device. " +
+        "Read dates such as \"last year\" or \"last summer\" from it, not from what you know."
 
 /** Asks a model to read a message as a photo search, as JSON (AskLibrary.plan). */
 const val PLAN_INSTRUCTION =
@@ -154,6 +164,8 @@ class AskLibrary(
     private val remote: RemoteAnswering? = null,
     /** Where each source was taken, written beside it; null leaves the places out. */
     private val places: PlaceEvidenceStore? = null,
+    /** The device's clock, which every instruction carries as today. */
+    private val now: () -> ZonedDateTime = { ZonedDateTime.now() },
 ) {
     val chosen: Flow<String?> = settings.answerModel
 
@@ -255,7 +267,6 @@ class AskLibrary(
      */
     suspend fun plan(question: String, now: ZonedDateTime, previous: ReadQuery? = null): SearchPlan? {
         val prompt = buildString {
-            append("Today: ").append(now.toLocalDate()).append('\n')
             previous?.let { append("Previous search: ").append(planJson(it, now.zone)).append('\n') }
             append("Question: ").append(question.trim())
         }
@@ -265,10 +276,10 @@ class AskLibrary(
                 val remote = checkNotNull(remote)
                 val text = setOf(EgressPayload.QUERY_TEXT)
                 if (model.profileId !in consented || remote.policy.authorize(TaskType.RAG, model.profileId, text, emptySet()) != EgressDecision.Allowed) return null
-                remote.open(model, text, emptySet()).use { withContext(io) { it.answer(PLAN_INSTRUCTION, emptyList(), prompt, think = false) } }
+                remote.open(model, text, emptySet()).use { withContext(io) { it.answer(dated(PLAN_INSTRUCTION, now), emptyList(), prompt, think = false) } }
             } else {
                 val path = modelPath() ?: return null
-                withSession(path) { it.answer(PLAN_INSTRUCTION, emptyList(), prompt, think = false) }
+                withSession(path) { it.answer(dated(PLAN_INSTRUCTION, now), emptyList(), prompt, think = false) }
             }
             parsePlan(reply, now.zone)
         } catch (e: CancellationException) {
@@ -299,7 +310,7 @@ class AskLibrary(
             }
             val facts = if (described) facts(sources, withTime = true) else emptyMap()
             val reply = withSession(path) { session ->
-                session.answer(INSTRUCTION, pictures, prompt(question, sources, context, facts), think = effort.value != THINK_OFF) {
+                session.answer(dated(INSTRUCTION, now()), pictures, prompt(question, sources, context, facts), think = effort.value != THINK_OFF) {
                     onText(AskPartial(visibleThought(it), visibleAnswer(it)))
                 }
             }
@@ -350,7 +361,7 @@ class AskLibrary(
             }
             val depth = effort.value?.let { value -> remote.connection(model)?.protocol?.let(::effortOf)?.let { mapOf(it.path to value) } }.orEmpty()
             val reply = remote.open(model, payloads, assets, depth).use { session ->
-                withContext(io) { session.answer(INSTRUCTION, pictures, prompt(question, sources, context, facts)) { onText(AskPartial(visibleThought(it), visibleAnswer(it))) } }
+                withContext(io) { session.answer(dated(INSTRUCTION, now()), pictures, prompt(question, sources, context, facts)) { onText(AskPartial(visibleThought(it), visibleAnswer(it))) } }
             }
             parseAnswer(reply, sources).copy(remoteModel = model.displayName)
         } catch (e: CancellationException) {
@@ -381,7 +392,7 @@ class AskLibrary(
         val depth = effort.value?.let { value -> remote.connection(model)?.protocol?.let(::effortOf)?.let { mapOf(it.path to value) } }.orEmpty()
         return asking {
             val session = remote.openTools(model, depth) { remote.policy.authorize(TaskType.RAG, model.profileId, sent, assets) } ?: return null
-            loop(question, earlier, tools, onText, { session.step(TOOL_INSTRUCTION, tools.definitions, it) }) { call ->
+            loop(question, earlier, tools, onText, { session.step(dated(TOOL_INSTRUCTION, now()), tools.definitions, it) }) { call ->
                 val out = tools.run(call, remote = true)
                 val denied = remote.policy.authorize(TaskType.RAG, model.profileId, out.payloads, out.assets) as? EgressDecision.Denied
                 if (denied != null && EgressPayload.QUERY_TEXT in denied.ungranted) throw EgressDeniedException(denied)
@@ -399,7 +410,7 @@ class AskLibrary(
         val path = installed(id) ?: return null
         if (question.isBlank()) return AskResult.NothingFound
         return asking {
-            loop(question, earlier, tools, onText, { messages -> withSession(path) { it.step(TOOL_INSTRUCTION, tools.definitions, messages) } }) { call ->
+            loop(question, earlier, tools, onText, { messages -> withSession(path) { it.step(dated(TOOL_INSTRUCTION, now()), tools.definitions, messages) } }) { call ->
                 tools.run(call, remote = false).let { out -> out to out.render(call.id, call.name, emptySet(), emptySet()) }
             }
         }
@@ -511,7 +522,8 @@ class AskLibrary(
 
         const val TOOL_INSTRUCTION =
             """You answer questions about the user's own photos and videos. Find out with the tools before you answer: search,
-count by place or by date, and look at the photos when what they show matters. When the user asks where they went or
+count by place or by date, and look at the photos when what they show matters. When the question says a time such as
+yesterday or last summer, call work_out_dates first and use the days it returns. When the user asks where they went or
 were in a period, also call show_map with that period, so the user sees the places on the map. Search again with other words, dates
 or places when a search finds nothing useful. Each file the tools return has a number [n]. Use only what the tools
 returned. Do not make up names, places or dates. When you know enough, reply in the language of the question, in

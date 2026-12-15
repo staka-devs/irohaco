@@ -17,6 +17,7 @@ import dev.irohaco.core.contracts.ToolCall
 import dev.irohaco.core.contracts.ToolResult
 import dev.irohaco.core.domain.MediaKind
 import java.time.Instant
+import java.time.ZonedDateTime
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -40,6 +41,8 @@ class LibraryTools(
     private val collections: CollectionsStore? = null,
     private val memos: AnnotationStore? = null,
     private val text: TextIndexStore? = null,
+    /** The device's clock, which words such as "yesterday" are read from. */
+    private val now: () -> ZonedDateTime = { ZonedDateTime.now(zone) },
 ) {
     /** A result before it is checked against what may be sent: [render] writes it without [left]'s kinds and files. */
     class Output(val step: ToolStep, val payloads: Set<EgressPayload>, val assets: Set<String>, private val write: (Set<EgressPayload>, Set<String>) -> Pair<String, List<ByteArray>>) {
@@ -73,6 +76,7 @@ class LibraryTools(
         AgentTool(DATES, "Count the photos and videos by day, month or year.", SCHEMA_DATES),
         AgentTool(DETAILS, "Everything known about up to 4 files found before, by their numbers: place, tags, albums, the user's memos and the text read in them in full.", SCHEMA_LOOK),
         AgentTool(LOOK, "Look at up to 4 photos or video scenes found before, by their numbers.", SCHEMA_LOOK),
+        AgentTool(WHEN, "Work out the days that words about time mean, such as \"yesterday\", \"last summer\" or \"3 days ago\", from today on the user's device. Use the days it returns as from and until.", SCHEMA_WHEN),
         AgentTool(MAP, "Show the user a map of where their photos and videos in a period were taken. It opens when you answer.", SCHEMA_MAP),
     )
 
@@ -85,6 +89,7 @@ class LibraryTools(
             DETAILS -> details(a, remote)
             LOOK -> lookAt(a)
             MAP -> showMap(a)
+            WHEN -> workOutDates(a)
             else -> Output(ToolStep(call.name, "", null), setOf(EgressPayload.QUERY_TEXT), emptySet()) { _, _ -> "There is no tool named ${call.name}." to emptyList() }
         }
     }
@@ -271,6 +276,20 @@ class LibraryTools(
         return Output(ToolStep(MAP, span(f).orEmpty(), null), setOf(EgressPayload.QUERY_TEXT), emptySet()) { _, _ -> text to emptyList() }
     }
 
+    private fun workOutDates(a: Map<String, Any?>): Output {
+        val words = (a["text"] as? String).orEmpty().trim()
+        val today = now()
+        val read = QueryReader.read(words, today)
+        val from = read.fromMs
+        val until = read.untilMs
+        val text = if (from != null && until != null) {
+            "from: ${date(from)}, until: ${date(until - 1)}"
+        } else {
+            "No days could be read from \"$words\". Today is ${today.toLocalDate()}."
+        }
+        return Output(ToolStep(WHEN, words, null), setOf(EgressPayload.QUERY_TEXT), emptySet()) { _, _ -> text to emptyList() }
+    }
+
     private fun date(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
 
     companion object {
@@ -280,6 +299,7 @@ class LibraryTools(
         const val LOOK = "look_at"
         const val DETAILS = "get_details"
         const val MAP = "show_map"
+        const val WHEN = "work_out_dates"
 
         private const val MAX_SHOWN = 20
         private const val MAX_LOOK = 4
@@ -310,6 +330,9 @@ class LibraryTools(
         private const val SCHEMA_MAP = """{"type": "object", "properties": {
 "from": {"type": "string", "description": "First day, YYYY-MM-DD"},
 "until": {"type": "string", "description": "Last day, YYYY-MM-DD"}}, "required": ["from", "until"]}"""
+
+        private const val SCHEMA_WHEN = """{"type": "object", "properties": {
+"text": {"type": "string", "description": "The words about time, as the user said them, e.g. 去年の夏 or yesterday"}}, "required": ["text"]}"""
 
         private const val SCHEMA_LOOK = """{"type": "object", "properties": {"numbers": {"type": "array", "items": {"type": "integer"}, "description": "Numbers [n] from earlier results"}}, "required": ["numbers"]}"""
     }

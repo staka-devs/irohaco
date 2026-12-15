@@ -43,6 +43,15 @@ class ReadQueryTest {
     }
 
     @Test
+    fun `so many days, weeks, months or years ago is that day, week, month or whole year`() {
+        assertEquals(ReadQuery("花火", ms(2026, 10, 26), ms(2026, 10, 27)), read("3日前の花火"))
+        assertEquals(ReadQuery("花火", ms(2026, 10, 12), ms(2026, 10, 19)), read("2週間前の花火"))
+        assertEquals(ReadQuery("花火", ms(2026, 7, 1), ms(2026, 8, 1)), read("3か月前の花火"))
+        assertEquals(ReadQuery("花火", ms(2024, 1, 1), ms(2025, 1, 1)), read("2年前の花火"))
+        assertEquals(ReadQuery("fireworks", ms(2026, 10, 26), ms(2026, 10, 27)), read("fireworks 3 days ago"))
+    }
+
+    @Test
     fun `words that only look like conditions stay words`() {
         assertEquals(ReadQuery("秋田の祭り"), read("秋田の祭り"))
         assertEquals(ReadQuery("春巻き"), read("春巻き"))

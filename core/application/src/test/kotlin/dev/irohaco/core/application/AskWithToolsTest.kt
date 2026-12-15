@@ -115,7 +115,10 @@ class AskWithToolsTest {
         override suspend fun read(contentUri: String) = contentUri.toByteArray()
         override suspend fun readFrame(contentUri: String, timestampMs: Long) = contentUri.toByteArray()
     }
-    private fun tools() = LibraryTools(search, timeline, places, images, zone = ZoneOffset.UTC, collections = collections, text = texts)
+    private fun tools() = LibraryTools(
+        search, timeline, places, images, zone = ZoneOffset.UTC, collections = collections, text = texts,
+        now = { ZonedDateTime.of(2026, 12, 15, 9, 0, 0, 0, ZoneOffset.UTC) },
+    )
 
     private val claude = RemoteModel("claude", "anthropic", "claude-x", "Claude", RemoteAnswering.NEEDED + ModelCapability.TOOLS)
 
@@ -123,6 +126,7 @@ class AskWithToolsTest {
     private var script: (Int) -> AgentMessage.Reply = { AgentMessage.Reply("ANSWER: no idea\nKNOWN: no", emptyList(), "[]") }
     private val seen = mutableListOf<List<AgentMessage>>()
     private val sentWith = mutableListOf<Set<EgressPayload>>()
+    private val instructions = mutableListOf<String>()
     private var memosAllowed = true
 
     private val policy = object : EgressPolicy {
@@ -136,6 +140,7 @@ class AskWithToolsTest {
         override fun openTools(connection: RemoteConnection, apiKey: String, model: RemoteModel, authorize: suspend () -> EgressDecision) = object : ToolSession {
             override suspend fun step(instruction: String, tools: List<AgentTool>, messages: List<AgentMessage>): AgentMessage.Reply {
                 check(authorize() == EgressDecision.Allowed)
+                instructions += instruction
                 seen += messages.toList()
                 return script(seen.size)
             }
@@ -184,6 +189,7 @@ class AskWithToolsTest {
         scope = backgroundScope,
         backend = { AiBackend.CPU },
         remote = remote,
+        now = { ZonedDateTime.of(2026, 12, 15, 9, 0, 0, 0, ZoneOffset.UTC) },
     )
 
     private fun call(n: Int, name: String, vararg args: Pair<String, Any?>) = ToolCall("c$n", name, mapOf(*args))
@@ -222,6 +228,8 @@ class AskWithToolsTest {
         assertEquals(listOf("cake" to Basis.USER_STATED), answer.citations.map { it.hit.item.assetId to it.basis })
         assertEquals(listOf(LibraryTools.SEARCH, LibraryTools.LOOK), answer.steps.map { it.tool })
         assertEquals("Claude", answer.remoteModel)
+        // "Last year" is read from the device's date, not from when the model was trained.
+        assertTrue(instructions.all { it.endsWith("Today is 2026-12-15 (Tuesday) on the user's device. Read dates such as \"last year\" or \"last summer\" from it, not from what you know.") })
         val found = assertIs<AgentMessage.Results>(seen[1].last()).results.single()
         assertTrue("Grandma's 80th birthday" in found.text && "place guessed: Naha" in found.text, found.text)
         // A remote model is not told when a file was taken.
@@ -254,6 +262,22 @@ class AskWithToolsTest {
 
         val result = assertIs<AgentMessage.Results>(seen[1].last()).results.single().text
         assertTrue("2 files" in result && "Naha: 2 files" in result, result)
+    }
+
+    @Test
+    fun `the model asks the days words such as last summer mean, from the device's date`() = runTest {
+        script = { step ->
+            when (step) {
+                1 -> AgentMessage.Reply("", listOf(call(1, LibraryTools.WHEN, "text" to "去年の夏"), call(2, LibraryTools.WHEN, "text" to "花火")), "[]")
+                else -> AgentMessage.Reply("ANSWER: Naha.\nKNOWN: yes", emptyList(), "[]")
+            }
+        }
+        val answer = assertIs<AskResult.Answered>(library().agreed("去年の夏どこ行った？"))
+
+        val (summer, none) = assertIs<AgentMessage.Results>(seen[1].last()).results.map { it.text }
+        assertEquals("from: 2025-06-01, until: 2025-08-31", summer)
+        assertEquals("No days could be read from \"花火\". Today is 2026-12-15.", none)
+        assertEquals(listOf("去年の夏", "花火"), answer.steps.map { it.subject })
     }
 
     @Test
