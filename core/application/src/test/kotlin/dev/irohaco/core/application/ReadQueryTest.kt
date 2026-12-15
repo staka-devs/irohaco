@@ -52,6 +52,23 @@ class ReadQueryTest {
     }
 
     @Test
+    fun `numbers in kanji or English words count as digits do`() {
+        assertEquals(ReadQuery("花火", ms(2026, 10, 26), ms(2026, 10, 27)), read("三日前の花火"))
+        assertEquals(ReadQuery("花火", ms(2026, 10, 19), ms(2026, 10, 20)), read("十日前の花火"))
+        assertEquals(ReadQuery("花火", ms(2026, 10, 12), ms(2026, 10, 19)), read("二週間前の花火"))
+        assertEquals(ReadQuery("花火", ms(2026, 7, 1), ms(2026, 8, 1)), read("三ヶ月前の花火"))
+        assertEquals(ReadQuery("雪", ms(2025, 12, 1), ms(2026, 1, 1)), read("十二月の雪"))
+        assertEquals(ReadQuery("海", ms(2024, 6, 1), ms(2024, 9, 1)), read("二〇二四年の夏の海"))
+        assertEquals(ReadQuery("海", ms(2024, 1, 1), ms(2025, 1, 1)), read("二千二十四年の海"))
+        assertEquals(ReadQuery("fireworks", ms(2026, 10, 12), ms(2026, 10, 19)), read("fireworks two weeks ago"))
+        assertEquals(ReadQuery("beach", ms(2025, 1, 1), ms(2026, 1, 1)), read("beach a year ago"))
+        assertEquals(listOf(3, 10, 12, 20, 2024, 2024, 1999, 1, 1), listOf("三", "十", "十二", "二十", "二〇二四", "二千二十四", "千九百九十九", "a", "one").map(QueryReader::number))
+        // A number that is not about time stays in the words.
+        assertEquals(ReadQuery("三十年の歴史", null, null), read("三十年の歴史"))
+        assertEquals(ReadQuery("一日中遊んだ", null, null), read("一日中遊んだ"))
+    }
+
+    @Test
     fun `words that only look like conditions stay words`() {
         assertEquals(ReadQuery("秋田の祭り"), read("秋田の祭り"))
         assertEquals(ReadQuery("春巻き"), read("春巻き"))

@@ -38,7 +38,7 @@ object QueryReader {
             val year = YEARS.firstNotNullOfOrNull { (regex, year) -> take(regex)?.let { year(today, it) } }
             val season = take(SEASON_JA)?.let { seasonStart(it.groupValues[1]) to false }
                 ?: take(SEASON_EN)?.let { seasonStart(it.groupValues[2].lowercase()) to it.groupValues[1].isNotBlank() }
-            val month = take(MONTH_JA)?.groupValues?.get(1)?.toInt()?.takeIf { it in 1..12 }
+            val month = take(MONTH_JA)?.groupValues?.get(1)?.let(::number)?.takeIf { it in 1..12 }
                 ?: take(MONTH_EN)?.let { MONTHS.indexOf(it.value.lowercase()) + 1 }
             when {
                 season != null -> latest(today, year, season.first, 3, endedOnly = season.second)
@@ -101,12 +101,41 @@ object QueryReader {
 
     private fun month(n: Long): (LocalDate) -> Pair<LocalDate, LocalDate> = { today -> today.withDayOfMonth(1).minusMonths(n).let { it to it.plusMonths(1) } }
 
-    // shortcut: digits only, so 三日前 stays words; numerals in kanji would need their own reading.
-    private val AGO = Regex("(\\d+)\\s*(日|週間|週|か月|ヶ月|カ月|ケ月|年)前|\\b(\\d+)\\s+(day|week|month|year)s?\\s+ago\\b", RegexOption.IGNORE_CASE)
+    // A number in digits, in kanji (三, 十二, 二〇二四, 二千二十四) or as an English word (a, one to twelve).
+    private const val KANJI_DIGITS = "〇一二三四五六七八九"
+    private val KANJI_UNITS = mapOf('十' to 10, '百' to 100, '千' to 1000)
+    private const val NUMBER_JA = "\\d+|[〇一二三四五六七八九十百千]+"
+    private val NUMBERS_EN = listOf("a", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
+    private val NUMBER_EN = "\\d+|an|" + NUMBERS_EN.joinToString("|")
+
+    /** [text] as a number, or null when it is none of the ways [NUMBER_JA] and [NUMBER_EN] write one. */
+    internal fun number(text: String): Int? {
+        text.toIntOrNull()?.let { return it }
+        val word = text.lowercase()
+        if (word == "an") return 1
+        NUMBERS_EN.indexOf(word).takeIf { it >= 0 }?.let { return maxOf(it, 1) }
+        if (text.isEmpty() || text.any { it !in KANJI_DIGITS && it !in KANJI_UNITS }) return null
+        // 二〇二四 is written digit by digit; 二千二十四 with units, where a unit alone (十) counts once.
+        if (text.none { it in KANJI_UNITS }) return text.fold(0) { n, c -> n * 10 + KANJI_DIGITS.indexOf(c) }
+        var total = 0
+        var digit: Int? = null
+        for (c in text) {
+            val unit = KANJI_UNITS[c]
+            if (unit == null) {
+                digit = KANJI_DIGITS.indexOf(c)
+            } else {
+                total += (digit ?: 1) * unit
+                digit = null
+            }
+        }
+        return total + (digit ?: 0)
+    }
+
+    private val AGO = Regex("($NUMBER_JA)\\s*(日|週間|週|か月|ヶ月|カ月|ケ月|年)前|\\b($NUMBER_EN)\\s+(day|week|month|year)s?\\s+ago\\b", RegexOption.IGNORE_CASE)
 
     /** "3日前" is that day, "2週間前" that week, "3か月前" that month and "2年前" that whole year. */
     private fun ago(m: MatchResult, today: LocalDate): Pair<LocalDate, LocalDate> {
-        val n = m.groupValues[1].ifEmpty { m.groupValues[3] }.toLong()
+        val n = number(m.groupValues[1].ifEmpty { m.groupValues[3] })?.toLong() ?: 0
         return when (m.groupValues[2].ifEmpty { m.groupValues[4].lowercase() }) {
             "日", "day" -> day(n)(today)
             "週間", "週", "week" -> week(n)(today)
@@ -130,12 +159,14 @@ object QueryReader {
         Regex("去年|昨年|\\blast year\\b", RegexOption.IGNORE_CASE) to { today, _ -> today.year - 1 },
         Regex("今年|\\bthis year\\b", RegexOption.IGNORE_CASE) to { today, _ -> today.year },
         Regex("((?:19|20)\\d{2})年|\\b((?:19|20)\\d{2})\\b") to { _, m -> (m.groupValues[1].ifEmpty { m.groupValues[2] }).toInt() },
+        // 二〇二四年 and 二千二十四年; only a year from 1900, so 三十年 stays words.
+        Regex("([一二][〇一二三四五六七八九]{3}|(?:二千|千九百)[〇一二三四五六七八九十百]*)年") to { _, m -> number(m.groupValues[1]) ?: 0 },
     )
 
     // A season word stands alone or before a particle, so 秋田 and 春巻き stay words.
     private val SEASON_JA = Regex("(春|夏|秋|冬)(?=の|に|は|休み|頃|ごろ|、|\\s|$)")
     private val SEASON_EN = Regex("\\b(last\\s+)?(spring|summer|autumn|fall|winter)\\b", RegexOption.IGNORE_CASE)
-    private val MONTH_JA = Regex("(\\d{1,2})月")
+    private val MONTH_JA = Regex("(\\d{1,2}|[一二三四五六七八九十]{1,3})月")
     private val MONTHS = listOf("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
     private val MONTH_EN = Regex("\\b(${MONTHS.filter { it != "may" }.joinToString("|")})\\b", RegexOption.IGNORE_CASE)
 
