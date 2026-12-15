@@ -401,7 +401,8 @@
     <string name="ask_step_dates">%1$s の日付を集計：%2$d件</string>
     <string name="ask_step_look">%1$s を見る</string>
     <string name="ask_step_map">%1$s を地図に表示</string>
-    <string name="ask_step_when">「%1$s」の日付を計算</string>
+    <string name="ask_step_codes">%1$s のコードを読む</string>
+    <string name="ask_step_when">「%1$s」の日付を計算する</string>
     <string name="ask_step_details">%1$s の詳細を調べる</string>
     <string name="ask_step_everything">ライブラリ全体</string>
     <string name="ask_steps_show">調べたことを見る（%1$d）</string>

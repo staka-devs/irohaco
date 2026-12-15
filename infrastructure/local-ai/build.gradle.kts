@@ -14,4 +14,5 @@ dependencies {
     implementation(project(":core:contracts"))
     implementation(libs.litertlm.android)
     implementation(libs.mlkit.text.recognition.japanese)
+    implementation(libs.mlkit.barcode.scanning)
 }

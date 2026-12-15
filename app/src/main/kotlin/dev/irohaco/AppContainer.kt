@@ -108,6 +108,7 @@ import dev.irohaco.infrastructure.ai.AndroidResourcePolicy
 import dev.irohaco.infrastructure.ai.AndroidModelStorage
 import dev.irohaco.infrastructure.ai.HttpModelDownloader
 import dev.irohaco.infrastructure.ai.LiteRtEmbeddingRuntime
+import dev.irohaco.infrastructure.ai.MlKitCodeReader
 import dev.irohaco.infrastructure.ai.MlKitTextRecognizer
 import dev.irohaco.infrastructure.media.AndroidIndexImageReader
 import dev.irohaco.infrastructure.media.AndroidMediaDetailsReader
@@ -502,7 +503,7 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
     fun libraryTools() = LibraryTools(
         searchMedia, RoomTimelineReader(database), locationStore, indexImages, ::hiddenFromSearch,
         files = AndroidMediaDetailsReader(appContext), collections = RoomCollectionsStore(database),
-        memos = RoomAnnotationStore(database), text = textIndexStore,
+        memos = RoomAnnotationStore(database), text = textIndexStore, codes = MlKitCodeReader(),
     )
 
     /** Frees the models when the system runs short of memory; nothing to do if they never loaded. */

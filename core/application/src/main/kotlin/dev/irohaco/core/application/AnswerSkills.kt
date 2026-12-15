@@ -23,4 +23,19 @@ val ANSWER_SKILLS = listOf(
         "Search again with other words, in the other language, with wider dates or without the place. Call look_at " +
             "to see the photos when what they show matters, and get_details for memos and the text read in them in full.",
     ),
+    Skill(
+        "codes", "the user asks about a QR code or barcode in a photo, such as the link it holds",
+        "Search for the photo with words for what the code was on, such as a ticket, poster or receipt, then call " +
+            "read_codes with its numbers. Give what a code holds exactly as read; never guess a link.",
+    ),
+    Skill(
+        "text", "the user asks what is written in a photo, such as a receipt, sign, document or screenshot",
+        "Search with the words that would be written in it. A search shows part of the text read in each photo; call " +
+            "get_details for all of it. Quote the text as it is written.",
+    ),
+    Skill(
+        "counting", "the user asks how many or how often",
+        "Call summarize_dates with the unit that fits, or summarize_places to count by place. Give the numbers they " +
+            "return; do not count search results yourself, as a search shows only some of the files.",
+    ),
 )

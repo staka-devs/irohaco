@@ -178,6 +178,12 @@ interface TextRecognizer {
     suspend fun recognize(image: ByteArray): String
 }
 
+/** Reads QR codes and barcodes in an image on this device; nothing is sent out. */
+fun interface CodeReader {
+    /** What each code in [image] (JPEG bytes) holds, such as a link; empty when there is none. */
+    suspend fun read(image: ByteArray): List<String>
+}
+
 /** A file whose text matched, with the frame's time when the text came from a video. */
 data class TextMatch(val assetId: String, val timestampMs: Long?, val text: String, val fromMemo: Boolean = false)
 

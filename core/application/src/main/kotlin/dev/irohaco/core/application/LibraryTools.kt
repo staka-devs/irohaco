@@ -2,6 +2,7 @@ package dev.irohaco.core.application
 
 import dev.irohaco.core.contracts.AgentTool
 import dev.irohaco.core.contracts.AnnotationStore
+import dev.irohaco.core.contracts.CodeReader
 import dev.irohaco.core.contracts.CollectionsStore
 import dev.irohaco.core.contracts.MediaDetailsReader
 import dev.irohaco.core.contracts.TextIndexStore
@@ -41,6 +42,8 @@ class LibraryTools(
     private val collections: CollectionsStore? = null,
     private val memos: AnnotationStore? = null,
     private val text: TextIndexStore? = null,
+    /** Reads QR codes and barcodes in photos found before, on this device. */
+    private val codes: CodeReader? = null,
     /** The device's clock, which words such as "yesterday" are read from. */
     private val now: () -> ZonedDateTime = { ZonedDateTime.now(zone) },
 ) {
@@ -79,6 +82,8 @@ class LibraryTools(
         AgentTool(WHEN, "Work out the days that words about time mean, such as \"yesterday\", \"last summer\" or \"3 days ago\", from today on the user's device. Use the days it returns as from and until.", SCHEMA_WHEN),
         AgentTool(MAP, "Show the user a map of where their photos and videos in a period were taken. It opens when you answer. Use it when the user asks where they went or were.", SCHEMA_MAP),
         AgentTool(SKILL, "Read a skill: how to answer a kind of question with these tools.", SCHEMA_SKILL),
+    ) + listOfNotNull(
+        codes?.let { AgentTool(CODES, "Read the QR codes and barcodes in up to 4 photos or video scenes found before, by their numbers: what each holds, such as a link.", SCHEMA_LOOK) },
     )
 
     suspend fun run(call: ToolCall, remote: Boolean): Output {
@@ -92,6 +97,7 @@ class LibraryTools(
             MAP -> showMap(a)
             WHEN -> workOutDates(a)
             SKILL -> readSkill(a)
+            CODES -> readCodes(a)
             else -> Output(ToolStep(call.name, "", null), setOf(EgressPayload.QUERY_TEXT), emptySet()) { _, _ -> "There is no tool named ${call.name}." to emptyList() }
         }
     }
@@ -292,6 +298,30 @@ class LibraryTools(
         return Output(ToolStep(WHEN, words, null), setOf(EgressPayload.QUERY_TEXT), emptySet()) { _, _ -> text to emptyList() }
     }
 
+    private suspend fun readCodes(a: Map<String, Any?>): Output {
+        val picked = picked(a)
+        val reader = codes
+        val found = picked.associate { (n, hit) ->
+            n to reader?.read(hit.timestampMs?.let { images.readFrame(hit.item.contentUri, it) } ?: images.read(hit.item.contentUri)).orEmpty()
+        }
+        val payloads = if (found.values.any { it.isNotEmpty() }) setOf(EgressPayload.QUERY_TEXT, EgressPayload.OCR_TEXT) else setOf(EgressPayload.QUERY_TEXT)
+        return Output(ToolStep(CODES, picked.joinToString(" ") { "[${it.first}]" }, picked.size), payloads, picked.map { it.second.item.assetId }.toSet()) { without, blocked ->
+            if (picked.isEmpty()) return@Output "No such numbers; search first." to emptyList()
+            buildString {
+                picked.filter { it.second.item.assetId !in blocked }.forEach { (n, _) ->
+                    val held = found.getValue(n)
+                    append('[').append(n).append("] ")
+                    when {
+                        held.isEmpty() -> append("no code found")
+                        EgressPayload.OCR_TEXT in without -> append(held.size).append(" codes, which may not be sent")
+                        else -> held.forEach { append("\n\"").append(it.take(FULL)).append('"') }
+                    }
+                    append('\n')
+                }
+            }.trimEnd() to emptyList()
+        }
+    }
+
     private fun readSkill(a: Map<String, Any?>): Output {
         val name = (a["name"] as? String).orEmpty()
         val text = ANSWER_SKILLS.find { it.name == name }?.text ?: "There is no skill named \"$name\". The skills: ${ANSWER_SKILLS.joinToString { it.name }}."
@@ -309,6 +339,7 @@ class LibraryTools(
         const val MAP = "show_map"
         const val WHEN = "work_out_dates"
         const val SKILL = "read_skill"
+        const val CODES = "read_codes"
 
 
         private const val MAX_SHOWN = 20

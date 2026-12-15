@@ -117,6 +117,7 @@ class AskWithToolsTest {
     }
     private fun tools() = LibraryTools(
         search, timeline, places, images, zone = ZoneOffset.UTC, collections = collections, text = texts,
+        codes = { listOf("https://example.com/menu") },
         now = { ZonedDateTime.of(2026, 12, 15, 9, 0, 0, 0, ZoneOffset.UTC) },
     )
 
@@ -296,7 +297,7 @@ class AskWithToolsTest {
         assertTrue("- dates: when the question has words for a time" in instructions.first(), instructions.first())
         val (dates, none) = assertIs<AgentMessage.Results>(seen[1].last()).results.map { it.text.lines().first() }
         assertTrue(dates.startsWith("Call work_out_dates"), dates)
-        assertEquals("There is no skill named \"cooking\". The skills: dates, places, searching.", none)
+        assertEquals("There is no skill named \"cooking\". The skills: dates, places, searching, codes, text, counting.", none)
         assertEquals(emptyList(), answer.steps)
     }
 
@@ -315,6 +316,23 @@ class AskWithToolsTest {
         assertEquals("Write your answer again in Japanese, in the same form.", assertIs<AgentMessage.Question>(seen[2].last()).text)
         assertEquals("那覇です [1]。", answer.text)
         assertEquals(3, seen.size)
+    }
+
+    @Test
+    fun `the model reads the codes in photos it found, on the device`() = runTest {
+        script = { step ->
+            when (step) {
+                1 -> AgentMessage.Reply("", listOf(call(1, LibraryTools.SEARCH, "words" to "cake")), "[]")
+                2 -> AgentMessage.Reply("", listOf(call(2, LibraryTools.CODES, "numbers" to listOf(1))), "[]")
+                else -> AgentMessage.Reply("ANSWER: https://example.com/menu [1]\nKNOWN: yes\nSOURCES: 1=OBSERVED", emptyList(), "[]")
+            }
+        }
+        val answer = assertIs<AskResult.Answered>(library().agreed("What does the QR code on the cake say?"))
+
+        val read = assertIs<AgentMessage.Results>(seen[2].last()).results.single().text
+        assertTrue(read.startsWith("[1] \n\"https://example.com/menu\""), read)
+        assertEquals(listOf(LibraryTools.SEARCH, LibraryTools.CODES), answer.steps.map { it.tool })
+        assertTrue(ANSWER_SKILLS.map { it.name }.containsAll(listOf("codes", "text", "counting")))
     }
 
     @Test

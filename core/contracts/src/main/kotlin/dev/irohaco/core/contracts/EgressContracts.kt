@@ -32,7 +32,7 @@ data class RemoteConnection(val id: String, val protocol: RemoteProtocol, val ba
             return KNOWN.entries.firstOrNull { (domain, _) -> host == domain || host.endsWith(".$domain") }?.value ?: host
         }
 
-        private val KNOWN = mapOf("anthropic.com" to "Anthropic", "openai.com" to "OpenAI", "googleapis.com" to "Google")
+        private val KNOWN = mapOf("anthropic.com" to "Anthropic", "openai.com" to "OpenAI", "googleapis.com" to "Google", "openrouter.ai" to "OpenRouter")
     }
 }
 
