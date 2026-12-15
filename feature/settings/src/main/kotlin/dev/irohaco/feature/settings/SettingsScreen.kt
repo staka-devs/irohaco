@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
@@ -472,14 +474,17 @@ internal fun DisplaySettings(
 
 @Composable
 private fun BasicColors(seed: ThemeColor.Seed?, enabled: Boolean, onSelect: (ThemeColor) -> Unit) {
-    FlowRow(
-        modifier = Modifier.padding(IrohacoSpacing.l).selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.m),
-        verticalArrangement = Arrangement.spacedBy(IrohacoSpacing.m),
-    ) {
-        BASIC.forEach { hue ->
-            val value = hue.main.toSeed()
-            ThemeSwatch(seed = hue.main, name = stringResource(hue.name), selected = seed == value, onClick = { onSelect(value) }, enabled = enabled)
+    // Centred as a block, so the room a row does not fill is split between both sides.
+    Box(Modifier.fillMaxWidth().padding(IrohacoSpacing.l), contentAlignment = Alignment.TopCenter) {
+        FlowRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.m),
+            verticalArrangement = Arrangement.spacedBy(IrohacoSpacing.m),
+        ) {
+            BASIC.forEach { hue ->
+                val value = hue.main.toSeed()
+                ThemeSwatch(seed = hue.main, name = stringResource(hue.name), selected = seed == value, onClick = { onSelect(value) }, enabled = enabled)
+            }
         }
     }
 }
@@ -499,20 +504,22 @@ private fun PaletteColors(seed: ThemeColor.Seed?, seedHue: Int?, enabled: Boolea
     }
     val hue = MaterialPalette[hueIndex]
     val hueName = stringResource(hue.name)
-    FlowRow(
-        modifier = Modifier.padding(horizontal = IrohacoSpacing.l).selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.m),
-        verticalArrangement = Arrangement.spacedBy(IrohacoSpacing.m),
-    ) {
-        hue.shades.forEach { shade ->
-            val value = shade.color.toSeed()
-            ThemeSwatch(
-                seed = shade.color,
-                name = stringResource(R.string.settings_palette_shade, hueName, shade.label),
-                selected = seed == value,
-                onClick = { onSelect(value) },
-                enabled = enabled,
-            )
+    Box(Modifier.fillMaxWidth().padding(horizontal = IrohacoSpacing.l), contentAlignment = Alignment.TopCenter) {
+        FlowRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.m),
+            verticalArrangement = Arrangement.spacedBy(IrohacoSpacing.m),
+        ) {
+            hue.shades.forEach { shade ->
+                val value = shade.color.toSeed()
+                ThemeSwatch(
+                    seed = shade.color,
+                    name = stringResource(R.string.settings_palette_shade, hueName, shade.label),
+                    selected = seed == value,
+                    onClick = { onSelect(value) },
+                    enabled = enabled,
+                )
+            }
         }
     }
 }
