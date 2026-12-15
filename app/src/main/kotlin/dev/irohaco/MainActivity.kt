@@ -419,7 +419,7 @@ class MainActivity : ComponentActivity() {
                     onBack,
                     onFindSimilar = { open(Route.similar(it)) },
                     onOpenSettings = { open(Route.SETTINGS) },
-                    onEditWithAi = { open(Route.editImage(MakeImages.Source(it.assetId, it.contentUri))) },
+                    onEditWithAi = { open(Route.editImage(MakeImages.Source.Photo(it.assetId, it.contentUri))) },
                 )
             }
         }
@@ -497,12 +497,12 @@ object Route {
     fun isSimilar(route: String) = route.startsWith(SIMILAR)
 
     /** A photo changed with an image model, opened from the viewer. */
-    fun editImage(source: MakeImages.Source) = EDIT_IMAGE + source.assetId + SEP + source.contentUri
+    fun editImage(source: MakeImages.Source.Photo) = EDIT_IMAGE + source.assetId + SEP + source.contentUri
 
     fun isEditImage(route: String) = route.startsWith(EDIT_IMAGE)
 
-    fun parseEditImage(route: String): MakeImages.Source =
-        route.removePrefix(EDIT_IMAGE).split(SEP, limit = 2).let { (assetId, uri) -> MakeImages.Source(assetId, uri) }
+    fun parseEditImage(route: String): MakeImages.Source.Photo =
+        route.removePrefix(EDIT_IMAGE).split(SEP, limit = 2).let { (assetId, uri) -> MakeImages.Source.Photo(assetId, uri) }
 
     fun parseSimilar(route: String) = route.removePrefix(SIMILAR)
 

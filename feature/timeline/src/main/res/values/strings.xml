@@ -529,6 +529,9 @@
     <string name="image_made">A made image</string>
     <string name="image_made_by">Made by %1$s</string>
     <string name="image_unreadable">The app cannot show this image.</string>
+    <string name="image_edit_this">Edit this</string>
+    <string name="image_source_made">Image to change</string>
+    <string name="image_source_drop">Stop changing this image</string>
     <string name="image_save">Save to Photos</string>
     <string name="image_saved">Saved in Pictures/Irohaco</string>
     <string name="image_save_failed">Not saved. Try again</string>

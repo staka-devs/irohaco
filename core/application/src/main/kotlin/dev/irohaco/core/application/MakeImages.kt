@@ -57,8 +57,14 @@ class MakeImages(
 
     suspend fun choose(id: String) = settings.setImageModel(id)
 
-    /** A photo to change: [contentUri] is read, and [assetId] is checked against the photos the user keeps from being sent. */
-    data class Source(val assetId: String, val contentUri: String)
+    /** What to change. */
+    sealed interface Source {
+        /** One of the user's photos: [contentUri] is read, and [assetId] is checked against the photos the user keeps from being sent. */
+        data class Photo(val assetId: String, val contentUri: String) : Source
+
+        /** An image a model made here; it belongs to no photo and carries no location, so it goes as it came. */
+        class Made(val bytes: ByteArray) : Source
+    }
 
     sealed interface Result {
         class Made(val images: List<ByteArray>, val text: String?, val model: String) : Result
@@ -85,7 +91,7 @@ class MakeImages(
         val connection = store.connection(model.connectionId) ?: return Result.NoModel
         val task = if (source == null) TaskType.IMAGE_GENERATE else TaskType.IMAGE_EDIT
         val payloads = ManageEgress.offered.getValue(task).toSet()
-        val assets = setOfNotNull(source?.assetId)
+        val assets = setOfNotNull((source as? Source.Photo)?.assetId)
         if (model.profileId !in consented) {
             val service = connection.copy(name = names?.names?.first()?.get(connection.id)).serviceName
             return Result.NeedsConsent(model.displayName, service, payloads) { consented += model.profileId }
@@ -96,7 +102,11 @@ class MakeImages(
             if (decision is EgressDecision.Denied) return Result.Failed(EgressDeniedException(decision))
             val key = checkNotNull(store.credentialRef(connection.id)?.let(credentials::read)) { "The API key is gone" }
             val values = parameters?.parameters?.first()?.get(model.profileId).orEmpty()
-            val pictures = source?.let { listOf(sources.read(it.contentUri)) }.orEmpty()
+            val pictures = when (source) {
+                null -> emptyList()
+                is Source.Photo -> listOf(sources.read(source.contentUri))
+                is Source.Made -> listOf(source.bytes)
+            }
             val made = sessions.open(connection, key, model.copy(parameters = values), authorize).make(prompt.trim(), pictures)
             // A model that declines says why in words; with neither, there is nothing to show.
             check(made.images.isNotEmpty() || !made.text.isNullOrBlank()) { "The model sent back no image" }

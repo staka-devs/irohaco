@@ -74,10 +74,15 @@ import kotlinx.coroutines.launch
 /** One request: the words, and what came back; [saved] holds, by image, whether saving it worked. */
 data class ImageTurn(val prompt: String, val result: MakeImages.Result? = null, val saved: Map<Int, Boolean> = emptyMap())
 
-/** Images made from words in the AI tab, or [source] changed from the viewer, with the remote model the user picked. */
-class ImageViewModel(private val make: MakeImages, val source: MakeImages.Source? = null) : ViewModel() {
+/**
+ * Images made from words in the AI tab, or [start] changed from the viewer, with the remote model the user picked. A made
+ * image can become what the next request changes, so a picture is changed step by step.
+ */
+class ImageViewModel(private val make: MakeImages, private val start: MakeImages.Source? = null) : ViewModel() {
     private val _turns = MutableStateFlow<List<ImageTurn>>(emptyList())
     val turns: StateFlow<List<ImageTurn>> = _turns.asStateFlow()
+    private val _source = MutableStateFlow(start)
+    val source: StateFlow<MakeImages.Source?> = _source.asStateFlow()
     private var making: Job? = null
 
     val models: StateFlow<AnswerChoices?> = make.choices.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -93,7 +98,7 @@ class ImageViewModel(private val make: MakeImages, val source: MakeImages.Source
         _turns.value = kept + ImageTurn(prompt.trim())
         making?.cancel()
         making = viewModelScope.launch {
-            val result = make.make(prompt, source)
+            val result = make.make(prompt, _source.value)
             _turns.update { it.dropLast(1) + it.last().copy(result = result) }
         }
     }
@@ -107,6 +112,18 @@ class ImageViewModel(private val make: MakeImages, val source: MakeImages.Source
     fun clear() {
         making?.cancel()
         _turns.value = emptyList()
+        _source.value = start
+    }
+
+    /** The next request changes this made image instead. */
+    fun editFrom(turn: Int, image: Int) {
+        val made = _turns.value.getOrNull(turn)?.result as? MakeImages.Result.Made ?: return
+        _source.value = MakeImages.Source.Made(made.images[image])
+    }
+
+    /** Back to what the screen opened with: the viewer's photo, or nothing to change. */
+    fun dropSource() {
+        _source.value = start
     }
 
     fun save(turn: Int, image: Int) {
@@ -143,14 +160,17 @@ fun ImageScreen(viewModel: ImageViewModel, onBack: () -> Unit, onOpenSettings: (
 internal fun ImageContent(viewModel: ImageViewModel, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     val turns by viewModel.turns.collectAsStateWithLifecycle()
     val models by viewModel.models.collectAsStateWithLifecycle()
+    val source by viewModel.source.collectAsStateWithLifecycle()
     ImageContent(
         turns = turns,
         models = models,
-        source = viewModel.source,
+        source = source,
         onMake = viewModel::make,
         onStop = viewModel::stop,
         onChoose = viewModel::choose,
         onSave = viewModel::save,
+        onEditFrom = viewModel::editFrom,
+        onDropSource = viewModel::dropSource.takeIf { source is MakeImages.Source.Made },
         onOpenSettings = onOpenSettings,
         modifier = modifier,
     )
@@ -166,6 +186,9 @@ internal fun ImageContent(
     onStop: () -> Unit,
     onChoose: (String) -> Unit,
     onSave: (turn: Int, image: Int) -> Unit,
+    onEditFrom: (turn: Int, image: Int) -> Unit,
+    /** Null when there is no made image to let go of. */
+    onDropSource: (() -> Unit)?,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -189,18 +212,31 @@ internal fun ImageContent(
             }
             turns.forEachIndexed { index, turn ->
                 QuestionBubble(turn.prompt, Modifier.align(Alignment.End))
-                Reply { ImageReply(turn, onRetry = { onMake(turn.prompt) }, onSave = { onSave(index, it) }, onOpenSettings = onOpenSettings) }
+                Reply {
+                    ImageReply(
+                        turn,
+                        onRetry = { onMake(turn.prompt) },
+                        onSave = { onSave(index, it) },
+                        onEditFrom = { onEditFrom(index, it) },
+                        onOpenSettings = onOpenSettings,
+                    )
+                }
             }
         }
         Column(Modifier.padding(horizontal = IrohacoSpacing.l, vertical = IrohacoSpacing.s), verticalArrangement = Arrangement.spacedBy(IrohacoSpacing.xs)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.s)) {
-                if (source != null) {
-                    MediaThumbnail(
+                when (source) {
+                    null -> Unit
+                    is MakeImages.Source.Photo -> MediaThumbnail(
                         GridThumbnail(source.contentUri),
                         stringResource(R.string.image_source),
                         selected = false,
                         modifier = Modifier.size(48.dp),
                     )
+                    is MakeImages.Source.Made -> MadeImage(source.bytes, Modifier.size(48.dp), ContentScale.Crop, stringResource(R.string.image_source_made))
+                }
+                if (onDropSource != null) {
+                    IconButton(onClick = onDropSource) { Icon(painterResource(IrohacoIcons.Close), stringResource(R.string.image_source_drop)) }
                 }
                 if (models != null && models.all.isNotEmpty()) ModelPicker(models, onChoose, onEffort = {})
             }
@@ -226,7 +262,7 @@ internal fun ImageContent(
 }
 
 @Composable
-private fun ImageReply(turn: ImageTurn, onRetry: () -> Unit, onSave: (Int) -> Unit, onOpenSettings: () -> Unit) {
+private fun ImageReply(turn: ImageTurn, onRetry: () -> Unit, onSave: (Int) -> Unit, onEditFrom: (Int) -> Unit, onOpenSettings: () -> Unit) {
     val body = MaterialTheme.typography.bodyMedium
     when (val result = turn.result) {
         null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.s)) {
@@ -257,13 +293,19 @@ private fun ImageReply(turn: ImageTurn, onRetry: () -> Unit, onSave: (Int) -> Un
         }
         is MakeImages.Result.Made -> {
             result.images.forEachIndexed { i, bytes ->
-                MadeImage(bytes)
-                when (turn.saved[i]) {
-                    true -> Text(stringResource(R.string.image_saved), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    false -> TextButton(onClick = { onSave(i) }) { Text(stringResource(R.string.image_save_failed)) }
-                    null -> TextButton(onClick = { onSave(i) }) {
-                        Icon(painterResource(IrohacoIcons.Download), contentDescription = null)
-                        Text(stringResource(R.string.image_save), modifier = Modifier.padding(start = IrohacoSpacing.s))
+                MadeImage(bytes, Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    when (turn.saved[i]) {
+                        true -> Text(stringResource(R.string.image_saved), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        false -> TextButton(onClick = { onSave(i) }) { Text(stringResource(R.string.image_save_failed)) }
+                        null -> TextButton(onClick = { onSave(i) }) {
+                            Icon(painterResource(IrohacoIcons.Download), contentDescription = null)
+                            Text(stringResource(R.string.image_save), modifier = Modifier.padding(start = IrohacoSpacing.s))
+                        }
+                    }
+                    TextButton(onClick = { onEditFrom(i) }) {
+                        Icon(painterResource(IrohacoIcons.Edit), contentDescription = null)
+                        Text(stringResource(R.string.image_edit_this), modifier = Modifier.padding(start = IrohacoSpacing.s))
                     }
                 }
             }
@@ -275,18 +317,18 @@ private fun ImageReply(turn: ImageTurn, onRetry: () -> Unit, onSave: (Int) -> Un
 
 /** A made image, decoded once; one the app cannot read says so instead. */
 @Composable
-private fun MadeImage(bytes: ByteArray) {
+private fun MadeImage(
+    bytes: ByteArray,
+    modifier: Modifier,
+    scale: ContentScale = ContentScale.FillWidth,
+    description: String = stringResource(R.string.image_made),
+) {
     val bitmap = remember(bytes) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
     if (bitmap == null) {
         Text(stringResource(R.string.image_unreadable), style = MaterialTheme.typography.bodyMedium)
         return
     }
-    Image(
-        bitmap,
-        contentDescription = stringResource(R.string.image_made),
-        contentScale = ContentScale.FillWidth,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)),
-    )
+    Image(bitmap, contentDescription = description, contentScale = scale, modifier = modifier.clip(RoundedCornerShape(12.dp)))
 }
 
 @IrohacoPreviews
@@ -305,6 +347,8 @@ private fun ImageContentPreview() {
                 onStop = {},
                 onChoose = {},
                 onSave = { _, _ -> },
+                onEditFrom = { _, _ -> },
+                onDropSource = null,
                 onOpenSettings = {},
             )
         }

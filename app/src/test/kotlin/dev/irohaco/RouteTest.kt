@@ -54,7 +54,7 @@ class RouteTest {
 
     @Test
     fun `the photo to change keeps its file and its address whole`() {
-        val source = MakeImages.Source("a-1", "content://media/external/images/media/42")
+        val source = MakeImages.Source.Photo("a-1", "content://media/external/images/media/42")
         assertTrue(Route.isEditImage(Route.editImage(source)))
         assertFalse(Route.isSimilar(Route.editImage(source)))
         assertEquals(source, Route.parseEditImage(Route.editImage(source)))

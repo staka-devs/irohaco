@@ -108,16 +108,24 @@ class MakeImagesTest {
 
     @Test
     fun `changing a photo sends it, checked as that file`() = runTest {
-        assertIs<MakeImages.Result.Made>(agreed("make it snow", MakeImages.Source("a-1", "content://a-1")))
+        assertIs<MakeImages.Result.Made>(agreed("make it snow", MakeImages.Source.Photo("a-1", "content://a-1")))
         assertEquals(listOf("content://a-1"), read)
         assertEquals(listOf("draw:make it snow" to 1), sent)
         assertEquals(Triple(TaskType.IMAGE_EDIT, setOf(EgressPayload.QUERY_TEXT, EgressPayload.IMAGE_PIXELS), setOf("a-1")), asked.last())
     }
 
     @Test
+    fun `changing a made image sends it as it came, tied to no photo`() = runTest {
+        assertIs<MakeImages.Result.Made>(agreed("make it snow", MakeImages.Source.Made(byteArrayOf(9))))
+        assertTrue(read.isEmpty())
+        assertEquals(listOf("draw:make it snow" to 1), sent)
+        assertEquals(Triple(TaskType.IMAGE_EDIT, setOf(EgressPayload.QUERY_TEXT, EgressPayload.IMAGE_PIXELS), emptySet<String>()), asked.last())
+    }
+
+    @Test
     fun `a model that cannot take a photo is not sent one`() = runTest {
         make.choose("words")
-        assertIs<MakeImages.Result.CannotEdit>(make.make("make it snow", MakeImages.Source("a-1", "content://a-1")))
+        assertIs<MakeImages.Result.CannotEdit>(make.make("make it snow", MakeImages.Source.Photo("a-1", "content://a-1")))
         assertTrue(read.isEmpty() && sent.isEmpty())
     }
 

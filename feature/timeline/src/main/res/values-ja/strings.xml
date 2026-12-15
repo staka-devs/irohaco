@@ -518,6 +518,9 @@
     <string name="image_made">作った画像</string>
     <string name="image_made_by">%1$s で作成</string>
     <string name="image_unreadable">この画像はアプリで表示できません。</string>
+    <string name="image_edit_this">これを元に編集</string>
+    <string name="image_source_made">編集する画像</string>
+    <string name="image_source_drop">この画像の編集をやめる</string>
     <string name="image_save">写真に保存</string>
     <string name="image_saved">Pictures/Irohaco に保存しました</string>
     <string name="image_save_failed">保存できませんでした。もう一度試す</string>
