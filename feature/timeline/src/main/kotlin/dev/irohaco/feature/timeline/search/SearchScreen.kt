@@ -759,23 +759,34 @@ internal fun DateRangeDialog(
             }
         },
     ) {
-        // Photos from this day in past years are often looked for, so one tap lists them all.
-        if (onThisDay != null) OnThisDayButton(onThisDay)
-        DateRangePicker(state, modifier = Modifier.heightIn(max = 520.dp), headline = { RangeHeadline(state) })
+        RangePicker(state, onThisDay)
     }
 }
 
-/** Lists this day in every earlier year. */
+/** The calendar under the picked days, with [onThisDay], when given, on the right of the title. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OnThisDayButton(onClick: () -> Unit) {
-    SuggestionChip(onClick = onClick, label = { Text(stringResource(R.string.search_on_this_day)) }, modifier = Modifier.padding(start = 24.dp, top = 16.dp))
+private fun RangePicker(state: DateRangePickerState, onThisDay: (() -> Unit)?) {
+    DateRangePicker(
+        state,
+        modifier = Modifier.heightIn(max = 520.dp),
+        // At the dialog's own margin, not after the room the full-screen picker keeps for its close button.
+        title = {
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.search_dates_title), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                // Photos from this day in past years are often looked for, so one tap lists them all.
+                if (onThisDay != null) SuggestionChip(onClick = onThisDay, label = { Text(stringResource(R.string.search_on_this_day)) })
+            }
+        },
+        headline = { RangeHeadline(state) },
+    )
 }
 
 /**
  * The picked days, smaller than the picker's own headline, which breaks the end date in two in a dialog.
- * A range is the start, a tilde and the end on lines of their own, so a date never breaks.
+ * A range that does not fit on one line breaks after the tilde, so a date never breaks.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun RangeHeadline(state: DateRangePickerState) {
     // In the screen's language, as the picker's own text is.
@@ -783,14 +794,11 @@ private fun RangeHeadline(state: DateRangePickerState) {
     val formatter = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
     fun date(ms: Long) = formatter.format(Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate())
     val dates = listOfNotNull(state.selectedStartDateMillis, state.selectedEndDateMillis).map(::date).distinct()
-    // Lined up with the picker's title above it.
-    Column(Modifier.padding(start = 64.dp, end = 12.dp, bottom = 12.dp).width(IntrinsicSize.Max)) {
+    // Lined up with the title above it.
+    FlowRow(Modifier.padding(start = 24.dp, end = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val style = MaterialTheme.typography.titleLarge
         if (dates.isEmpty()) Text(stringResource(R.string.search_dates), style = style)
-        dates.forEachIndexed { i, text ->
-            if (i > 0) Text("~", style = style, modifier = Modifier.align(Alignment.CenterHorizontally))
-            Text(text, style = style, softWrap = false)
-        }
+        dates.forEachIndexed { i, text -> Text(if (i < dates.lastIndex) "$text ~" else text, style = style, softWrap = false) }
     }
 }
 
@@ -804,10 +812,7 @@ private fun DateRangePreview() {
             // A fixed month and range, so the image does not change with the day it is recorded.
             val day = 86_400_000L
             val state = rememberDateRangePickerState(20_437 * day, 20_440 * day, initialDisplayedMonthMillis = 20_423 * day)
-            Column {
-                OnThisDayButton {}
-                DateRangePicker(state, modifier = Modifier.heightIn(max = 520.dp), headline = { RangeHeadline(state) })
-            }
+            RangePicker(state) {}
         }
     }
 }

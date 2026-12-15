@@ -246,6 +246,7 @@
     <string name="map_consent_decline">Not now</string>
     <string name="map_declined">The map stays off. Show on map on a photo still opens it in your map app.</string>
     <string name="map_area_title">Photos on the map</string>
+    <string name="search_dates_title">Select dates</string>
     <string name="search_on_this_day">On this day</string>
     <string name="ask_show_map">Show on the map</string>
     <plurals name="map_marker_description">
