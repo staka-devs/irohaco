@@ -273,7 +273,6 @@ class MainActivity : ComponentActivity() {
                     onOpenSettings = onOpenSettings,
                     onOpenCandidates = onOpenCandidates,
                     onOpenTrash = onOpenTrash,
-                    onOpenLocationHistory = { onOpenLocationHistory(emptyList()) },
                 )
                 TopLevelDestination.MAP -> MapScreen(
                     viewModel { MapViewModel(container.browseMap) },
