@@ -22,6 +22,7 @@ import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.URI
+import java.net.Socket
 import java.net.URL
 import java.net.ServerSocket
 import java.net.SocketTimeoutException
@@ -234,13 +235,18 @@ class AcpAgentTest {
                             val url = mcp.getString("url")
                             val auth = mcp.getJSONArray("headers").getJSONObject(0).getString("value")
                             seen += request.getJSONObject("params").getJSONArray("prompt").getJSONObject(0).getString("text")
-                            seen += post(url, null, rpc(1, "initialize", "{}")).first.toString()
-                            seen += post(url, auth, rpc(1, "initialize", """{"protocolVersion":"2025-06-18"}""")).second
+                            seen += post(url, null, modern(1, "tools/list", "{}")).first.toString()
+                            seen += fromPage(url, auth)
+                            seen += JSONObject(post(url, auth, modern(1, "server/discover", "{}")).second).getJSONObject("result").getJSONArray("supportedVersions").getString(0)
+                            seen += post(url, auth, modern(2, "tools/list", "{}"), mapOf("Mcp-Method" to "tools/call")).let { "${it.first} " + JSONObject(it.second).getJSONObject("error").getInt("code") }
+                            seen += post(url, auth, modern(2, "tools/list", "{}", "2026-01-01")).let { "${it.first} " + JSONObject(it.second).getJSONObject("error").getInt("code") }
+                            seen += post(url, auth, modern(2, "nope", "{}")).first.toString()
+                            seen += JSONObject(post(url, auth, rpc(3, "initialize", """{"protocolVersion":"2025-06-18"}""")).second).getJSONObject("result").getString("protocolVersion")
                             seen += post(url, auth, """{"jsonrpc":"2.0","method":"notifications/initialized"}""").first.toString()
-                            seen += JSONObject(post(url, auth, rpc(2, "tools/list", "{}")).second).getJSONObject("result").getJSONArray("tools").getJSONObject(0).getString("name")
+                            seen += JSONObject(post(url, auth, modern(4, "tools/list", "{}")).second).getJSONObject("result").getJSONArray("tools").getJSONObject(0).getString("name")
                             send(update("Let me look. "))
                             Thread.sleep(300)
-                            val found = JSONObject(post(url, auth, rpc(3, "tools/call", """{"name":"search","arguments":{"q":"cat"}}""")).second)
+                            val found = JSONObject(post(url, auth, modern(5, "tools/call", """{"name":"search","arguments":{"q":"cat"}}"""), mapOf("Mcp-Name" to "=?base64?c2VhcmNo?=")).second)
                             send(update("Found " + found.getJSONObject("result").getJSONArray("content").getJSONObject(0).getString("text")))
                             send(result(id, """{"stopReason":"end_turn"}"""))
                         }
@@ -259,9 +265,10 @@ class AcpAgentTest {
             assertTrue(second.calls.isEmpty())
         }
         bridge.join(5_000)
-        assertEquals(listOf("Use the tools.\n\nAny cats?", "401"), seen.take(2))
-        assertEquals("2025-06-18", JSONObject(seen[2]).getJSONObject("result").getString("protocolVersion"))
-        assertEquals(listOf("202", "search"), seen.drop(3))
+        assertEquals(
+            listOf("Use the tools.\n\nAny cats?", "401", "403", "2026-07-28", "400 -32020", "400 -32022", "404", "2025-06-18", "202", "search"),
+            seen,
+        )
         assertEquals("127.0.0.1", URI(mcpServers.getJSONObject(0).getString("url")).host)
     }
 
@@ -284,13 +291,33 @@ class AcpAgentTest {
 
     private fun rpc(id: Int, method: String, params: String) = """{"jsonrpc":"2.0","id":$id,"method":"$method","params":$params}"""
 
-    private fun post(url: String, auth: String?, body: String): Pair<Int, String> {
+    /** A request as an MCP 2026-07-28 client sends it: the version in `_meta` and the version and method in headers. */
+    private fun modern(id: Int, method: String, params: String, version: String = "2026-07-28"): String {
+        val body = JSONObject(params).put("_meta", JSONObject().put("io.modelcontextprotocol/protocolVersion", version))
+        return JSONObject(rpc(id, method, "{}")).put("params", body).toString()
+    }
+
+    /** A request a web page sends; HttpURLConnection will not set Origin, so it goes over a plain socket. */
+    private fun fromPage(url: String, auth: String): String = URI(url).let { uri ->
+        Socket(uri.host, uri.port).use { socket ->
+            socket.getOutputStream().write("POST /mcp HTTP/1.1\r\nHost: ${uri.host}\r\nOrigin: https://example.com\r\nAuthorization: $auth\r\nContent-Length: 0\r\n\r\n".toByteArray())
+            socket.getInputStream().bufferedReader().readLine().split(' ')[1]
+        }
+    }
+
+    private fun post(url: String, auth: String?, body: String, headers: Map<String, String> = emptyMap()): Pair<Int, String> {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.requestMethod = "POST"
         connection.doOutput = true
         connection.setRequestProperty("Content-Type", "application/json")
         connection.setRequestProperty("Accept", "application/json, text/event-stream")
         auth?.let { connection.setRequestProperty("Authorization", it) }
+        val message = JSONObject(body)
+        message.optJSONObject("params")?.optJSONObject("_meta")?.let {
+            connection.setRequestProperty("MCP-Protocol-Version", it.getString("io.modelcontextprotocol/protocolVersion"))
+            connection.setRequestProperty("Mcp-Method", message.getString("method"))
+        }
+        headers.forEach(connection::setRequestProperty)
         connection.outputStream.use { it.write(body.toByteArray()) }
         val code = connection.responseCode
         return code to ((if (code < 400) connection.inputStream else connection.errorStream)?.bufferedReader()?.readText().orEmpty())

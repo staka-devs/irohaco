@@ -28,6 +28,7 @@ import java.io.InputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.URI
 import java.security.SecureRandom
 import java.util.Base64
 
@@ -131,9 +132,11 @@ class AcpToolSession(
 }
 
 /**
- * The tools as an MCP server over Streamable HTTP, answering each JSON-RPC request with one JSON reply: `initialize`,
- * `tools/list` and `tools/call`. It listens on 127.0.0.1 only, and a request without [token] is refused, as another app
- * on the device could reach the port too.
+ * The tools as an MCP server over Streamable HTTP, in protocol 2026-07-28: there is no handshake, each request names its
+ * version in `_meta` and in the `MCP-Protocol-Version` header, and its `Mcp-Method` and `Mcp-Name` headers must match
+ * its body. An agent from before that version opens with `initialize` and is answered in 2025-11-25. Each request gets
+ * one JSON reply. It listens on 127.0.0.1 only and refuses a request without [token] or from a web page's origin, as
+ * other apps and pages on the device can reach the port too.
  */
 internal class McpServer(private val tools: List<AgentTool>, private val run: suspend (ToolCall) -> ToolResult) {
     private val socket = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
@@ -158,10 +161,11 @@ internal class McpServer(private val tools: List<AgentTool>, private val run: su
         client.soTimeout = 30_000
         val request = runCatching { readRequest(BufferedInputStream(client.getInputStream())) }.getOrNull() ?: return
         val (status, body) = when {
+            request.headers["origin"]?.let { runCatching { URI(it).host }.getOrNull() !in LOOPBACK } == true -> 403 to null
             request.headers["authorization"] != "Bearer $token" -> 401 to null
             request.path.substringBefore('?') != "/mcp" -> 404 to null
             request.method != "POST" -> 405 to null
-            else -> reply(request.body)
+            else -> reply(request)
         }
         val bytes = body?.toString()?.toByteArray() ?: ByteArray(0)
         val head = "HTTP/1.1 $status ${REASONS[status]}\r\n" +
@@ -171,23 +175,50 @@ internal class McpServer(private val tools: List<AgentTool>, private val run: su
     }
 
     /** One JSON-RPC message: a request gets its answer, a notification 202 and nothing. */
-    private fun reply(body: String): Pair<Int, JSONObject?> {
-        val message = runCatching { JSONObject(body) }.getOrNull() ?: return 400 to null
-        if (!message.has("id")) return 202 to null
-        val id = message.get("id")
+    private fun reply(request: Request): Pair<Int, JSONObject?> {
+        val message = runCatching { JSONObject(request.body) }.getOrNull() ?: return 400 to null
+        val id = message.opt("id")
+        val method = message.optString("method")
         val params = message.optJSONObject("params") ?: JSONObject()
-        val result = when (message.optString("method")) {
-            "initialize" -> JSONObject()
-                .put("protocolVersion", params.optString("protocolVersion").ifEmpty { "2025-06-18" })
-                .put("capabilities", JSONObject().put("tools", JSONObject()))
-                .put("serverInfo", JSONObject().put("name", "irohaco").put("version", "1"))
-            "ping" -> JSONObject()
-            "tools/list" -> JSONObject().put("tools", JSONArray(tools.map { JSONObject().put("name", it.name).put("description", it.description).put("inputSchema", JSONObject(it.schema)) }))
-            "tools/call" -> call(params)
-            else -> return 200 to JSONObject().put("jsonrpc", "2.0").put("id", id).put("error", JSONObject().put("code", -32601).put("message", "Method not found"))
+        val version = params.optJSONObject("_meta")?.optString(VERSION_KEY)?.ifEmpty { null }
+        val modern = version != null || request.headers["mcp-protocol-version"] == VERSION
+        if (modern) {
+            val mismatch = when {
+                request.headers["mcp-protocol-version"] != version -> "MCP-Protocol-Version"
+                request.headers["mcp-method"] != method -> "Mcp-Method"
+                method == "tools/call" && request.headers["mcp-name"]?.let(::headerValue) != params.optString("name") -> "Mcp-Name"
+                else -> null
+            }
+            if (mismatch != null) return 400 to error(id, -32020, "Header mismatch: $mismatch does not match the body")
+            if (version != VERSION) return 400 to error(id, -32022, "Unsupported protocol version", JSONObject().put("supported", JSONArray().put(VERSION)).put("requested", version))
         }
+        if (id == null) return 202 to null
+        val result = when (method) {
+            "initialize" -> if (modern) null else JSONObject()
+                .put("protocolVersion", params.optString("protocolVersion").takeIf { it in LEGACY } ?: LEGACY.first())
+                .put("capabilities", JSONObject().put("tools", JSONObject()))
+                .put("serverInfo", SERVER)
+            "server/discover" -> JSONObject().put("supportedVersions", JSONArray().put(VERSION)).put("capabilities", JSONObject().put("tools", JSONObject()))
+                .put("ttlMs", 0).put("cacheScope", "private")
+            "ping" -> JSONObject()
+            // The list is this question's and this token's, so no one else may keep it.
+            "tools/list" -> JSONObject().put("tools", JSONArray(tools.map { JSONObject().put("name", it.name).put("description", it.description).put("inputSchema", JSONObject(it.schema)) }))
+                .put("ttlMs", 0).put("cacheScope", "private")
+            "tools/call" -> call(params)
+            else -> null
+        } ?: return (if (modern) 404 else 200) to error(id, -32601, "Method not found")
+        // An older agent reads past the fields it does not know.
+        result.put("resultType", "complete").put("_meta", JSONObject().put("io.modelcontextprotocol/serverInfo", SERVER))
         return 200 to JSONObject().put("jsonrpc", "2.0").put("id", id).put("result", result)
     }
+
+    private fun error(id: Any?, code: Int, message: String, data: JSONObject? = null) = JSONObject().put("jsonrpc", "2.0").put("id", id)
+        .put("error", JSONObject().put("code", code).put("message", message).put("data", data))
+
+    /** A header value, which the client sends as `=?base64?…?=` when it is not plain ASCII. */
+    private fun headerValue(value: String): String? =
+        if (value.startsWith("=?base64?") && value.endsWith("?=")) runCatching { String(Base64.getDecoder().decode(value.removeSurrounding("=?base64?", "?="))) }.getOrNull()
+        else value
 
     private fun call(params: JSONObject): JSONObject {
         val name = params.optString("name")
@@ -227,6 +258,15 @@ internal class McpServer(private val tools: List<AgentTool>, private val run: su
     private companion object {
         const val MAX_BODY = 1 shl 20
         const val MAX_LINE = 8 * 1024
-        val REASONS = mapOf(200 to "OK", 202 to "Accepted", 400 to "Bad Request", 401 to "Unauthorized", 404 to "Not Found", 405 to "Method Not Allowed")
+        const val VERSION = "2026-07-28"
+        const val VERSION_KEY = "io.modelcontextprotocol/protocolVersion"
+
+        /** The versions before [VERSION] that an `initialize` may ask for; the first is answered when it asks for another. */
+        val LEGACY = listOf("2025-11-25", "2025-06-18", "2025-03-26")
+        val LOOPBACK = setOf("127.0.0.1", "localhost", "[::1]")
+        val SERVER: JSONObject get() = JSONObject().put("name", "irohaco").put("version", "1")
+        val REASONS = mapOf(
+            200 to "OK", 202 to "Accepted", 400 to "Bad Request", 401 to "Unauthorized", 403 to "Forbidden", 404 to "Not Found", 405 to "Method Not Allowed",
+        )
     }
 }
