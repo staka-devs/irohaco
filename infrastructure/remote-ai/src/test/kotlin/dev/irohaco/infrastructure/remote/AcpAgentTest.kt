@@ -15,7 +15,14 @@ import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import dev.irohaco.core.contracts.AgentMessage
+import dev.irohaco.core.contracts.AgentTool
+import dev.irohaco.core.contracts.ToolResult
+import org.json.JSONArray
+import java.net.HttpURLConnection
 import java.net.InetAddress
+import java.net.URI
+import java.net.URL
 import java.net.ServerSocket
 import java.net.SocketTimeoutException
 import java.util.concurrent.CountDownLatch
@@ -75,7 +82,7 @@ class AcpAgentTest {
             }
         }
         val seen = mutableListOf<String>()
-        val answer = AcpAnswerSession(address, streaming = true, { EgressDecision.Allowed }, 5_000)
+        val answer = AcpAnswerSession(address, "m", streaming = true, { EgressDecision.Allowed }, 5_000)
             .answer("Be brief.", listOf(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1)), "What?") { seen += it }
 
         assertEquals("Hello", answer)
@@ -97,7 +104,7 @@ class AcpAgentTest {
             if (request.getString("method") == "initialize") listOf(result(id, "{}"))
             else listOf("""{"jsonrpc":"2.0","id":$id,"error":{"code":-32000,"message":"Authentication required"}}""")
         }
-        val e = assertFailsWith<RemoteCallException> { AcpAnswerSession(address, false, { EgressDecision.Allowed }, 5_000).answer("i", emptyList(), "q") }
+        val e = assertFailsWith<RemoteCallException> { AcpAnswerSession(address, "m", false, { EgressDecision.Allowed }, 5_000).answer("i", emptyList(), "q") }
         assertEquals(RemoteFailure.Unauthorized, e.failure)
     }
 
@@ -105,13 +112,13 @@ class AcpAgentTest {
     fun `no grant connects to nothing`() = runTest {
         server.close()
         val denied = EgressDecision.Denied(setOf(EgressPayload.QUERY_TEXT), emptySet())
-        assertFailsWith<EgressDeniedException> { AcpAnswerSession(address, false, { denied }, 5_000).answer("i", emptyList(), "q") }
+        assertFailsWith<EgressDeniedException> { AcpAnswerSession(address, "m", false, { denied }, 5_000).answer("i", emptyList(), "q") }
     }
 
     @Test
     fun `nobody on the port is unreachable`() = runTest {
         server.close()
-        val e = assertFailsWith<RemoteCallException> { AcpAnswerSession(address, false, { EgressDecision.Allowed }, 5_000).answer("i", emptyList(), "q") }
+        val e = assertFailsWith<RemoteCallException> { AcpAnswerSession(address, "m", false, { EgressDecision.Allowed }, 5_000).answer("i", emptyList(), "q") }
         assertEquals(RemoteFailure.Unreachable, e.failure)
     }
 
@@ -126,7 +133,7 @@ class AcpAgentTest {
                 else -> emptyList<String>().also { prompted.countDown() }
             }
         }
-        val asking = launch(Dispatchers.Default) { AcpAnswerSession(address, true, { EgressDecision.Allowed }, 60_000).answer("i", emptyList(), "q") }
+        val asking = launch(Dispatchers.Default) { AcpAnswerSession(address, "m", true, { EgressDecision.Allowed }, 60_000).answer("i", emptyList(), "q") }
         assertTrue(prompted.await(5, TimeUnit.SECONDS))
         asking.cancelAndJoin()
         bridge.join(5_000)
@@ -137,18 +144,155 @@ class AcpAgentTest {
     fun `a stored address that climbs out of its folder or leaves the device is not reached`() = runTest {
         server.soTimeout = 300
         listOf("tcp://127.0.0.1:${server.localPort}/home/../etc", "tcp://10.0.0.2:${server.localPort}/home").forEach { stored ->
-            val e = assertFailsWith<RemoteCallException> { AcpAnswerSession(stored, false, { EgressDecision.Allowed }, 5_000).answer("i", emptyList(), "q") }
+            val e = assertFailsWith<RemoteCallException> { AcpAnswerSession(stored, "m", false, { EgressDecision.Allowed }, 5_000).answer("i", emptyList(), "q") }
             assertTrue(e.failure is RemoteFailure.Failed)
         }
         assertFailsWith<SocketTimeoutException> { server.accept() }
     }
 
     @Test
-    fun `the agent is listed by the name it gives`() = runTest {
-        agent { request -> listOf(result(request.getInt("id"), """{"agentInfo":{"name":"gemini-cli","title":"Gemini CLI"},"agentCapabilities":{}}""")) }
+    fun `an agent that offers no models is listed by the name it gives`() = runTest {
+        agent { request ->
+            val id = request.getInt("id")
+            if (request.getString("method") == "initialize") listOf(result(id, """{"agentInfo":{"name":"gemini-cli","title":"Gemini CLI"},"agentCapabilities":{}}"""))
+            else listOf(result(id, """{"sessionId":"s1"}"""))
+        }
         val listed = AcpAnswerSession.list(address, 5_000).single()
         assertEquals("gemini-cli", listed.id)
         assertEquals("Gemini CLI", listed.name)
         assertTrue(listed.readsImages == null)
+    }
+
+    @Test
+    fun `the models a session offers are listed, grouped or not`() = runTest {
+        agent { request ->
+            val id = request.getInt("id")
+            if (request.getString("method") == "initialize") listOf(result(id, "{}"))
+            else listOf(result(id, """{"sessionId":"s1","configOptions":[{"id":"mode","category":"mode","options":[{"value":"ask"}]},""" +
+                """{"id":"model","category":"model","type":"select","currentValue":"a","options":[{"group":"g","name":"G","options":[{"value":"a","name":"A"},{"value":"b","name":"B"}]}]}]}"""))
+        }
+        assertEquals(listOf("a" to "A", "b" to "B"), AcpAnswerSession.list(address, 5_000).map { it.id to it.name })
+    }
+
+    @Test
+    fun `a session is switched to the chosen model, with the option or the older call`() = runTest {
+        val options = """{"sessionId":"s1","configOptions":[{"id":"model","category":"model","currentValue":"a","options":[{"value":"a"},{"value":"b"}]}]}"""
+        agent { request ->
+            val id = request.getInt("id")
+            when (request.getString("method")) {
+                "initialize" -> listOf(result(id, "{}"))
+                "session/new" -> listOf(result(id, options))
+                "session/prompt" -> listOf(update("ok"), result(id, """{"stopReason":"end_turn"}"""))
+                else -> listOf(result(id, "{}"))
+            }
+        }
+        AcpAnswerSession(address, "b", false, { EgressDecision.Allowed }, 5_000).answer("i", emptyList(), "q")
+        val set = received.single { it.optString("method") == "session/set_config_option" }.getJSONObject("params")
+        assertEquals("model" to "b", set.getString("configId") to set.getString("value"))
+
+        val older = JSONObject("""{"sessionId":"s1","models":{"availableModels":[{"modelId":"x","name":"X"},{"modelId":"y"}],"currentModelId":"y"}}""")
+        val models = checkNotNull(AcpConnection.models(older))
+        assertEquals(null, models.configId)
+        assertEquals(listOf("x" to "X", "y" to null), models.choices)
+        assertEquals("y", models.current)
+    }
+
+    @Test
+    fun `a model the session does not offer leaves the agent's own`() = runTest {
+        agent { request ->
+            val id = request.getInt("id")
+            when (request.getString("method")) {
+                "session/new" -> listOf(result(id, """{"sessionId":"s1","configOptions":[{"id":"model","category":"model","currentValue":"a","options":[{"value":"a"}]}]}"""))
+                "session/prompt" -> listOf(result(id, """{"stopReason":"end_turn"}"""))
+                else -> listOf(result(id, "{}"))
+            }
+        }
+        AcpAnswerSession(address, "gemini-cli", false, { EgressDecision.Allowed }, 5_000).answer("i", emptyList(), "q")
+        assertEquals(listOf("initialize", "session/new", "session/prompt"), received.map { it.optString("method") })
+    }
+
+    @Test
+    fun `an agent reaches the library's tools through the app's MCP server, and each result goes back on the next step`() = runBlocking {
+        val seen = mutableListOf<String>()
+        var mcpServers = JSONArray()
+        val bridge = thread {
+            server.accept().use { socket ->
+                val reader = socket.getInputStream().bufferedReader()
+                val writer = socket.getOutputStream().bufferedWriter()
+                fun send(line: String) = writer.apply { write(line + "\n"); flush() }
+                while (true) {
+                    val request = JSONObject(reader.readLine() ?: break)
+                    val id = request.getInt("id")
+                    when (request.getString("method")) {
+                        "initialize" -> send(result(id, """{"agentCapabilities":{"mcpCapabilities":{"http":true}}}"""))
+                        "session/new" -> {
+                            mcpServers = request.getJSONObject("params").getJSONArray("mcpServers")
+                            send(result(id, """{"sessionId":"s1"}"""))
+                        }
+                        else -> {
+                            val mcp = mcpServers.getJSONObject(0)
+                            val url = mcp.getString("url")
+                            val auth = mcp.getJSONArray("headers").getJSONObject(0).getString("value")
+                            seen += request.getJSONObject("params").getJSONArray("prompt").getJSONObject(0).getString("text")
+                            seen += post(url, null, rpc(1, "initialize", "{}")).first.toString()
+                            seen += post(url, auth, rpc(1, "initialize", """{"protocolVersion":"2025-06-18"}""")).second
+                            seen += post(url, auth, """{"jsonrpc":"2.0","method":"notifications/initialized"}""").first.toString()
+                            seen += JSONObject(post(url, auth, rpc(2, "tools/list", "{}")).second).getJSONObject("result").getJSONArray("tools").getJSONObject(0).getString("name")
+                            send(update("Let me look. "))
+                            Thread.sleep(300)
+                            val found = JSONObject(post(url, auth, rpc(3, "tools/call", """{"name":"search","arguments":{"q":"cat"}}""")).second)
+                            send(update("Found " + found.getJSONObject("result").getJSONArray("content").getJSONObject(0).getString("text")))
+                            send(result(id, """{"stopReason":"end_turn"}"""))
+                        }
+                    }
+                }
+            }
+        }
+        val tools = listOf(AgentTool("search", "Finds photos.", """{"type":"object","properties":{"q":{"type":"string"}}}"""))
+        AcpToolSession(address, "m", { EgressDecision.Allowed }, 10_000).use { session ->
+            val question = AgentMessage.Question("Any cats?")
+            val first = session.step("Use the tools.", tools, listOf(question))
+            val call = first.calls.single()
+            assertEquals("search" to "cat", call.name to call.arguments["q"])
+            val second = session.step("Use the tools.", tools, listOf(question, first, AgentMessage.Results(listOf(ToolResult(call.id, "search", "3 cats")))))
+            assertEquals("Found 3 cats", second.text)
+            assertTrue(second.calls.isEmpty())
+        }
+        bridge.join(5_000)
+        assertEquals(listOf("Use the tools.\n\nAny cats?", "401"), seen.take(2))
+        assertEquals("2025-06-18", JSONObject(seen[2]).getJSONObject("result").getString("protocolVersion"))
+        assertEquals(listOf("202", "search"), seen.drop(3))
+        assertEquals("127.0.0.1", URI(mcpServers.getJSONObject(0).getString("url")).host)
+    }
+
+    @Test
+    fun `an agent without MCP over HTTP answers without tools`() = runBlocking {
+        agent { request ->
+            val id = request.getInt("id")
+            when (request.getString("method")) {
+                "initialize" -> listOf(result(id, "{}"))
+                "session/new" -> listOf(result(id, """{"sessionId":"s1"}"""))
+                else -> listOf(update("No tools here."), result(id, """{"stopReason":"end_turn"}"""))
+            }
+        }
+        val reply = AcpToolSession(address, "m", { EgressDecision.Allowed }, 5_000).use {
+            it.step("i", listOf(AgentTool("search", "d", "{}")), listOf(AgentMessage.Question("q")))
+        }
+        assertEquals("No tools here.", reply.text)
+        assertEquals(0, received[1].getJSONObject("params").getJSONArray("mcpServers").length())
+    }
+
+    private fun rpc(id: Int, method: String, params: String) = """{"jsonrpc":"2.0","id":$id,"method":"$method","params":$params}"""
+
+    private fun post(url: String, auth: String?, body: String): Pair<Int, String> {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        connection.requestMethod = "POST"
+        connection.doOutput = true
+        connection.setRequestProperty("Content-Type", "application/json")
+        connection.setRequestProperty("Accept", "application/json, text/event-stream")
+        auth?.let { connection.setRequestProperty("Authorization", it) }
+        connection.outputStream.use { it.write(body.toByteArray()) }
+        val code = connection.responseCode
+        return code to ((if (code < 400) connection.inputStream else connection.errorStream)?.bufferedReader()?.readText().orEmpty())
     }
 }

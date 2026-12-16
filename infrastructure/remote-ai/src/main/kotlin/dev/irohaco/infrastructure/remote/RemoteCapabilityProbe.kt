@@ -29,7 +29,7 @@ class RemoteCapabilityProbe(private val timeoutMs: Int = 30_000) : CapabilityPro
         if (connection.protocol in EMBEDDING) return embeddings(connection, apiKey, modelId)
         if (connection.protocol.makesImages) return images(connection, apiKey, modelId)
         fun session(streaming: Boolean): AnswerSession =
-            if (connection.protocol == RemoteProtocol.ACP) AcpAnswerSession(connection.baseUrl, streaming, { EgressDecision.Allowed }, maxOf(timeoutMs, AcpAnswerSession.TIMEOUT_MS))
+            if (connection.protocol == RemoteProtocol.ACP) AcpAnswerSession(connection.baseUrl, modelId, streaming, { EgressDecision.Allowed }, maxOf(timeoutMs, AcpAnswerSession.TIMEOUT_MS))
             else RemoteAnswerSession(connection.protocol, connection.baseUrl, apiKey, modelId, streaming, { EgressDecision.Allowed }, timeoutMs)
         val found = mutableSetOf(ModelCapability.INPUT_TEXT, ModelCapability.OUTPUT_TEXT)
         check(session(streaming = false).answer(INSTRUCTION, emptyList(), TEXT).isNotBlank()) { "The model sent back no text" }
@@ -67,10 +67,13 @@ class RemoteCapabilityProbe(private val timeoutMs: Int = 30_000) : CapabilityPro
     override suspend fun callsTools(connection: RemoteConnection, apiKey: String, modelId: String): Boolean =
         connection.protocol in TOOL_PROTOCOLS && works { calls(connection, apiKey, modelId) }
 
+    /** An agent gets the sample tool as the app's MCP server, as it gets the library's. */
     private suspend fun calls(connection: RemoteConnection, apiKey: String, modelId: String): Boolean =
-        RemoteToolSession(connection.protocol, connection.baseUrl, apiKey, modelId, { EgressDecision.Allowed }, timeoutMs = timeoutMs)
-            .step(INSTRUCTION, listOf(AgentTool(TOOL, "Says the current time.", """{"type": "object", "properties": {}}""")), listOf(AgentMessage.Question("Call $TOOL.")))
-            .calls.any { it.name == TOOL }
+        (if (connection.protocol == RemoteProtocol.ACP) AcpToolSession(connection.baseUrl, modelId, { EgressDecision.Allowed }, maxOf(timeoutMs, AcpAnswerSession.TIMEOUT_MS))
+        else RemoteToolSession(connection.protocol, connection.baseUrl, apiKey, modelId, { EgressDecision.Allowed }, timeoutMs = timeoutMs)).use { session ->
+            session.step(INSTRUCTION, listOf(AgentTool(TOOL, "Says the current time.", """{"type": "object", "properties": {}}""")), listOf(AgentMessage.Question("Call $TOOL.")))
+                .calls.any { it.name == TOOL }
+        }
 
     /** A refused image or stream only leaves that capability out; a rate limit or a cancel is still thrown. */
     private suspend fun works(call: suspend () -> Boolean): Boolean = try {
@@ -93,7 +96,7 @@ class RemoteCapabilityProbe(private val timeoutMs: Int = 30_000) : CapabilityPro
         const val DRAW = "A red circle on a white background."
         const val IMAGE_TIMEOUT_MS = 180_000
         const val IMAGE_SIDE = 256
-        val TOOL_PROTOCOLS = setOf(RemoteProtocol.OPENAI_CHAT, RemoteProtocol.OPENAI_RESPONSES, RemoteProtocol.ANTHROPIC_MESSAGES, RemoteProtocol.GEMINI_CHAT)
+        val TOOL_PROTOCOLS = setOf(RemoteProtocol.OPENAI_CHAT, RemoteProtocol.OPENAI_RESPONSES, RemoteProtocol.ANTHROPIC_MESSAGES, RemoteProtocol.GEMINI_CHAT, RemoteProtocol.ACP)
 
         /** Red on the left, blue on the right: the app's own sample, not one of the user's photos. */
         fun sampleImage(side: Int = 64): ByteArray {

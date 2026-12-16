@@ -386,14 +386,14 @@ class AskLibrary(
         val depth = effort.value?.let { value -> remote.connection(model)?.protocol?.let(::effortOf)?.let { mapOf(it.path to value) } }.orEmpty()
         return asking {
             val session = remote.openTools(model, depth) { remote.policy.authorize(TaskType.RAG, model.profileId, sent, assets) } ?: return null
-            loop(question, earlier, tools, onText, { session.step(systemPrompt(TOOL_INSTRUCTION, now(), language()), tools.definitions, it) }) { call ->
+            session.use { loop(question, earlier, tools, onText, { session.step(systemPrompt(TOOL_INSTRUCTION, now(), language()), tools.definitions, it) }) { call ->
                 val out = tools.run(call, remote = true)
                 val denied = remote.policy.authorize(TaskType.RAG, model.profileId, out.payloads, out.assets) as? EgressDecision.Denied
                 if (denied != null && EgressPayload.QUERY_TEXT in denied.ungranted) throw EgressDeniedException(denied)
                 sent += out.payloads - denied?.ungranted.orEmpty()
                 assets += out.assets - denied?.blockedAssets.orEmpty()
                 out to out.render(call.id, call.name, denied?.ungranted.orEmpty(), denied?.blockedAssets.orEmpty())
-            }.copy(remoteModel = model.displayName)
+            } }.copy(remoteModel = model.displayName)
         }
     }
 

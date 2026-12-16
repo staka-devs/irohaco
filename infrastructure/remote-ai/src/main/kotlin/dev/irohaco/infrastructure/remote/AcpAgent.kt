@@ -35,6 +35,8 @@ import java.net.URI
  */
 class AcpAnswerSession(
     private val address: String,
+    /** The model the agent offers to switch to; the agent's own name, when it offers none, leaves its model as set. */
+    private val model: String,
     private val streaming: Boolean,
     private val authorize: suspend () -> EgressDecision,
     private val timeoutMs: Int = TIMEOUT_MS,
@@ -60,20 +62,14 @@ class AcpAnswerSession(
     private fun CoroutineScope.ask(agent: AcpConnection, instruction: String, images: List<ByteArray>, question: String, onText: (String) -> Unit): String =
         agent.use {
             agent.initialize()
-            val session = agent.call("session/new", JSONObject().put("cwd", agent.folder).put("mcpServers", JSONArray())).getString("sessionId")
+            val session = agent.newSession(model).getString("sessionId")
             // ACP has no system prompt, so the instruction goes first in the same message.
             val prompt = JSONArray().put(JSONObject().put("type", "text").put("text", "$instruction\n\n$question"))
             images.map(::Image).forEach { prompt.put(JSONObject().put("type", "image").put("mimeType", it.mediaType).put("data", it.base64)) }
-            val text = StringBuilder()
-            agent.call("session/prompt", JSONObject().put("sessionId", session).put("prompt", prompt)) { update ->
+            agent.prompt(session, prompt) { text ->
                 ensureActive()
-                val content = update.optJSONObject("content")
-                if (update.optString("sessionUpdate") == "agent_message_chunk" && content?.optString("type") == "text") {
-                    text.append(content.getString("text"))
-                    if (streaming) onText(text.toString())
-                }
+                if (streaming) onText(text)
             }
-            text.toString()
         }
 
     override suspend fun warm() = Unit
@@ -84,13 +80,19 @@ class AcpAnswerSession(
         /** An agent starts its CLI and then thinks before its first word, so a read waits longer than a web API's. */
         const val TIMEOUT_MS = 120_000
 
-        /** The agent itself, as its `initialize` names it, for the model step; there is nothing else to pick. */
+        /**
+         * The models a new session of the agent offers, for the model step; an agent that offers none is listed as itself,
+         * by the name its `initialize` gives. A session is opened for the list, but nothing is asked in it.
+         */
         suspend fun list(address: String, timeoutMs: Int = TIMEOUT_MS): List<ListedModel> = withContext(Dispatchers.IO) {
             AcpConnection.open(address, timeoutMs).use { agent ->
                 val result = agent.initialize()
-                val info = result.optJSONObject("agentInfo")
                 val image = result.optJSONObject("agentCapabilities")?.optJSONObject("promptCapabilities")?.optBoolean("image")?.takeIf { it } // left out is not "blind"
-                listOf(ListedModel(info?.optString("name")?.ifBlank { null } ?: "agent", info?.optString("title")?.ifBlank { null }, ModelKind.CHAT, image))
+                val offered = AcpConnection.models(agent.newSession(null))?.choices.orEmpty()
+                offered.map { (id, name) -> ListedModel(id, name, ModelKind.CHAT, image) }.ifEmpty {
+                    val info = result.optJSONObject("agentInfo")
+                    listOf(ListedModel(info?.optString("name")?.ifBlank { null } ?: "agent", info?.optString("title")?.ifBlank { null }, ModelKind.CHAT, image))
+                }
             }
         }
     }
@@ -109,6 +111,34 @@ internal class AcpConnection private constructor(private val socket: Socket, val
             .put("clientCapabilities", JSONObject().put("fs", JSONObject().put("readTextFile", false).put("writeTextFile", false)).put("terminal", false))
             .put("clientInfo", JSONObject().put("name", "irohaco")),
     )
+
+    /**
+     * Opens a session in the agent's folder with [mcpServers], and switches it to [model] when the session offers that
+     * model and is on another; returns what `session/new` answered.
+     */
+    fun newSession(model: String?, mcpServers: JSONArray = JSONArray()): JSONObject {
+        val result = call("session/new", JSONObject().put("cwd", folder).put("mcpServers", mcpServers))
+        val session = result.getString("sessionId")
+        val models = models(result)
+        if (model != null && models != null && model != models.current && models.choices.any { it.first == model }) {
+            if (models.configId != null) call("session/set_config_option", JSONObject().put("sessionId", session).put("configId", models.configId).put("value", model))
+            else call("session/set_model", JSONObject().put("sessionId", session).put("modelId", model))
+        }
+        return result
+    }
+
+    /** Sends [blocks] as one turn and returns the agent's text, giving [onText] all of it so far as each piece comes. */
+    fun prompt(session: String, blocks: JSONArray, onText: (String) -> Unit = {}): String {
+        val text = StringBuilder()
+        call("session/prompt", JSONObject().put("sessionId", session).put("prompt", blocks)) { update ->
+            val content = update.optJSONObject("content")
+            if (update.optString("sessionUpdate") == "agent_message_chunk" && content?.optString("type") == "text") {
+                text.append(content.getString("text"))
+                onText(text.toString())
+            }
+        }
+        return text.toString()
+    }
 
     /** Sends [method] and reads until its answer, passing each `session/update` to [onUpdate] and answering the agent's requests. */
     fun call(method: String, params: JSONObject, onUpdate: (JSONObject) -> Unit = {}): JSONObject = io {
@@ -153,7 +183,29 @@ internal class AcpConnection private constructor(private val socket: Socket, val
 
     override fun close() = socket.close()
 
+    /** The models a session offers: [configId] names the option that picks one, or is null for the older `session/set_model`. */
+    class Models(val configId: String?, val choices: List<Pair<String, String?>>, val current: String?)
+
     companion object {
+        /**
+         * What `session/new` offers as models: its `configOptions` entry of category `model`, whose values may come in
+         * groups, or, from agents before those options, its `models`. Null when it offers neither.
+         */
+        fun models(session: JSONObject): Models? {
+            session.optJSONArray("configOptions")?.objects()?.firstOrNull { it.optString("category") == "model" }?.let { option ->
+                val values = option.optJSONArray("options")?.objects().orEmpty().flatMap { it.optJSONArray("options")?.objects() ?: listOf(it) }
+                return Models(
+                    option.optString("configId").ifEmpty { option.optString("id") },
+                    values.map { it.getString("value") to it.optString("name").ifBlank { null } },
+                    option.optString("currentValue").ifEmpty { null },
+                )
+            }
+            val models = session.optJSONObject("models") ?: return null
+            return Models(null, models.optJSONArray("availableModels")?.objects().orEmpty().map { it.getString("modelId") to it.optString("name").ifBlank { null } }, models.optString("currentModelId").ifEmpty { null })
+        }
+
+        private fun JSONArray.objects(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
+
         /** -32000 is ACP's "authentication required": the user has not signed in on the agent's side. */
         private const val AUTH_REQUIRED = -32000
 
