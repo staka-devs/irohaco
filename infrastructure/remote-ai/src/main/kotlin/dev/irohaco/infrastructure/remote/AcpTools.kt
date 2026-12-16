@@ -180,25 +180,12 @@ internal class McpServer(private val tools: List<AgentTool>, private val run: su
         val id = message.opt("id")
         val method = message.optString("method")
         val params = message.optJSONObject("params") ?: JSONObject()
-        val version = params.optJSONObject("_meta")?.optString(VERSION_KEY)?.ifEmpty { null }
-        val modern = version != null || request.headers["mcp-protocol-version"] == VERSION
-        if (modern) {
-            val mismatch = when {
-                request.headers["mcp-protocol-version"] != version -> "MCP-Protocol-Version"
-                request.headers["mcp-method"] != method -> "Mcp-Method"
-                method == "tools/call" && request.headers["mcp-name"]?.let(::headerValue) != params.optString("name") -> "Mcp-Name"
-                else -> null
-            }
-            if (mismatch != null) return 400 to error(id, -32020, "Header mismatch: $mismatch does not match the body")
-            if (version != VERSION) return 400 to error(id, -32022, "Unsupported protocol version", JSONObject().put("supported", JSONArray().put(VERSION)).put("requested", version))
-        }
+        val version = VERSIONS.first { it.speaks(request.headers, params) }
+        version.refusal(request.headers, method, params, id)?.let { return it }
         if (id == null) return 202 to null
         val result = when (method) {
-            "initialize" -> if (modern) null else JSONObject()
-                .put("protocolVersion", params.optString("protocolVersion").takeIf { it in LEGACY } ?: LEGACY.first())
-                .put("capabilities", JSONObject().put("tools", JSONObject()))
-                .put("serverInfo", SERVER)
-            "server/discover" -> JSONObject().put("supportedVersions", JSONArray().put(VERSION)).put("capabilities", JSONObject().put("tools", JSONObject()))
+            "initialize" -> version.initialize(params)
+            "server/discover" -> JSONObject().put("supportedVersions", JSONArray(VERSIONS.mapNotNull { it.name })).put("capabilities", JSONObject().put("tools", JSONObject()))
                 .put("ttlMs", 0).put("cacheScope", "private")
             "ping" -> JSONObject()
             // The list is this question's and this token's, so no one else may keep it.
@@ -206,19 +193,11 @@ internal class McpServer(private val tools: List<AgentTool>, private val run: su
                 .put("ttlMs", 0).put("cacheScope", "private")
             "tools/call" -> call(params)
             else -> null
-        } ?: return (if (modern) 404 else 200) to error(id, -32601, "Method not found")
+        } ?: return version.unknownMethod to rpcError(id, -32601, "Method not found")
         // An older agent reads past the fields it does not know.
         result.put("resultType", "complete").put("_meta", JSONObject().put("io.modelcontextprotocol/serverInfo", SERVER))
         return 200 to JSONObject().put("jsonrpc", "2.0").put("id", id).put("result", result)
     }
-
-    private fun error(id: Any?, code: Int, message: String, data: JSONObject? = null) = JSONObject().put("jsonrpc", "2.0").put("id", id)
-        .put("error", JSONObject().put("code", code).put("message", message).put("data", data))
-
-    /** A header value, which the client sends as `=?base64?…?=` when it is not plain ASCII. */
-    private fun headerValue(value: String): String? =
-        if (value.startsWith("=?base64?") && value.endsWith("?=")) runCatching { String(Base64.getDecoder().decode(value.removeSurrounding("=?base64?", "?="))) }.getOrNull()
-        else value
 
     private fun call(params: JSONObject): JSONObject {
         val name = params.optString("name")
@@ -258,15 +237,82 @@ internal class McpServer(private val tools: List<AgentTool>, private val run: su
     private companion object {
         const val MAX_BODY = 1 shl 20
         const val MAX_LINE = 8 * 1024
-        const val VERSION = "2026-07-28"
-        const val VERSION_KEY = "io.modelcontextprotocol/protocolVersion"
-
-        /** The versions before [VERSION] that an `initialize` may ask for; the first is answered when it asks for another. */
-        val LEGACY = listOf("2025-11-25", "2025-06-18", "2025-03-26")
+        /** Newest first: a request is answered in the first version that it speaks. */
+        val VERSIONS = listOf(Mcp2026, McpBeforeHandshakeless)
         val LOOPBACK = setOf("127.0.0.1", "localhost", "[::1]")
-        val SERVER: JSONObject get() = JSONObject().put("name", "irohaco").put("version", "1")
         val REASONS = mapOf(
             200 to "OK", 202 to "Accepted", 400 to "Bad Request", 401 to "Unauthorized", 403 to "Forbidden", 404 to "Not Found", 405 to "Method Not Allowed",
         )
     }
+}
+
+private val SERVER: JSONObject get() = JSONObject().put("name", "irohaco").put("version", "1")
+
+private fun rpcError(id: Any?, code: Int, message: String, data: JSONObject? = null) = JSONObject().put("jsonrpc", "2.0").put("id", id)
+    .put("error", JSONObject().put("code", code).put("message", message).put("data", data))
+
+/** What differs between MCP versions; the tools are listed and called the same way in all of them. */
+internal interface McpVersion {
+    /** The version `server/discover` names; null for versions that came before it. */
+    val name: String?
+
+    /** The status for a method the server does not have. */
+    val unknownMethod: Int
+
+    /** Whether a request with [headers] and [params] is in this version. */
+    fun speaks(headers: Map<String, String>, params: JSONObject): Boolean
+
+    /** The answer that refuses the request, or null to go on. */
+    fun refusal(headers: Map<String, String>, method: String, params: JSONObject, id: Any?): Pair<Int, JSONObject>?
+
+    /** The answer to `initialize`, or null where the version has no handshake. */
+    fun initialize(params: JSONObject): JSONObject?
+}
+
+/** 2026-07-28: no handshake; each request names its version, and its headers must match its body. */
+internal object Mcp2026 : McpVersion {
+    override val name = "2026-07-28"
+    override val unknownMethod = 404
+    private const val KEY = "io.modelcontextprotocol/protocolVersion"
+
+    private fun version(params: JSONObject) = params.optJSONObject("_meta")?.optString(KEY)?.ifEmpty { null }
+
+    override fun speaks(headers: Map<String, String>, params: JSONObject) = version(params) != null || headers["mcp-protocol-version"] == name
+
+    override fun refusal(headers: Map<String, String>, method: String, params: JSONObject, id: Any?): Pair<Int, JSONObject>? {
+        val version = version(params)
+        val mismatch = when {
+            headers["mcp-protocol-version"] != version -> "MCP-Protocol-Version"
+            headers["mcp-method"] != method -> "Mcp-Method"
+            method == "tools/call" && headers["mcp-name"]?.let(::headerValue) != params.optString("name") -> "Mcp-Name"
+            version != name -> return 400 to rpcError(id, -32022, "Unsupported protocol version", JSONObject().put("supported", JSONArray().put(name)).put("requested", version))
+            else -> return null
+        }
+        return 400 to rpcError(id, -32020, "Header mismatch: $mismatch does not match the body")
+    }
+
+    override fun initialize(params: JSONObject): JSONObject? = null
+
+    /** A header value, which the client sends as `=?base64?…?=` when it is not plain ASCII. */
+    private fun headerValue(value: String): String? =
+        if (value.startsWith("=?base64?") && value.endsWith("?=")) runCatching { String(Base64.getDecoder().decode(value.removeSurrounding("=?base64?", "?="))) }.getOrNull()
+        else value
+}
+
+/** 2025-11-25 and the versions before it: the client opens with `initialize` and names the version there. */
+internal object McpBeforeHandshakeless : McpVersion {
+    override val name: String? = null
+    override val unknownMethod = 200
+
+    /** The versions an `initialize` may ask for; the first is answered when it asks for another. */
+    private val versions = listOf("2025-11-25", "2025-06-18", "2025-03-26")
+
+    override fun speaks(headers: Map<String, String>, params: JSONObject) = true
+
+    override fun refusal(headers: Map<String, String>, method: String, params: JSONObject, id: Any?): Pair<Int, JSONObject>? = null
+
+    override fun initialize(params: JSONObject): JSONObject = JSONObject()
+        .put("protocolVersion", params.optString("protocolVersion").takeIf { it in versions } ?: versions.first())
+        .put("capabilities", JSONObject().put("tools", JSONObject()))
+        .put("serverInfo", SERVER)
 }
