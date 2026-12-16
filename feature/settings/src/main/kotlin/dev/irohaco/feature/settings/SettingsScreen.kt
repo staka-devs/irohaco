@@ -114,6 +114,7 @@ fun SettingsScreen(
     val indexing by viewModel.indexing.collectAsStateWithLifecycle()
     val optionsLookup by viewModel.optionsLookup.collectAsStateWithLifecycle()
     val modelList by viewModel.modelList.collectAsStateWithLifecycle()
+    val keyIssue by viewModel.keyIssue.collectAsStateWithLifecycle()
     val indexFolders by viewModel.indexFolders.collectAsStateWithLifecycle()
     val indexTarget by viewModel.indexTarget.collectAsStateWithLifecycle()
     val lowCoverageVideos by viewModel.lowCoverageVideos.collectAsStateWithLifecycle()
@@ -224,6 +225,9 @@ fun SettingsScreen(
                 modelList = modelList,
                 onListModels = viewModel::listModels,
                 onDismissModelList = viewModel::dismissModelList,
+                keyIssue = keyIssue,
+                onIssueKey = viewModel::issueKey,
+                onKeyIssueSeen = viewModel::keyIssueSeen,
             )
         },
         display = { DisplaySettings(themeColor, contrast, viewModel::select, viewModel::selectContrast, locationPin, viewModel::setLocationPin) },

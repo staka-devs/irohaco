@@ -18,6 +18,7 @@ import dev.irohaco.core.application.ThemeColorSettings
 import dev.irohaco.core.contracts.AiBackend
 import dev.irohaco.core.contracts.BackupUnreadableException
 import dev.irohaco.core.contracts.EgressGrant
+import dev.irohaco.core.contracts.KeySignIn
 import dev.irohaco.core.contracts.EmbeddingModelSettings
 import dev.irohaco.core.contracts.EmbeddingSpace
 import dev.irohaco.core.contracts.FolderRef
@@ -88,6 +89,8 @@ class SettingsViewModel(
     private val marks: ModelMarks? = null,
     /** The remote models that make images, and the one in use. */
     private val images: MakeImages? = null,
+    /** OpenRouter's sign-in, which issues an API key in place of one the user copies. */
+    private val keySignIn: KeySignIn? = null,
     /** Runs a job in the foreground service, so it carries on after the user leaves this screen. */
     private val runIndexJob: (String) -> Unit = {},
 ) : ViewModel() {
@@ -657,6 +660,36 @@ class SettingsViewModel(
 
     fun dismissModelList() {
         _modelList.value = null
+    }
+
+    /** Where the sign-in that issues a key stands: its page to open, the key, or a failure; null when none is under way. */
+    sealed interface KeyIssue {
+        data class Page(val url: String) : KeyIssue
+
+        class Issued(val key: String) : KeyIssue
+
+        data object Failed : KeyIssue
+    }
+
+    private val _keyIssue = MutableStateFlow<KeyIssue?>(null)
+    val keyIssue: StateFlow<KeyIssue?> = _keyIssue
+
+    fun issueKey() {
+        val signIn = keySignIn ?: return
+        viewModelScope.launch {
+            _keyIssue.value = try {
+                KeyIssue.Issued(signIn.signIn { _keyIssue.value = KeyIssue.Page(it) })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                KeyIssue.Failed
+            }
+        }
+    }
+
+    /** The page was opened or the key taken, so the screen does not act on it again. */
+    fun keyIssueSeen() {
+        _keyIssue.value = null
     }
 
     fun selectShareLocationPolicy(policy: ShareLocationPolicy) {

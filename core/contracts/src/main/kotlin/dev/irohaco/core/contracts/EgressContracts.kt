@@ -23,7 +23,13 @@ enum class RemoteProtocol(val displayName: String, val defaultBaseUrl: String) {
     OPENAI_IMAGES("OpenAI Images", "https://api.openai.com/v1"),
     OPENROUTER_IMAGES("OpenRouter Images", "https://openrouter.ai/api/v1"),
     GEMINI_GENERATE_CONTENT("Gemini Images", "https://generativelanguage.googleapis.com/v1beta"),
+
+    /** An agent on this device, such as a CLI in Termux, put on a local port; the address's path is the agent's working folder. */
+    ACP("Agent Client Protocol", "tcp://127.0.0.1:8765/data/data/com.termux/files/home"),
     ;
+
+    /** An agent signs in on its own side, so its connection keeps no key. */
+    val needsKey: Boolean get() = this != ACP
 
     /** Whether the format makes images rather than text or vectors (RemoteImageSession). */
     val makesImages: Boolean get() = this in setOf(OPENAI_IMAGES, OPENROUTER_IMAGES, GEMINI_GENERATE_CONTENT)
@@ -179,6 +185,11 @@ interface ConnectionStore {
 
     /** The reference of the removed connection's key; its grants go with it. */
     suspend fun remove(id: String): String?
+}
+
+/** Signs the user in to a service in the browser and returns the API key it issues; [open] shows its sign-in page. */
+fun interface KeySignIn {
+    suspend fun signIn(open: (String) -> Unit): String
 }
 
 /** Secrets encrypted with a key the Android Keystore holds, kept out of backups (API-008, PRD §10). */

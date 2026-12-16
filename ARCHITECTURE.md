@@ -524,7 +524,7 @@ AndroidXの`ExifInterface`で書き込めるのはJPEG、PNG、WebPである。�
 - 他のアプリが所有するメディアを更新するときは、`MediaStore.createWriteRequest()`などで許可を得る。拒否されたらDB内の編集を残す。
 - 共有のためにGPSを除くときは、EXIFのGPSだけでなく、XMPなど位置を示すほかのメタデータも調べる。除く処理は原本ではなく、エクスポートしたコピーで行う。
 
-## 9. モデルの登録と9つのAPI形式
+## 9. モデルの登録と10のAPI形式
 
 ### 9.1 プロバイダーと接続の方式
 
@@ -539,8 +539,13 @@ AndroidXの`ExifInterface`で書き込めるのはJPEG、PNG、WebPである。�
 | `OPENAI_IMAGES` | OpenAI Images | `POST /v1/images/generations`、`POST /v1/images/edits` | 写真を受け取れるかはモデルによる |
 | `OPENROUTER_IMAGES` | OpenRouter Images | `POST /api/v1/images` | 写真は`input_references`で送る。受け取れるかはモデルによる |
 | `GEMINI_GENERATE_CONTENT` | Gemini Images | `POST /v1beta/models/{model}:generateContent` | 文と画像を返すように求める。画像の生成と編集にだけ使う |
+| `ACP` | Agent Client Protocol | `tcp://127.0.0.1:{port}/{作業フォルダー}`に、改行で区切ったJSON-RPCを送る（`initialize`、`session/new`、`session/prompt`） | 写真を受け取れるかはエージェントによる。文の生成にだけ使う |
 
 ベースURL、モデルID、認証の方式、APIキー、独自のヘッダー、タイムアウト、ストリームを使うかどうかを、プロファイルごとに管理する。APIキーは空欄でもよく、認証の要らないローカルの互換サーバーにも、明示すれば接続できる（HTTPのときは警告する）。URLのパスの結合はプロトコルごとに明示し、`/v1/v1`のようにパスが重ならないようにする。OpenAIの2つの形式では、サービスが答えを保存するかどうか（`store`）をモデルごとに設定できる。設定しないときは送らず、サービスの既定に従う。OpenRouterは`OPENAI_RESPONSES`の形式でもつなげるが、会話を保存しないので`store`をtrueにすると断られる。
+
+`ACP`は、Termuxなどで動くエージェントのCLIにつなぐ形式である。ACPの通信路は標準入出力なので、利用者がエージェントの標準入出力を端末のポートに出す中継（`socat`など）を用意し、アプリはそのポートにつなぐ。アドレスは端末自身（`127.0.0.1`、`localhost`、`::1`）だけを受け付け、接続にはキーを持たせない。エージェントへのログインはエージェントの側で済ませる。アプリは質問ごとに新しい接続とセッションを開き、エージェントにファイルや端末を提供せず、エージェントが求める許可はすべて断る。エージェントは受け取った質問を自分のサービスに送るので、何を送ってよいかはほかの形式と同じく接続先ごとの許可で決める。
+
+OpenRouterのキーは貼り付けるほかに、OpenRouterのログイン（OAuthのPKCE）で受け取れる。OpenRouterはブラウザーをhttpsかlocalhostにしか戻さないので、アプリは`127.0.0.1`の空いたポートでコードを待ち、受け取ったコードを検証用の値と合わせてキーに交換する。
 
 ### 9.2 タスクごとの割り当てと通信の許可
 

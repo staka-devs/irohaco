@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -153,6 +154,19 @@ class EgressPolicyTest {
         assertEquals(ManageEgress.UrlKind.INVALID, ManageEgress.urlKind("api.openai.com"))
         assertFailsWith<IllegalArgumentException> { manage.add(RemoteProtocol.OPENAI_CHAT, "not a url", "k") }
         assertFailsWith<IllegalArgumentException> { manage.add(RemoteProtocol.OPENAI_CHAT, "https://api.openai.com/v1", " ") }
+    }
+
+    @Test
+    fun `an agent is reached only on this device's own port and keeps no key, and only the agent's format takes that address`() = runTest {
+        val agent = "tcp://127.0.0.1:8765/data/data/com.termux/files/home"
+        assertEquals(ManageEgress.UrlKind.LOCAL_AGENT, ManageEgress.urlKind(agent))
+        assertEquals(ManageEgress.UrlKind.INVALID, ManageEgress.urlKind("tcp://192.168.1.20:8765"))
+        assertEquals(ManageEgress.UrlKind.INVALID, ManageEgress.urlKind("tcp://127.0.0.1"))
+        assertTrue(ManageEgress.fits(RemoteProtocol.ACP, agent, "", plainAccepted = false))
+        assertFalse(ManageEgress.fits(RemoteProtocol.OPENAI_CHAT, agent, "k", plainAccepted = true))
+        assertFalse(ManageEgress.fits(RemoteProtocol.ACP, "https://api.openai.com/v1", "k", plainAccepted = true))
+        manage.add(RemoteProtocol.ACP, agent, "")
+        assertFailsWith<IllegalArgumentException> { manage.add(RemoteProtocol.ACP, "tcp://10.0.0.2:8765", "") }
     }
 
     @Test

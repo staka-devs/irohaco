@@ -17,6 +17,7 @@ import org.json.JSONObject
  */
 class ServiceModelLister(private val modelsDev: ModelsDev, private val timeoutMs: Int = TIMEOUT_MS) : ModelLister {
     override suspend fun list(protocol: RemoteProtocol, baseUrl: String, apiKey: String?, endpoint: String?): List<ListedModel> = coroutineScope {
+        if (protocol == RemoteProtocol.ACP) return@coroutineScope AcpAnswerSession.list(baseUrl, timeoutMs)
         val dev = async { runCatching { modelsDev.list() } }
         val service = runCatching {
             withContext(Dispatchers.IO) {

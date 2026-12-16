@@ -302,7 +302,7 @@ class MainActivity : ComponentActivity() {
                         container.manageModels, container::downloadModel, container.indexJobs, container.planMediaIndex,
                         container.indexSettings, container.searchByMeaning.spaces(), container.aiBackendChoice, container.askLibrary, container.timelineSettings,
                         container.manageEgress, container.embeddingModelSettings, container.exportBackup, container.restoreBackup, container.modelMarks,
-                        container.makeImages,
+                        container.makeImages, container.keySignIn,
                     ) { IndexingService.start(applicationContext, it) }
                 },
                 onBack,

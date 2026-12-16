@@ -66,8 +66,7 @@ class ManageEgress(
 
     /** Keeps [apiKey] in the Keystore-backed store and the connection with only its reference; returns the connection's id. */
     suspend fun add(protocol: RemoteProtocol, baseUrl: String, apiKey: String, name: String? = null): String {
-        require(urlKind(baseUrl) != UrlKind.INVALID) { "Not an http or https URL" }
-        require(apiKey.isNotBlank()) { "No API key" }
+        require(fits(protocol, baseUrl, apiKey, plainAccepted = true)) { "No API key, or an address the format does not take" }
         val ref = credentials.save(apiKey.trim())
         val id = newId()
         try {
@@ -129,7 +128,8 @@ class ManageEgress(
         parameters?.set(profileId, emptyMap())
     }
 
-    enum class UrlKind { HTTPS, PLAIN_HTTP, INVALID }
+    /** [LOCAL_AGENT]: a port on this device an agent listens on, which only the agent's format takes. */
+    enum class UrlKind { HTTPS, PLAIN_HTTP, LOCAL_AGENT, INVALID }
 
     companion object {
         /** Plain http sends the key and the photos unencrypted, so the screen warns before adding it (PRD §10). */
@@ -138,9 +138,20 @@ class ManageEgress(
             return when (uri.scheme?.lowercase()) {
                 "https" -> UrlKind.HTTPS
                 "http" -> UrlKind.PLAIN_HTTP
+                "tcp" -> if (uri.port > 0 && uri.host.trim('[', ']') in LOOPBACK) UrlKind.LOCAL_AGENT else UrlKind.INVALID
                 else -> UrlKind.INVALID
             }
         }
+
+        /** Whether a new connection can be added: an agent's local port without a key, or a service's web address with one. */
+        fun fits(protocol: RemoteProtocol, url: String, apiKey: String, plainAccepted: Boolean): Boolean = when (urlKind(url)) {
+            UrlKind.LOCAL_AGENT -> !protocol.needsKey
+            UrlKind.HTTPS -> protocol.needsKey && apiKey.isNotBlank()
+            UrlKind.PLAIN_HTTP -> protocol.needsKey && apiKey.isNotBlank() && plainAccepted
+            UrlKind.INVALID -> false
+        }
+
+        private val LOOPBACK = setOf("127.0.0.1", "localhost", "::1")
 
         /**
          * The jobs a connection's API format can do, each with what it may be sent: an embedding format searches and

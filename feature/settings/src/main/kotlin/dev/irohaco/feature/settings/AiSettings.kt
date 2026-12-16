@@ -125,6 +125,9 @@ internal fun AiSettings(
     modelList: SettingsViewModel.ModelList? = null,
     onListModels: (RemoteRole, connectionId: String?, NewConnection?, endpoint: String?) -> Unit = { _, _, _, _ -> },
     onDismissModelList: () -> Unit = {},
+    keyIssue: SettingsViewModel.KeyIssue? = null,
+    onIssueKey: () -> Unit = {},
+    onKeyIssueSeen: () -> Unit = {},
 ) {
     var marking by remember { mutableStateOf<Pair<String, String>?>(null) }
     marking?.let { (id, name) ->
@@ -160,6 +163,9 @@ internal fun AiSettings(
             onDismiss = { adding = null; onDismissModelTest(); onDismissModelList() },
             list = modelList,
             onList = { connectionId, new, endpoint -> onListModels(role, connectionId, new, endpoint) },
+            keyIssue = keyIssue,
+            onIssueKey = onIssueKey,
+            onKeyIssueSeen = onKeyIssueSeen,
         )
     }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
@@ -220,7 +226,7 @@ internal fun AiSettings(
 /** The protocols that can do a job: chat formats answer, embedding formats index, image formats make images. */
 internal val RemoteRole.protocols: Set<RemoteProtocol>
     get() = when (this) {
-        RemoteRole.ANSWER -> setOf(RemoteProtocol.OPENAI_CHAT, RemoteProtocol.OPENAI_RESPONSES, RemoteProtocol.ANTHROPIC_MESSAGES, RemoteProtocol.GEMINI_CHAT)
+        RemoteRole.ANSWER -> setOf(RemoteProtocol.OPENAI_CHAT, RemoteProtocol.OPENAI_RESPONSES, RemoteProtocol.ANTHROPIC_MESSAGES, RemoteProtocol.GEMINI_CHAT, RemoteProtocol.ACP)
         RemoteRole.INDEX -> setOf(RemoteProtocol.OPENAI_EMBEDDINGS, RemoteProtocol.GEMINI_EMBED_CONTENT)
         RemoteRole.IMAGE -> RemoteProtocol.entries.filter { it.makesImages }.toSet()
     }

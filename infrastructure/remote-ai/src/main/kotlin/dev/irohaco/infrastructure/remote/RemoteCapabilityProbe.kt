@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import dev.irohaco.core.contracts.AgentMessage
 import dev.irohaco.core.contracts.AgentTool
+import dev.irohaco.core.contracts.AnswerSession
 import dev.irohaco.core.contracts.CapabilityProbe
 import dev.irohaco.core.contracts.EgressDecision
 import dev.irohaco.core.contracts.ModelCapability
@@ -27,8 +28,9 @@ class RemoteCapabilityProbe(private val timeoutMs: Int = 30_000) : CapabilityPro
     override suspend fun probe(connection: RemoteConnection, apiKey: String, modelId: String): ProbedModel {
         if (connection.protocol in EMBEDDING) return embeddings(connection, apiKey, modelId)
         if (connection.protocol.makesImages) return images(connection, apiKey, modelId)
-        fun session(streaming: Boolean) =
-            RemoteAnswerSession(connection.protocol, connection.baseUrl, apiKey, modelId, streaming, { EgressDecision.Allowed }, timeoutMs)
+        fun session(streaming: Boolean): AnswerSession =
+            if (connection.protocol == RemoteProtocol.ACP) AcpAnswerSession(connection.baseUrl, streaming, { EgressDecision.Allowed }, maxOf(timeoutMs, AcpAnswerSession.TIMEOUT_MS))
+            else RemoteAnswerSession(connection.protocol, connection.baseUrl, apiKey, modelId, streaming, { EgressDecision.Allowed }, timeoutMs)
         val found = mutableSetOf(ModelCapability.INPUT_TEXT, ModelCapability.OUTPUT_TEXT)
         check(session(streaming = false).answer(INSTRUCTION, emptyList(), TEXT).isNotBlank()) { "The model sent back no text" }
         if (works { session(streaming = false).answer(INSTRUCTION, listOf(sampleImage()), IMAGE).isNotBlank() }) found += ModelCapability.INPUT_IMAGE

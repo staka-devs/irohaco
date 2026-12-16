@@ -70,8 +70,9 @@ class RemoteAnswerSession(
 
 /** Streams the answer when the model's test found it can. */
 object RemoteAnswerSessions : RemoteSessions {
-    override fun open(connection: RemoteConnection, apiKey: String, model: RemoteModel, authorize: suspend () -> EgressDecision) =
-        RemoteAnswerSession(
+    override fun open(connection: RemoteConnection, apiKey: String, model: RemoteModel, authorize: suspend () -> EgressDecision): AnswerSession =
+        if (connection.protocol == RemoteProtocol.ACP) AcpAnswerSession(connection.baseUrl, ModelCapability.STREAMING in model.capabilities, authorize)
+        else RemoteAnswerSession(
             connection.protocol, connection.baseUrl, apiKey, model.modelId, ModelCapability.STREAMING in model.capabilities, authorize,
             parameters = model.parameters,
         )

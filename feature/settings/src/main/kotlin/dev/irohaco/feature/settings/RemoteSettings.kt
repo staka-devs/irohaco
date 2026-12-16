@@ -231,21 +231,25 @@ private fun AddConnectionDialog(onDismiss: () -> Unit, onAdd: (RemoteProtocol, S
                         modifier = Modifier.toggleable(plainAccepted, role = Role.Checkbox) { plainAccepted = it },
                     ) { Text(stringResource(R.string.settings_remote_http_accept)) }
                 }
-                OutlinedTextField(
-                    value = key,
-                    onValueChange = { key = it },
-                    label = { Text(stringResource(R.string.settings_remote_key)) },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (protocol.needsKey) {
+                    OutlinedTextField(
+                        value = key,
+                        onValueChange = { key = it },
+                        label = { Text(stringResource(R.string.settings_remote_key)) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    Text(stringResource(R.string.settings_remote_agent_hint), style = MaterialTheme.typography.bodySmall)
+                }
                 Text(stringResource(R.string.settings_remote_billing), style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = {
             TextButton(
-                enabled = key.isNotBlank() && (kind == UrlKind.HTTPS || kind == UrlKind.PLAIN_HTTP && plainAccepted),
+                enabled = ManageEgress.fits(protocol, url, key, plainAccepted),
                 onClick = { onAdd(protocol, url, key) },
             ) { Text(stringResource(R.string.settings_remote_add_confirm)) }
         },

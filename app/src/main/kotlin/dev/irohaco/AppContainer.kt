@@ -88,6 +88,7 @@ import dev.irohaco.core.database.RoomEgressGrantStore
 import dev.irohaco.infrastructure.remote.ModelsDev
 import dev.irohaco.infrastructure.remote.RemoteAnswerSessions
 import dev.irohaco.infrastructure.remote.ServiceModelLister
+import dev.irohaco.infrastructure.remote.OpenRouterKeySignIn
 import dev.irohaco.infrastructure.remote.RemoteCapabilityProbe
 import dev.irohaco.infrastructure.remote.RemoteEmbeddingSessionFactory
 import dev.irohaco.infrastructure.remote.RemoteImageSessionFactory
@@ -220,6 +221,9 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
     val manageEgress by lazy {
         ManageEgress(egressStore, egressStore, credentials, { UUID.randomUUID().toString() }, egressStore, RemoteCapabilityProbe(), connectionNames, modelParameters, modelsDev, ServiceModelLister(modelsDev))
     }
+
+    /** OpenRouter's sign-in, which issues the user an API key in place of one they copy. */
+    val keySignIn by lazy { OpenRouterKeySignIn(CloudSignInActivity.KEY_ISSUED) }
 
     /** Remote models the user registered for questions, each request checked by the egress policy (API-007). */
     val remoteAnswering by lazy { RemoteAnswering(egressStore, credentials, RemoteAnswerSessions, GrantedEgressPolicy(egressStore), connectionNames, modelParameters, RemoteCapabilityProbe()) }
