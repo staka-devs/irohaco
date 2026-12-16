@@ -35,6 +35,20 @@ enum class RemoteProtocol(val displayName: String, val defaultBaseUrl: String) {
     val makesImages: Boolean get() = this in setOf(OPENAI_IMAGES, OPENROUTER_IMAGES, GEMINI_GENERATE_CONTENT)
 }
 
+/**
+ * The working folder an agent's address names, which the agent gets as its `cwd`: the path, decoded, or `/` when there is
+ * none. Null unless it is a plain absolute path: no `.` or `..` part, encoded or not, no empty part, no backslash or
+ * control character, and no query or fragment, so an address cannot point the agent somewhere other than it reads.
+ */
+fun agentFolder(address: String): String? {
+    val uri = runCatching { URI(address.trim()) }.getOrNull() ?: return null
+    if (uri.rawQuery != null || uri.rawFragment != null) return null
+    val path = uri.path.orEmpty().let { if (it.length > 1) it.removeSuffix("/") else it }.ifEmpty { return "/" }
+    if (!path.startsWith("/") || path.any { it == '\\' || it.isISOControl() }) return null
+    if (path != "/" && path.substring(1).split('/').any { it.isEmpty() || it == "." || it == ".." }) return null
+    return path
+}
+
 /** A connection to a model outside the device; the local runtime is not one. [name] is what the user calls the service. */
 data class RemoteConnection(val id: String, val protocol: RemoteProtocol, val baseUrl: String, val name: String? = null) {
     /** What the screens call the service: the user's name for it, else the company a well-known address belongs to, else its host. */

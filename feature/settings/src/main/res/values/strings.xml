@@ -188,7 +188,7 @@
     <string name="settings_remote_key">API key</string>
     <string name="settings_remote_openrouter_sign_in">Sign in to OpenRouter and get a key</string>
     <string name="settings_remote_openrouter_failed">No key came from OpenRouter. Try again, or paste a key.</string>
-    <string name="settings_remote_agent_hint">Put the agent on this port in Termux first, for example: socat TCP-LISTEN:8765,bind=127.0.0.1,reuseaddr,fork EXEC:"gemini --acp". The agent uses its own sign-in, and the path after the port is its working folder.</string>
+    <string name="settings_remote_agent_hint">Put the agent on this port in Termux first, for example: socat TCP-LISTEN:8765,bind=127.0.0.1,reuseaddr,fork EXEC:"gemini --acp". The agent uses its own sign-in, and the path after the port is its working folder. Other apps on this device can reach that port too, so stop the bridge when you are not using it.</string>
     <string name="settings_remote_billing">The provider bills you for the API by how much you use it.</string>
     <string name="settings_remote_http_warning">This URL is plain http, so the API key and anything sent travel unencrypted.</string>
     <string name="settings_remote_http_accept">I accept that it is unencrypted</string>

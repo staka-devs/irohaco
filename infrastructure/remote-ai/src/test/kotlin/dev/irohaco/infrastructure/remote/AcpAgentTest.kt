@@ -5,6 +5,10 @@ import dev.irohaco.core.contracts.EgressDeniedException
 import dev.irohaco.core.contracts.EgressPayload
 import dev.irohaco.core.contracts.RemoteCallException
 import dev.irohaco.core.contracts.RemoteFailure
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.After
@@ -13,9 +17,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.SocketTimeoutException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** ACP against an agent in the test that answers line by line, as a bridge in Termux would pass its stdio on. */
@@ -105,6 +113,34 @@ class AcpAgentTest {
         server.close()
         val e = assertFailsWith<RemoteCallException> { AcpAnswerSession(address, false, { EgressDecision.Allowed }, 5_000).answer("i", emptyList(), "q") }
         assertEquals(RemoteFailure.Unreachable, e.failure)
+    }
+
+    @Test
+    fun `stopping the answer closes the connection, so the bridge ends the agent`() = runBlocking {
+        val prompted = CountDownLatch(1)
+        val bridge = agent { request ->
+            val id = request.getInt("id")
+            when (request.getString("method")) {
+                "initialize" -> listOf(result(id, "{}"))
+                "session/new" -> listOf(result(id, """{"sessionId":"s1"}"""))
+                else -> emptyList<String>().also { prompted.countDown() }
+            }
+        }
+        val asking = launch(Dispatchers.Default) { AcpAnswerSession(address, true, { EgressDecision.Allowed }, 60_000).answer("i", emptyList(), "q") }
+        assertTrue(prompted.await(5, TimeUnit.SECONDS))
+        asking.cancelAndJoin()
+        bridge.join(5_000)
+        assertFalse(bridge.isAlive)
+    }
+
+    @Test
+    fun `a stored address that climbs out of its folder or leaves the device is not reached`() = runTest {
+        server.soTimeout = 300
+        listOf("tcp://127.0.0.1:${server.localPort}/home/../etc", "tcp://10.0.0.2:${server.localPort}/home").forEach { stored ->
+            val e = assertFailsWith<RemoteCallException> { AcpAnswerSession(stored, false, { EgressDecision.Allowed }, 5_000).answer("i", emptyList(), "q") }
+            assertTrue(e.failure is RemoteFailure.Failed)
+        }
+        assertFailsWith<SocketTimeoutException> { server.accept() }
     }
 
     @Test

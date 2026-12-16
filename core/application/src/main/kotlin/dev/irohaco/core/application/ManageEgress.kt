@@ -20,6 +20,7 @@ import dev.irohaco.core.contracts.RemoteModel
 import dev.irohaco.core.contracts.RemoteModelStore
 import dev.irohaco.core.contracts.RemoteProtocol
 import dev.irohaco.core.contracts.TaskType
+import dev.irohaco.core.contracts.agentFolder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import java.net.URI
@@ -138,7 +139,7 @@ class ManageEgress(
             return when (uri.scheme?.lowercase()) {
                 "https" -> UrlKind.HTTPS
                 "http" -> UrlKind.PLAIN_HTTP
-                "tcp" -> if (uri.port > 0 && uri.host.trim('[', ']') in LOOPBACK) UrlKind.LOCAL_AGENT else UrlKind.INVALID
+                "tcp" -> if (uri.port > 0 && uri.host.trim('[', ']') in LOOPBACK && agentFolder(url) != null) UrlKind.LOCAL_AGENT else UrlKind.INVALID
                 else -> UrlKind.INVALID
             }
         }

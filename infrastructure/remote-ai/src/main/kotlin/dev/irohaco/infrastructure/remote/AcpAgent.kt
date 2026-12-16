@@ -1,5 +1,6 @@
 package dev.irohaco.infrastructure.remote
 
+import dev.irohaco.core.application.ManageEgress
 import dev.irohaco.core.application.redactSecrets
 import dev.irohaco.core.contracts.AnswerSession
 import dev.irohaco.core.contracts.EgressDecision
@@ -8,7 +9,12 @@ import dev.irohaco.core.contracts.ListedModel
 import dev.irohaco.core.contracts.ModelKind
 import dev.irohaco.core.contracts.RemoteCallException
 import dev.irohaco.core.contracts.RemoteFailure
+import dev.irohaco.core.contracts.agentFolder
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -36,26 +42,39 @@ class AcpAnswerSession(
     override suspend fun answer(instruction: String, images: List<ByteArray>, question: String, think: Boolean, onText: (String) -> Unit): String {
         val decision = authorize()
         if (decision is EgressDecision.Denied) throw EgressDeniedException(decision)
-        return withContext(Dispatchers.IO) {
-            AcpConnection.open(address, timeoutMs).use { agent ->
-                agent.initialize()
-                val session = agent.call("session/new", JSONObject().put("cwd", agent.folder).put("mcpServers", JSONArray())).getString("sessionId")
-                // ACP has no system prompt, so the instruction goes first in the same message.
-                val prompt = JSONArray().put(JSONObject().put("type", "text").put("text", "$instruction\n\n$question"))
-                images.map(::Image).forEach { prompt.put(JSONObject().put("type", "image").put("mimeType", it.mediaType).put("data", it.base64)) }
-                val text = StringBuilder()
-                agent.call("session/prompt", JSONObject().put("sessionId", session).put("prompt", prompt)) { update ->
-                    ensureActive()
-                    val content = update.optJSONObject("content")
-                    if (update.optString("sessionUpdate") == "agent_message_chunk" && content?.optString("type") == "text") {
-                        text.append(content.getString("text"))
-                        if (streaming) onText(text.toString())
-                    }
-                }
-                text.toString()
+        val agent = withContext(Dispatchers.IO) { AcpConnection.open(address, timeoutMs) }
+        // A read blocked on the socket does not see a cancel; closing the socket ends it, and the bridge then ends the agent.
+        return coroutineScope {
+            val stop = launch { try { awaitCancellation() } finally { agent.close() } }
+            try {
+                withContext(Dispatchers.IO) { ask(agent, instruction, images, question, onText) }
+            } catch (e: RemoteCallException) {
+                ensureActive() // the socket closed because the answer was stopped, which is a cancel, not a failure
+                throw e
+            } finally {
+                stop.cancel()
             }
         }
     }
+
+    private fun CoroutineScope.ask(agent: AcpConnection, instruction: String, images: List<ByteArray>, question: String, onText: (String) -> Unit): String =
+        agent.use {
+            agent.initialize()
+            val session = agent.call("session/new", JSONObject().put("cwd", agent.folder).put("mcpServers", JSONArray())).getString("sessionId")
+            // ACP has no system prompt, so the instruction goes first in the same message.
+            val prompt = JSONArray().put(JSONObject().put("type", "text").put("text", "$instruction\n\n$question"))
+            images.map(::Image).forEach { prompt.put(JSONObject().put("type", "image").put("mimeType", it.mediaType).put("data", it.base64)) }
+            val text = StringBuilder()
+            agent.call("session/prompt", JSONObject().put("sessionId", session).put("prompt", prompt)) { update ->
+                ensureActive()
+                val content = update.optJSONObject("content")
+                if (update.optString("sessionUpdate") == "agent_message_chunk" && content?.optString("type") == "text") {
+                    text.append(content.getString("text"))
+                    if (streaming) onText(text.toString())
+                }
+            }
+            text.toString()
+        }
 
     override suspend fun warm() = Unit
 
@@ -143,8 +162,16 @@ internal class AcpConnection private constructor(private val socket: Socket, val
             return if (code == AUTH_REQUIRED) RemoteFailure.Unauthorized else RemoteFailure.Failed(code, redactSecrets(error.optString("message")).take(500))
         }
 
+        /**
+         * Checks the address again, as a stored one may come from a restored backup rather than the settings screen: only
+         * this device's own port, and a plain working folder ([agentFolder]); nothing is sent otherwise.
+         */
         fun open(address: String, timeoutMs: Int): AcpConnection = io {
+            if (ManageEgress.urlKind(address) != ManageEgress.UrlKind.LOCAL_AGENT) {
+                throw RemoteCallException(RemoteFailure.Failed(0, "Not an agent's port on this device with a plain working folder"))
+            }
             val uri = URI(address.trim())
+            val folder = checkNotNull(agentFolder(address))
             val socket = Socket()
             try {
                 socket.connect(InetSocketAddress(uri.host.trim('[', ']'), uri.port), timeoutMs)
@@ -153,7 +180,7 @@ internal class AcpConnection private constructor(private val socket: Socket, val
                 socket.close()
                 throw e
             }
-            AcpConnection(socket, uri.path.ifEmpty { "/" })
+            AcpConnection(socket, folder)
         }
 
         /** A silent agent is a timeout and a closed or refused port is unreachable, as for a web API. */

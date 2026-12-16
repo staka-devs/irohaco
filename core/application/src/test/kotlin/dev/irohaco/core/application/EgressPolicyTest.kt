@@ -21,9 +21,11 @@ import dev.irohaco.core.contracts.TaskType.RAG
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
+import dev.irohaco.core.contracts.agentFolder
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -167,6 +169,21 @@ class EgressPolicyTest {
         assertFalse(ManageEgress.fits(RemoteProtocol.ACP, "https://api.openai.com/v1", "k", plainAccepted = true))
         manage.add(RemoteProtocol.ACP, agent, "")
         assertFailsWith<IllegalArgumentException> { manage.add(RemoteProtocol.ACP, "tcp://10.0.0.2:8765", "") }
+    }
+
+    @Test
+    fun `an agent's working folder is a plain absolute path, and nothing climbs out of it`() = runTest {
+        assertEquals("/data/data/com.termux/files/home", agentFolder("tcp://127.0.0.1:8765/data/data/com.termux/files/home/"))
+        assertEquals("/", agentFolder("tcp://127.0.0.1:8765"))
+        assertEquals("/", agentFolder("tcp://127.0.0.1:8765/"))
+        listOf(
+            "/home/../etc", "/home/%2e%2e/etc", "/home/%2E%2E", "/..", "/home/./x", "/home//x", "/home%5C..%5Cetc", "/home%00", "/home%0A",
+            "/home?x=1", "/home#x",
+        ).forEach { path ->
+            assertNull(agentFolder("tcp://127.0.0.1:8765$path"), path)
+            assertEquals(ManageEgress.UrlKind.INVALID, ManageEgress.urlKind("tcp://127.0.0.1:8765$path"), path)
+        }
+        assertFailsWith<IllegalArgumentException> { manage.add(RemoteProtocol.ACP, "tcp://127.0.0.1:8765/home/../../", "") }
     }
 
     @Test

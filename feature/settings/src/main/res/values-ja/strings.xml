@@ -182,7 +182,7 @@
     <string name="settings_remote_key">API キー</string>
     <string name="settings_remote_openrouter_sign_in">OpenRouter にログインしてキーを受け取る</string>
     <string name="settings_remote_openrouter_failed">OpenRouter からキーを受け取れませんでした。もう一度試すか、キーを貼り付けてください。</string>
-    <string name="settings_remote_agent_hint">先に Termux で、エージェントをこのポートで待ち受けさせてください。例: socat TCP-LISTEN:8765,bind=127.0.0.1,reuseaddr,fork EXEC:"gemini --acp"。エージェントは自分のログインを使います。ポートのあとのパスは、エージェントの作業フォルダーです。</string>
+    <string name="settings_remote_agent_hint">先に Termux で、エージェントをこのポートで待ち受けさせてください。例: socat TCP-LISTEN:8765,bind=127.0.0.1,reuseaddr,fork EXEC:"gemini --acp"。エージェントは自分のログインを使います。ポートのあとのパスは、エージェントの作業フォルダーです。このポートには端末のほかのアプリもつなげるので、使わないときは中継を止めてください。</string>
     <string name="settings_remote_billing">API の利用料金は、使った量に応じてプロバイダーから請求されます。</string>
     <string name="settings_remote_http_warning">この URL は http なので、API キーと送る内容が暗号化されずに送られます。</string>
     <string name="settings_remote_http_accept">暗号化されないことを了承する</string>
