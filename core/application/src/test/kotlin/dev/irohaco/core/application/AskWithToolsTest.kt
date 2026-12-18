@@ -243,6 +243,26 @@ class AskWithToolsTest {
     }
 
     @Test
+    fun `a model that answers without looking is asked once to look first, and its answer stands when it still does not`() = runTest {
+        script = { step ->
+            when (step) {
+                1 -> AgentMessage.Reply("ANSWER: Yakiniku Usagi.\nKNOWN: yes", emptyList(), "[]")
+                2 -> AgentMessage.Reply("", listOf(call(1, LibraryTools.SEARCH, "words" to "birthday")), "[]")
+                else -> AgentMessage.Reply("ANSWER: Grandma's 80th [1].\nKNOWN: yes\nSOURCES: 1=USER_STATED", emptyList(), "[]")
+            }
+        }
+        val looked = assertIs<AskResult.Answered>(library().agreed("Whose birthday was it?"))
+        assertEquals("Grandma's 80th [1].", looked.text)
+        assertEquals(listOf(LibraryTools.SEARCH), looked.steps.map { it.tool })
+        assertEquals(AskLibrary.LOOK_FIRST, assertIs<AgentMessage.Question>(seen[1].last()).text)
+
+        seen.clear()
+        script = { AgentMessage.Reply("ANSWER: Hello.\nKNOWN: yes", emptyList(), "[]") }
+        assertEquals("Hello.", assertIs<AskResult.Answered>(library().agreed("Hi")).text)
+        assertEquals(2, seen.size)
+    }
+
+    @Test
     fun `a kind the user has not allowed is left out of the result, and the model is told so`() = runTest {
         memosAllowed = false
         script = { step ->

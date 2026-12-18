@@ -355,9 +355,9 @@ class LibraryTools(
 
         private const val FILTER_PROPS = """
 "words": {"type": "string", "description": "Only what the photos show, or words written in them or in the user's memos, as one to three short nouns, e.g. \"海 夕焼け\" or \"receipt\". No words about time or place (use from, until and place), and no words such as photo, picture or show"},
-"from": {"type": "string", "description": "First day, YYYY-MM-DD"},
-"until": {"type": "string", "description": "Last day, YYYY-MM-DD"},
-"place": {"type": "string", "description": "A place name, such as a city or prefecture"},
+"from": {"type": "string", "description": "First day, YYYY-MM-DD. Only when the user said a time; take it from work_out_dates"},
+"until": {"type": "string", "description": "Last day, YYYY-MM-DD. Only when the user said a time; take it from work_out_dates"},
+"place": {"type": "string", "description": "A place name the user said, such as a city or prefecture. Not a kind of place such as 海 or 山: put that in words"},
 "kind": {"type": "string", "enum": ["photo", "video", "any"]}"""
 
         private const val SCHEMA_SEARCH = """{"type": "object", "properties": {$FILTER_PROPS,

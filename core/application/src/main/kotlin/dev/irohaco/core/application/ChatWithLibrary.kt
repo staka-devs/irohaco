@@ -70,7 +70,7 @@ class ChatWithLibrary(
     private suspend fun resolve(read: ReadQuery): ReadQuery {
         val asked = read.place?.let { search.placeNamed(it) }
         val place = asked ?: if (read.place == null) search.placeNamed(read.rest) else null
-        val text = if (read.place != null && asked == null) "${read.place} ${read.rest}".trim() else read.rest
+        val text = if (read.place != null && asked == null && read.place !in read.rest.split(' ')) "${read.place} ${read.rest}".trim() else read.rest
         val words = place?.let { SearchPlaces.without(text, it.trimEnd(*SearchPlaces.SUFFIXES)) }?.takeIf { it.isNotBlank() } ?: text
         return read.copy(rest = words, place = place)
     }
@@ -82,11 +82,10 @@ class ChatWithLibrary(
         // The numbers in an earlier answer point at that answer's sources, not this one's.
         private val CITATION = Regex("""\s*\[\d+]""")
 
-        /** The model's reading; only when it gave no words, or no dates, does the search fall back on the rules' own. */
+        /** The model's reading, words too, as no words is its answer for "where did I go?"; only when it gave no dates does the search fall back on the rules' own. */
         fun merge(rules: ReadQuery, plan: SearchPlan): ReadQuery {
-            val words = plan.words.takeIf { it.isNotBlank() }
             val dates = if (plan.fromMs != null || plan.untilMs != null) plan.fromMs to plan.untilMs else rules.fromMs to rules.untilMs
-            return ReadQuery(words ?: rules.rest, dates.first, dates.second, plan.kind, hasWords = words != null || rules.hasWords, place = plan.place)
+            return ReadQuery(plan.words, dates.first, dates.second, plan.kind, hasWords = plan.words.isNotBlank(), place = plan.place)
         }
 
         /** The last search with the dates or kind [read] names put in its place; null unless [question] is only that. */

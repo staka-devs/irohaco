@@ -102,16 +102,24 @@ data class SourceFacts(val takenAtMs: Long?, val place: String?, val guessed: Bo
 /** Asks a model to read a message as a photo search, as JSON (AskLibrary.plan). */
 const val PLAN_INSTRUCTION =
     """You turn a message about the user's own photos and videos into a search of them. Reply with one JSON
-object and nothing else:
-{"words": [a few words for what the photos show, in the language of the message; leave out question words, dates,
-places and words such as photo or video; none when the message names nothing to look for, as in "where did I go?",
-which the answer shows on a map],
- "place": a place the message names, or null,
+object with all six keys and nothing else:
+{"show": true when the user wants to see photos, false when the user asks something to be answered, as with where,
+ when or what,
+ "kind": "photo", "video" or "any",
+ "place": the name of a city, prefecture or country in the message, or null,
  "from": the first day it means as "YYYY-MM-DD", or null,
  "until": the last day it means as "YYYY-MM-DD", or null,
- "kind": "photo", "video" or "any",
- "show": true when the user wants to see photos, false when the user asks something to be answered, as with where,
- when or what}
+ "words": [the things to find in the pictures, as one to three short nouns in the language of the message]}
+Examples:
+"京都で食べたラーメンの写真見せて" is
+{"show": true, "kind": "photo", "place": "京都", "from": null, "until": null, "words": ["ラーメン"]}
+"2023年8月に川で撮った写真ある？" is
+{"show": true, "kind": "photo", "place": null, "from": "2023-08-01", "until": "2023-08-31", "words": ["川"]}
+"東京タワーが写ってる動画" is
+{"show": true, "kind": "video", "place": null, "from": null, "until": null, "words": ["東京タワー"]}
+"2024年の夏はどこに行った？" is
+{"show": false, "kind": "any", "place": null, "from": "2024-06-01", "until": "2024-08-31", "words": []}
+写真, 動画, photo and video go only in kind, and times only in from and until. A word goes in one place only.
 When a previous search is given and the message only changes it, such as "and the year before?" or "videos?", keep
 what it does not change."""
 
@@ -432,6 +440,15 @@ class AskLibrary(
         val hooks = listOf(LastCallHook, LanguageHook(language()))
         var calls = 0
         var reply = step(messages)
+        // A small model may answer from what it knows without looking; ask it once to look first.
+        if (reply.calls.isEmpty()) {
+            val again = step(messages + reply + AgentMessage.Question(LOOK_FIRST))
+            if (again.calls.isNotEmpty()) {
+                messages += reply
+                messages += AgentMessage.Question(LOOK_FIRST)
+                reply = again
+            }
+        }
         while (reply.calls.isNotEmpty() && calls < MAX_CALLS) {
             messages += reply
             val results = reply.calls.map { call ->
@@ -513,6 +530,8 @@ class AskLibrary(
         /** Tool calls one question may make (ADR-0034); at the limit the model answers from what it has. */
         const val MAX_CALLS = 8
 
+        const val LOOK_FIRST = "Find out with the tools first. Do not answer from what you know."
+
         /** All a question answered with tools may carry, as asked about before the first one (API-007). */
         val TOOL_PAYLOADS = setOf(
             EgressPayload.QUERY_TEXT, EgressPayload.PLACE_NAME, EgressPayload.USER_ANNOTATIONS, EgressPayload.OCR_TEXT,
@@ -555,7 +574,7 @@ as guessed is INFERRED."""
                 null -> "any"
             }
             val place = read.place?.let { "\"" + it.replace("\"", "") + "\"" } ?: "null"
-            return """{"words": $words, "place": $place, "from": ${day(read.fromMs)}, "until": ${day(read.untilMs?.minus(1))}, "kind": "$kind"}"""
+            return """{"kind": "$kind", "place": $place, "from": ${day(read.fromMs)}, "until": ${day(read.untilMs?.minus(1))}, "words": $words}"""
         }
 
         /** Reads [PLAN_INSTRUCTION]'s JSON, also inside a code fence or after other text; null when it has no "show". */
