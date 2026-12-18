@@ -523,6 +523,9 @@ class AskLibrary(
             """You answer questions about the user's own photos and videos. Find out with the tools before you answer. First
 read with read_skill each skill that fits the question:
 ${ANSWER_SKILLS.joinToString("\n") { "- ${it.name}: when ${it.use}" }}
+Search with a few short nouns for what is in the photos, never with the user's sentence. Put days in from and until,
+working out words about time with work_out_dates first, and places in place. When nothing is found, try again with
+other words, such as a synonym or a broader word, or with fewer of them.
 Each file the tools return has a number [n]. Use only what the tools
 returned. Do not make up names, places or dates. When you know enough, reply in exactly this form:
 ANSWER: <your answer, citing the files it rests on like [1]>
