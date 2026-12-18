@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -211,8 +212,13 @@ fun AskScreen(
                         Text(stringResource(R.string.ask_title))
                     } else {
                         SingleChoiceSegmentedButtonRow {
-                            listOf(R.string.ask_mode_chat to false, R.string.ask_mode_image to true).forEachIndexed { i, (label, image) ->
-                                SegmentedButton(selected = making == image, onClick = { making = image }, shape = SegmentedButtonDefaults.itemShape(i, 2)) {
+                            listOf(Triple(R.string.ask_mode_chat, IrohacoIcons.Chat, false), Triple(R.string.ask_mode_image, IrohacoIcons.Photo, true)).forEachIndexed { i, (label, icon, image) ->
+                                SegmentedButton(
+                                    selected = making == image,
+                                    onClick = { making = image },
+                                    shape = SegmentedButtonDefaults.itemShape(i, 2),
+                                    icon = { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(SegmentedButtonDefaults.IconSize)) },
+                                ) {
                                     Text(stringResource(label))
                                 }
                             }

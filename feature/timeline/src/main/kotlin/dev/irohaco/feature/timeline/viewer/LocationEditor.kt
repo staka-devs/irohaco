@@ -93,7 +93,8 @@ internal fun LocationEditor(
                 )
             },
         ) { padding ->
-            Column(Modifier.padding(padding).fillMaxSize().imePadding().verticalScroll(rememberScrollState())) {
+            // The map stays out of the scrolling part: a scrolling parent takes its vertical drags and the map stutters.
+            Column(Modifier.padding(padding).fillMaxSize().imePadding()) {
                 if (mapAllowed) {
                     PickerMap(
                         center = (edit as? FieldEdit.Set)?.value ?: initial,
@@ -102,7 +103,7 @@ internal fun LocationEditor(
                         modifier = Modifier.fillMaxWidth().height(260.dp),
                     )
                 }
-                Column(Modifier.padding(IrohacoSpacing.l), verticalArrangement = Arrangement.spacedBy(IrohacoSpacing.s)) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(IrohacoSpacing.l), verticalArrangement = Arrangement.spacedBy(IrohacoSpacing.s)) {
                     if (mapAllowed) {
                         PlaceSearch(findPlaces) { place ->
                             latitude = format(place.point.latitude)
