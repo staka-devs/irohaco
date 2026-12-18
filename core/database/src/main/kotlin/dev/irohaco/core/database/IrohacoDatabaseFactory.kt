@@ -1,6 +1,7 @@
 package dev.irohaco.core.database
 
 import android.content.Context
+import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteDatabase
 import androidx.annotation.WorkerThread
 import androidx.room.Room
@@ -28,7 +29,9 @@ object IrohacoDatabaseFactory {
     @WorkerThread
     internal fun open(context: Context, schemaSql: String, name: String): IrohacoDatabase {
         val builder = Room.databaseBuilder(context, IrohacoDatabase::class.java, name).addCallback(OnOpen)
-        val bootstrap = if (context.getDatabasePath(name).exists()) null else createFromSchema(context, schemaSql, name)
+        val path = context.getDatabasePath(name)
+        if (path.exists()) SQLiteDatabase.openDatabase(path.path, null, SQLiteDatabase.OPEN_READWRITE).use { widenChecks(it, schemaSql) }
+        val bootstrap = if (path.exists()) null else createFromSchema(context, schemaSql, name)
         bootstrap?.let { builder.createFromFile(it) }
         val db = builder.build()
         try {
@@ -57,6 +60,41 @@ object IrohacoDatabaseFactory {
         }
         return file
     }
+
+    /**
+     * Brings an existing database's CHECK lists up to schema.sql's, for the tables in [WIDENED]: SQLite cannot change a CHECK
+     * in place, so the table is copied into a new one with the new CHECK and swapped in, all in one transaction. Rows are
+     * copied as they are; a copy that does not hold every row is rolled back, leaving the old table untouched.
+     */
+    internal fun widenChecks(db: SQLiteDatabase, schemaSql: String) {
+        val statements = splitStatements(schemaSql)
+        for (table in WIDENED) {
+            val wanted = statements.single { it.startsWith("CREATE TABLE $table (") }.removeSuffix(";")
+            val current = db.rawQuery("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", arrayOf(table)).use {
+                if (it.moveToFirst()) it.getString(0) else null
+            } ?: continue
+            if (CHECKS.findAll(current).map { it.value }.toList() == CHECKS.findAll(wanted).map { it.value }.toList()) continue
+            db.execSQL("PRAGMA foreign_keys = OFF") // the tables that point at this one would block dropping it; the rows come straight back
+            db.beginTransaction()
+            try {
+                val rows = DatabaseUtils.queryNumEntries(db, table)
+                db.execSQL(wanted.replaceFirst("CREATE TABLE $table (", "CREATE TABLE ${table}_widened ("))
+                db.execSQL("INSERT INTO ${table}_widened SELECT * FROM $table")
+                db.execSQL("DROP TABLE $table")
+                db.execSQL("ALTER TABLE ${table}_widened RENAME TO $table")
+                // Dropping the old table took its indexes and triggers with it.
+                statements.filter { Regex("^CREATE (UNIQUE INDEX|INDEX|TRIGGER) .*\\bON $table\\b").containsMatchIn(it) }.forEach(db::execSQL)
+                check(DatabaseUtils.queryNumEntries(db, table) == rows) { "Widening $table lost rows" }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
+    }
+
+    /** Tables whose CHECK lists have grown since a database could have been made: the API formats and the tasks. */
+    private val WIDENED = listOf("provider_connections", "egress_grants", "task_model_assignments")
+    private val CHECKS = Regex("""CHECK\((?:[^()]|\([^()]*\))*\)""")
 
     // Foreign keys are off per connection unless asked for; ocr_fts and annotation_fts are derived, so they are made here (M2-07, M2-11).
     private object OnOpen : RoomDatabase.Callback() {

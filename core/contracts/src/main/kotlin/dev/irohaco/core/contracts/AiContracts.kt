@@ -180,6 +180,9 @@ sealed interface AgentMessage {
 }
 
 /** A model that can call tools: each step sends the whole conversation and returns the model's next reply. */
-interface ToolSession {
+interface ToolSession : AutoCloseable {
     suspend fun step(instruction: String, tools: List<AgentTool>, messages: List<AgentMessage>): AgentMessage.Reply
+
+    /** Lets go of what the question held open, such as an agent's connection; a web API holds nothing. */
+    override fun close() = Unit
 }

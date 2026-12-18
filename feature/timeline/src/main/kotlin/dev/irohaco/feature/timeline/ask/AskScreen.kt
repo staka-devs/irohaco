@@ -5,6 +5,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -180,29 +183,59 @@ class AskViewModel(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AskScreen(viewModel: AskViewModel, onOpen: (SearchHit) -> Unit, onOpenSettings: () -> Unit, onBack: (() -> Unit)? = null, onShowPhotos: ((ReadQuery) -> Unit)? = null, onShowMap: ((fromMs: Long, untilMs: Long) -> Unit)? = null) {
+fun AskScreen(
+    viewModel: AskViewModel,
+    onOpen: (SearchHit) -> Unit,
+    onOpenSettings: () -> Unit,
+    onBack: (() -> Unit)? = null,
+    onShowPhotos: ((ReadQuery) -> Unit)? = null,
+    onShowMap: ((fromMs: Long, untilMs: Long) -> Unit)? = null,
+    /** Making images, switched with the chat at the top; null leaves the chat alone. */
+    images: ImageViewModel? = null,
+) {
     val turns by viewModel.turns.collectAsStateWithLifecycle()
     val models by viewModel.models.collectAsStateWithLifecycle()
     val conversations by viewModel.conversations.collectAsStateWithLifecycle()
     val conversation by viewModel.conversation.collectAsStateWithLifecycle()
     val load by viewModel.load.collectAsStateWithLifecycle()
     var listing by rememberSaveable { mutableStateOf(false) }
+    var making by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(viewModel) { viewModel.warmUp() }
     val showMap by rememberUpdatedState(onShowMap)
     LaunchedEffect(viewModel) { viewModel.maps.collect { (from, until) -> showMap?.invoke(from, until) } }
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.ask_title)) },
+                title = {
+                    if (images == null) {
+                        Text(stringResource(R.string.ask_title))
+                    } else {
+                        SingleChoiceSegmentedButtonRow {
+                            listOf(R.string.ask_mode_chat to false, R.string.ask_mode_image to true).forEachIndexed { i, (label, image) ->
+                                SegmentedButton(selected = making == image, onClick = { making = image }, shape = SegmentedButtonDefaults.itemShape(i, 2)) {
+                                    Text(stringResource(label))
+                                }
+                            }
+                        }
+                    }
+                },
                 // A tab of its own has no way back; null leaves the arrow out.
                 navigationIcon = { onBack?.let { IconButton(onClick = it) { Icon(painterResource(IrohacoIcons.ArrowBack), stringResource(R.string.viewer_back)) } } },
                 actions = {
-                    IconButton(onClick = viewModel::newConversation) { Icon(painterResource(IrohacoIcons.Add), stringResource(R.string.ask_new_conversation)) }
-                    IconButton(onClick = { listing = true }) { Icon(painterResource(IrohacoIcons.History), stringResource(R.string.ask_conversations)) }
+                    if (making && images != null) {
+                        IconButton(onClick = images::clear) { Icon(painterResource(IrohacoIcons.Add), stringResource(R.string.image_new)) }
+                    } else {
+                        IconButton(onClick = viewModel::newConversation) { Icon(painterResource(IrohacoIcons.Add), stringResource(R.string.ask_new_conversation)) }
+                        IconButton(onClick = { listing = true }) { Icon(painterResource(IrohacoIcons.History), stringResource(R.string.ask_conversations)) }
+                    }
                 },
             )
         },
     ) { padding ->
+        if (making && images != null) {
+            ImageContent(images, onOpenSettings, Modifier.padding(padding).fillMaxSize())
+            return@Scaffold
+        }
         if (listing) {
             IrohacoBottomSheet(onDismiss = { listing = false }) {
                 ConversationList(

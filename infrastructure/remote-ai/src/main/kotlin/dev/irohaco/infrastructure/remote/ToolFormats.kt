@@ -15,7 +15,7 @@ import org.json.JSONObject
 
 /** How one API format sends tools and the conversation with them, and reads the calls back (ADR-0034). */
 internal interface ToolFormat {
-    val path: String
+    fun path(model: String): String
 
     fun headers(apiKey: String): Map<String, String>
 
@@ -38,6 +38,7 @@ internal class RemoteToolSession(
         RemoteProtocol.OPENAI_CHAT -> ChatTools
         RemoteProtocol.OPENAI_RESPONSES -> ResponsesTools
         RemoteProtocol.ANTHROPIC_MESSAGES -> AnthropicTools
+        RemoteProtocol.GEMINI_CHAT -> GeminiTools
         else -> throw IllegalArgumentException("$protocol has no tools")
     }
 
@@ -46,7 +47,7 @@ internal class RemoteToolSession(
         if (decision is EgressDecision.Denied) throw EgressDeniedException(decision)
         val body = withParameters(format.body(model, instruction, tools, messages), protocol, parameters)
         return withContext(Dispatchers.IO) {
-            post(baseUrl.trimEnd('/') + format.path, format.headers(apiKey), body, apiKey, timeoutMs) { format.reply(JSONObject(it.readText())) }
+            post(baseUrl.trimEnd('/') + format.path(model), format.headers(apiKey), body, apiKey, timeoutMs) { format.reply(JSONObject(it.readText())) }
         }
     }
 }
@@ -67,7 +68,7 @@ private fun images(results: List<ToolResult>) = results.flatMap { r -> r.images.
 
 /** OpenAI Chat Completions: `tools` of type function; a result is a `tool` message, its images a user message after. */
 internal object ChatTools : ToolFormat {
-    override val path = ChatCompletions.path
+    override fun path(model: String) = ChatCompletions.path(model, stream = false)
 
     override fun headers(apiKey: String) = ChatCompletions.headers(apiKey)
 
@@ -111,7 +112,7 @@ internal object ChatTools : ToolFormat {
 
 /** OpenAI Responses: function tools; the reply's output items go back in as they came, each result as a `function_call_output`. */
 internal object ResponsesTools : ToolFormat {
-    override val path = Responses.path
+    override fun path(model: String) = Responses.path(model, stream = false)
 
     override fun headers(apiKey: String) = Responses.headers(apiKey)
 
@@ -146,7 +147,7 @@ internal object ResponsesTools : ToolFormat {
 
 /** Anthropic Messages: `tools` with an `input_schema`; results are `tool_result` blocks, images inside them. */
 internal object AnthropicTools : ToolFormat {
-    override val path = AnthropicMessages.path
+    override fun path(model: String) = AnthropicMessages.path(model, stream = false)
 
     override fun headers(apiKey: String) = AnthropicMessages.headers(apiKey)
 
@@ -187,4 +188,59 @@ internal object AnthropicTools : ToolFormat {
 
     // Room for the answer after the model's tool calls; the plain answer's 1,024 can cut it short.
     private const val MAX_TOKENS = 4096
+}
+
+/**
+ * Gemini generateContent: `functionDeclarations` with a JSON Schema. The model's content goes back as it came, with its thought
+ * signatures, which Gemini 3 and later require on every call of the turn; each result is a `functionResponse`, its images
+ * inside it as parts it points to (multimodal function responses, Gemini 3 and later).
+ */
+internal object GeminiTools : ToolFormat {
+    override fun path(model: String) = GeminiChat.path(model, stream = false)
+
+    override fun headers(apiKey: String) = GeminiChat.headers(apiKey)
+
+    override fun body(model: String, instruction: String, tools: List<AgentTool>, messages: List<AgentMessage>): JSONObject {
+        val contents = JSONArray()
+        messages.forEach { m ->
+            when (m) {
+                is AgentMessage.Question -> contents.put(GeminiChat.textContent(m.text).put("role", "user"))
+                is AgentMessage.Reply -> contents.put(JSONObject(m.raw))
+                is AgentMessage.Results -> contents.put(JSONObject().put("role", "user").put("parts", JSONArray(m.results.map(::response))))
+            }
+        }
+        val declarations = JSONArray(tools.map { t -> JSONObject().put("name", t.name).put("description", t.description).put("parametersJsonSchema", JSONObject(t.schema)) })
+        return JSONObject()
+            .put("systemInstruction", GeminiChat.textContent(instruction))
+            .put("contents", contents)
+            .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", declarations)))
+    }
+
+    private fun response(result: ToolResult): JSONObject {
+        val images = result.images.map(::Image)
+        val names = images.mapIndexed { i, image -> "${result.callId}-$i." + image.mediaType.substringAfter('/') }
+        val output = JSONObject().put("result", result.text)
+        if (images.isNotEmpty()) output.put("images", JSONArray(names.map { JSONObject().put("\$ref", it) }))
+        val call = JSONObject().put("name", result.name).put("response", output)
+        if (!result.callId.startsWith(UNNUMBERED)) call.put("id", result.callId)
+        if (images.isNotEmpty()) {
+            call.put(
+                "parts",
+                JSONArray(images.mapIndexed { i, image -> JSONObject().put("inlineData", JSONObject().put("displayName", names[i]).put("mimeType", image.mediaType).put("data", image.base64)) }),
+            )
+        }
+        return JSONObject().put("functionResponse", call)
+    }
+
+    override fun reply(response: JSONObject): AgentMessage.Reply {
+        val parts = GeminiChat.parts(response)
+        // A call without an id is answered by its name alone; the place in the reply keeps two such calls apart here.
+        val calls = parts.mapIndexedNotNull { i, part ->
+            part.optJSONObject("functionCall")?.let { c -> ToolCall(c.optString("id").ifEmpty { "$UNNUMBERED$i" }, c.getString("name"), c.optJSONObject("args")?.let(::plain).orEmpty()) }
+        }
+        val content = JSONObject().put("role", "model").put("parts", JSONArray(parts))
+        return AgentMessage.Reply(GeminiChat.text(response), calls, content.toString())
+    }
+
+    private const val UNNUMBERED = "gemini-call-"
 }

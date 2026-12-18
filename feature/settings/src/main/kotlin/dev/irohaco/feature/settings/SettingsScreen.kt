@@ -114,6 +114,7 @@ fun SettingsScreen(
     val indexing by viewModel.indexing.collectAsStateWithLifecycle()
     val optionsLookup by viewModel.optionsLookup.collectAsStateWithLifecycle()
     val modelList by viewModel.modelList.collectAsStateWithLifecycle()
+    val keyIssue by viewModel.keyIssue.collectAsStateWithLifecycle()
     val indexFolders by viewModel.indexFolders.collectAsStateWithLifecycle()
     val indexTarget by viewModel.indexTarget.collectAsStateWithLifecycle()
     val lowCoverageVideos by viewModel.lowCoverageVideos.collectAsStateWithLifecycle()
@@ -132,6 +133,8 @@ fun SettingsScreen(
     val connectionFailed by viewModel.connectionFailed.collectAsStateWithLifecycle()
     val remoteEmbeddingModels by viewModel.remoteEmbeddingModels.collectAsStateWithLifecycle()
     val embeddingModel by viewModel.embeddingModel.collectAsStateWithLifecycle()
+    val remoteImageModels by viewModel.remoteImageModels.collectAsStateWithLifecycle()
+    val imageModel by viewModel.imageModel.collectAsStateWithLifecycle()
     val pendingSend by viewModel.pendingSend.collectAsStateWithLifecycle()
     val exportTarget by viewModel.exportTarget.collectAsStateWithLifecycle()
     val exportState by viewModel.exportState.collectAsStateWithLifecycle()
@@ -205,6 +208,9 @@ fun SettingsScreen(
                 remoteEmbeddingModels = remoteEmbeddingModels,
                 embeddingModel = embeddingModel,
                 onSelectEmbeddingModel = viewModel::selectEmbeddingModel,
+                remoteImageModels = remoteImageModels,
+                imageModel = imageModel,
+                onSelectImageModel = viewModel::selectImageModel,
                 connections = remoteConnections,
                 modelTest = modelTest,
                 onAddRemote = viewModel::addRemoteModel,
@@ -219,6 +225,9 @@ fun SettingsScreen(
                 modelList = modelList,
                 onListModels = viewModel::listModels,
                 onDismissModelList = viewModel::dismissModelList,
+                keyIssue = keyIssue,
+                onIssueKey = viewModel::issueKey,
+                onKeyIssueSeen = viewModel::keyIssueSeen,
             )
         },
         display = { DisplaySettings(themeColor, contrast, viewModel::select, viewModel::selectContrast, locationPin, viewModel::setLocationPin) },

@@ -64,6 +64,7 @@ import dev.irohaco.core.application.RemoteEmbedding
 import dev.irohaco.core.contracts.GenerationParameter
 import android.text.format.Formatter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import dev.irohaco.core.contracts.ListedModel
 import dev.irohaco.core.contracts.ModelArtifact
 import dev.irohaco.core.contracts.ModelInstallState
@@ -141,6 +142,9 @@ internal fun AddRemoteModelScreen(
     onList: (connectionId: String?, NewConnection?, endpoint: String?) -> Unit,
     onAdd: (connectionId: String?, NewConnection?, modelId: String, name: String) -> Unit,
     onDismiss: () -> Unit,
+    keyIssue: SettingsViewModel.KeyIssue? = null,
+    onIssueKey: () -> Unit = {},
+    onKeyIssueSeen: () -> Unit = {},
 ) {
     var step by rememberSaveable { mutableIntStateOf(0) }
     var chosen by rememberSaveable { mutableStateOf(connections.firstOrNull()?.id) }
@@ -156,7 +160,17 @@ internal fun AddRemoteModelScreen(
     val running = test is SettingsViewModel.ModelTest.Running
     val added = test is SettingsViewModel.ModelTest.Added
     val kind = ManageEgress.urlKind(url)
-    val connectionReady = chosen != null || key.isNotBlank() && (kind == UrlKind.HTTPS || kind == UrlKind.PLAIN_HTTP && plainAccepted)
+    val connectionReady = chosen != null || ManageEgress.fits(protocol, url, key, plainAccepted)
+    val uriHandler = LocalUriHandler.current
+    // The sign-in page opens in the browser, and the key it issues fills the field when the browser comes back.
+    LaunchedEffect(keyIssue) {
+        when (keyIssue) {
+            is SettingsViewModel.KeyIssue.Page -> runCatching { uriHandler.openUri(keyIssue.url) }
+            is SettingsViewModel.KeyIssue.Issued -> key = keyIssue.key
+            else -> return@LaunchedEffect
+        }
+        onKeyIssueSeen()
+    }
     val newConnection = { if (chosen == null) NewConnection(protocol, url, key, service) else null }
     val load = { onList(chosen, newConnection(), endpoint.takeIf { it.isNotBlank() }) }
     // The candidates are read as the model step opens, so the user picks rather than types.
@@ -169,7 +183,13 @@ internal fun AddRemoteModelScreen(
         }
     }
     FullScreenPage(
-        title = stringResource(if (role == RemoteRole.ANSWER) R.string.settings_ai_add_remote_answer else R.string.settings_ai_add_remote_index),
+        title = stringResource(
+            when (role) {
+                RemoteRole.ANSWER -> R.string.settings_ai_add_remote_answer
+                RemoteRole.INDEX -> R.string.settings_ai_add_remote_index
+                RemoteRole.IMAGE -> R.string.settings_ai_add_remote_image
+            },
+        ),
         onBack = back,
         closes = step == 0 || added,
         bottom = {
@@ -229,15 +249,23 @@ internal fun AddRemoteModelScreen(
                             modifier = Modifier.toggleable(plainAccepted, role = Role.Checkbox) { plainAccepted = it },
                         ) { Text(stringResource(R.string.settings_remote_http_accept)) }
                     }
-                    OutlinedTextField(
-                        value = key,
-                        onValueChange = { key = it },
-                        label = { Text(stringResource(R.string.settings_remote_key)) },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    if (protocol.needsKey) {
+                        OutlinedTextField(
+                            value = key,
+                            onValueChange = { key = it },
+                            label = { Text(stringResource(R.string.settings_remote_key)) },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        Text(stringResource(R.string.settings_remote_agent_hint), style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (protocol in OPENROUTER_FORMATS) {
+                        OutlinedButton(onClick = { url = OPENROUTER_URL; onIssueKey() }) { Text(stringResource(R.string.settings_remote_openrouter_sign_in)) }
+                        if (keyIssue == SettingsViewModel.KeyIssue.Failed) Text(stringResource(R.string.settings_remote_openrouter_failed), color = MaterialTheme.colorScheme.error)
+                    }
                     OutlinedTextField(
                         value = service,
                         onValueChange = { service = it },
@@ -292,7 +320,13 @@ internal fun AddRemoteModelScreen(
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 ) { Text(modelId) }
                 Text(
-                    stringResource(if (role == RemoteRole.ANSWER) R.string.settings_ai_remote_sends_answer else R.string.settings_ai_remote_sends_index) +
+                    stringResource(
+                        when (role) {
+                            RemoteRole.ANSWER -> R.string.settings_ai_remote_sends_answer
+                            RemoteRole.INDEX -> R.string.settings_ai_remote_sends_index
+                            RemoteRole.IMAGE -> R.string.settings_ai_remote_sends_image
+                        },
+                    ) +
                         " " + stringResource(R.string.settings_remote_billing),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -307,7 +341,13 @@ internal fun AddRemoteModelScreen(
                         if (test.usable) {
                             stringResource(R.string.settings_ai_remote_ready)
                         } else {
-                            stringResource(if (role == RemoteRole.ANSWER) R.string.settings_remote_model_cannot_answer else R.string.settings_remote_model_cannot_index)
+                            stringResource(
+                                when (role) {
+                                    RemoteRole.ANSWER -> R.string.settings_remote_model_cannot_answer
+                                    RemoteRole.INDEX -> R.string.settings_remote_model_cannot_index
+                                    RemoteRole.IMAGE -> R.string.settings_remote_model_cannot_image
+                                },
+                            )
                         },
                         style = MaterialTheme.typography.titleMedium,
                     )
@@ -421,12 +461,12 @@ private fun ColumnScope.RemoteModelBody(
         Text(stringResource(R.string.settings_remote_parameters_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val options = (lookup as? SettingsViewModel.OptionsLookup.Found)?.options
         parameters.forEach { parameter ->
-            val effort = parameter.path.endsWith("effort")
+            val effort = parameter.effort
             val choices = if (effort) options?.efforts ?: parameter.values else parameter.values
             val hint = when {
                 effort && options?.efforts != null -> stringResource(R.string.settings_remote_parameters_listed, options.efforts!!.joinToString(", "))
                 parameter.path == "thinking.budget_tokens" && options?.minBudget != null -> stringResource(R.string.settings_remote_parameters_min, options.minBudget!!)
-                parameter.path.startsWith("max_") && options?.maxOutput != null -> stringResource(R.string.settings_remote_parameters_max, options.maxOutput!!)
+                (parameter.path.startsWith("max_") || parameter.path.endsWith("maxOutputTokens")) && options?.maxOutput != null -> stringResource(R.string.settings_remote_parameters_max, options.maxOutput!!)
                 parameter.path == "max_tokens" -> stringResource(R.string.settings_remote_parameters_default, 1024)
                 else -> null
             }
@@ -516,3 +556,7 @@ private fun RemoteModelScreenPreview() {
         }
     }
 }
+
+/** The formats OpenRouter answers in, whose key its sign-in can issue. */
+private val OPENROUTER_FORMATS = setOf(RemoteProtocol.OPENAI_CHAT, RemoteProtocol.OPENAI_RESPONSES, RemoteProtocol.OPENROUTER_IMAGES)
+private const val OPENROUTER_URL = "https://openrouter.ai/api/v1"

@@ -16,7 +16,7 @@ internal class Image(val bytes: ByteArray) {
 
 /** How one API format asks and answers (ARCHITECTURE §9.1); one per format, as ADR-0032 decides. */
 internal interface GenerationFormat {
-    val path: String
+    fun path(model: String, stream: Boolean): String
 
     fun headers(apiKey: String): Map<String, String>
 
@@ -31,7 +31,7 @@ internal interface GenerationFormat {
 
 /** OpenAI Chat Completions: `POST /chat/completions`, deltas in `choices[0].delta.content`. */
 internal object ChatCompletions : GenerationFormat {
-    override val path = "/chat/completions"
+    override fun path(model: String, stream: Boolean) = "/chat/completions"
 
     override fun headers(apiKey: String) = mapOf("Authorization" to "Bearer $apiKey")
 
@@ -54,7 +54,6 @@ internal object ChatCompletions : GenerationFormat {
         )
 
     override fun delta(event: String?, data: String): String? {
-        if (data == "[DONE]") return null
         return JSONObject(data).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta")?.optStringOrNull("content")
     }
 
@@ -64,7 +63,7 @@ internal object ChatCompletions : GenerationFormat {
 
 /** OpenAI Responses: `POST /responses`, deltas in `response.output_text.delta` events. */
 internal object Responses : GenerationFormat {
-    override val path = "/responses"
+    override fun path(model: String, stream: Boolean) = "/responses"
 
     override fun headers(apiKey: String) = mapOf("Authorization" to "Bearer $apiKey")
 
@@ -101,7 +100,7 @@ internal object Responses : GenerationFormat {
 
 /** Anthropic Messages: `POST /messages`, deltas in `content_block_delta` events. */
 internal object AnthropicMessages : GenerationFormat {
-    override val path = "/messages"
+    override fun path(model: String, stream: Boolean) = "/messages"
 
     override fun headers(apiKey: String) = mapOf("x-api-key" to apiKey, "anthropic-version" to VERSION)
 
@@ -143,6 +142,35 @@ internal object AnthropicMessages : GenerationFormat {
 }
 
 /**
+ * Gemini generateContent: `POST /models/{model}:generateContent`, or `:streamGenerateContent?alt=sse` when streamed, each
+ * event a whole response with the next piece of text. The text is in `candidates[0].content.parts[].text`, thoughts left out.
+ */
+internal object GeminiChat : GenerationFormat {
+    override fun path(model: String, stream: Boolean) =
+        "/models/${model.removePrefix("models/")}:" + if (stream) "streamGenerateContent?alt=sse" else "generateContent"
+
+    override fun headers(apiKey: String) = mapOf("x-goog-api-key" to apiKey)
+
+    override fun body(model: String, instruction: String, images: List<Image>, question: String, stream: Boolean): JSONObject = JSONObject()
+        .put("systemInstruction", textContent(instruction))
+        .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray(images.map(::inlineData) + JSONObject().put("text", question)))))
+
+    override fun delta(event: String?, data: String): String? = text(JSONObject(data)).ifEmpty { null }
+
+    override fun text(response: JSONObject): String = parts(response).filterNot { it.optBoolean("thought") }.joinToString("") { it.optString("text") }
+
+    /** The parts of the first candidate; none when the answer was blocked. */
+    fun parts(response: JSONObject): List<JSONObject> {
+        val parts = response.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts") ?: return emptyList()
+        return (0 until parts.length()).mapNotNull(parts::optJSONObject)
+    }
+
+    fun textContent(text: String): JSONObject = JSONObject().put("parts", JSONArray().put(JSONObject().put("text", text)))
+
+    private fun inlineData(image: Image) = JSONObject().put("inlineData", JSONObject().put("mimeType", image.mediaType).put("data", image.base64))
+}
+
+/**
  * Puts the user's [values] into a request [body]; only the paths [protocol] defines go in, so the question,
  * the photos and the model are never changed. A number that does not read as one is left out.
  */
@@ -152,16 +180,27 @@ internal fun withParameters(body: JSONObject, protocol: RemoteProtocol, values: 
         val parameter = defined[path] ?: return@forEach
         val keys = path.split('.')
         val parent = keys.dropLast(1).fold(body) { obj, key -> obj.optJSONObject(key) ?: JSONObject().also { obj.put(key, it) } }
-        parent.put(keys.last(), if (parameter.number) value.trim().toLongOrNull() ?: return@forEach else value.trim())
+        parent.put(
+            keys.last(),
+            when {
+                parameter.number -> value.trim().toLongOrNull() ?: return@forEach
+                parameter.flag -> value.trim().toBooleanStrictOrNull() ?: return@forEach
+                else -> value.trim()
+            },
+        )
     }
     return body
 }
 
-/** Reads Server-Sent Events: an `event:` line names the next `data:`; a blank line ends one event. */
+/**
+ * Reads Server-Sent Events: an `event:` line names the next `data:`; a blank line ends one event. The `[DONE]` that
+ * Chat Completions, and OpenRouter on every format, send last is not an event.
+ */
 internal fun readEvents(reader: BufferedReader, onEvent: (event: String?, data: String) -> Unit) {
     var event: String? = null
     val data = StringBuilder()
-    fun flush(): Pair<String?, String>? = if (data.isEmpty()) null else (event to data.toString()).also { event = null; data.clear() }
+    fun flush(): Pair<String?, String>? =
+        if (data.isEmpty()) null else (event to data.toString()).also { event = null; data.clear() }.takeIf { it.second != "[DONE]" }
     while (true) {
         val line = reader.readLine() ?: break
         when {

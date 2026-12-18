@@ -270,7 +270,7 @@ internal fun AskContent(
 
 /** The user's question, on the right in its own color. */
 @Composable
-private fun QuestionBubble(text: String, modifier: Modifier = Modifier) {
+internal fun QuestionBubble(text: String, modifier: Modifier = Modifier) {
     Surface(
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -283,7 +283,7 @@ private fun QuestionBubble(text: String, modifier: Modifier = Modifier) {
 
 /** The AI's reply, on the left beside its mark. */
 @Composable
-private fun Reply(content: @Composable ColumnScope.() -> Unit) {
+internal fun Reply(content: @Composable ColumnScope.() -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.s)) {
         Surface(color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer, shape = CircleShape, modifier = Modifier.size(32.dp)) {
             Box(contentAlignment = Alignment.Center) { Icon(painterResource(IrohacoIcons.SmartToy), contentDescription = null, modifier = Modifier.size(18.dp)) }

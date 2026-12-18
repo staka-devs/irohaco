@@ -49,6 +49,38 @@ class ToolFormatsTest {
     }
 
     @Test
+    fun `gemini sends the model's parts back with their signatures and each result as a functionResponse with its images`() {
+        val reply = GeminiTools.reply(
+            JSONObject("""{"candidates": [{"content": {"role": "model", "parts": [{"functionCall": {"id": "g1", "name": "search_media", "args": {"words": "beach"}}, "thoughtSignature": "sig-A"}]}}]}"""),
+        )
+        assertEquals(listOf(ToolCall("g1", "search_media", mapOf("words" to "beach"))), reply.calls)
+
+        val body = GeminiTools.body("m", "sys", tools, conversation(reply))
+        assertEquals("sys", body.getJSONObject("systemInstruction").getJSONArray("parts").getJSONObject(0).getString("text"))
+        val contents = body.getJSONArray("contents")
+        assertEquals(listOf("user", "model", "user"), (0 until contents.length()).map { contents.getJSONObject(it).getString("role") })
+        assertEquals("sig-A", contents.getJSONObject(1).getJSONArray("parts").getJSONObject(0).getString("thoughtSignature"))
+        val response = contents.getJSONObject(2).getJSONArray("parts").getJSONObject(0).getJSONObject("functionResponse")
+        assertEquals("g1", response.getString("id"))
+        assertEquals("search_media", response.getString("name"))
+        assertEquals("1 match", response.getJSONObject("response").getString("result"))
+        val image = response.getJSONArray("parts").getJSONObject(0).getJSONObject("inlineData")
+        assertEquals(response.getJSONObject("response").getJSONArray("images").getJSONObject(0).getString("\$ref"), image.getString("displayName"))
+        assertEquals("image/png", image.getString("mimeType"))
+        val declaration = body.getJSONArray("tools").getJSONObject(0).getJSONArray("functionDeclarations").getJSONObject(0)
+        assertEquals("object", declaration.getJSONObject("parametersJsonSchema").getString("type"))
+    }
+
+    @Test
+    fun `a gemini call without an id is answered by its name alone`() {
+        val reply = GeminiTools.reply(JSONObject("""{"candidates": [{"content": {"parts": [{"functionCall": {"name": "search_media", "args": {}}}]}}]}"""))
+        val response = GeminiTools.body("m", "sys", tools, conversation(reply))
+            .getJSONArray("contents").getJSONObject(2).getJSONArray("parts").getJSONObject(0).getJSONObject("functionResponse")
+        assertEquals(false, response.has("id"))
+        assertEquals("search_media", response.getString("name"))
+    }
+
+    @Test
     fun `responses reads function_call items and sends them back with a function_call_output`() {
         val reply = ResponsesTools.reply(JSONObject("""{"output": [{"type": "reasoning", "id": "r1", "summary": []}, {"type": "function_call", "id": "fc1", "call_id": "call1", "name": "search_media", "arguments": "{}"}]}"""))
         assertEquals(listOf(ToolCall("call1", "search_media", emptyMap())), reply.calls)

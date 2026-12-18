@@ -187,6 +187,7 @@ internal fun capabilitiesText(capabilities: Set<ModelCapability>) = listOfNotNul
     stringResource(R.string.settings_remote_cap_streaming).takeIf { ModelCapability.STREAMING in capabilities },
     stringResource(R.string.settings_remote_cap_tools).takeIf { ModelCapability.TOOLS in capabilities },
     stringResource(R.string.settings_remote_cap_embedding).takeIf { ModelCapability.OUTPUT_EMBEDDING in capabilities },
+    stringResource(R.string.settings_remote_cap_makes_images).takeIf { ModelCapability.OUTPUT_IMAGE in capabilities },
 ).ifEmpty { listOf(stringResource(R.string.settings_remote_cap_text_only)) }.joinToString(" · ")
 
 /** The format, URL and key of a new connection; plain http is added only once the user accepts it is unencrypted (PRD §10). */
@@ -230,21 +231,25 @@ private fun AddConnectionDialog(onDismiss: () -> Unit, onAdd: (RemoteProtocol, S
                         modifier = Modifier.toggleable(plainAccepted, role = Role.Checkbox) { plainAccepted = it },
                     ) { Text(stringResource(R.string.settings_remote_http_accept)) }
                 }
-                OutlinedTextField(
-                    value = key,
-                    onValueChange = { key = it },
-                    label = { Text(stringResource(R.string.settings_remote_key)) },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (protocol.needsKey) {
+                    OutlinedTextField(
+                        value = key,
+                        onValueChange = { key = it },
+                        label = { Text(stringResource(R.string.settings_remote_key)) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    Text(stringResource(R.string.settings_remote_agent_hint), style = MaterialTheme.typography.bodySmall)
+                }
                 Text(stringResource(R.string.settings_remote_billing), style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = {
             TextButton(
-                enabled = key.isNotBlank() && (kind == UrlKind.HTTPS || kind == UrlKind.PLAIN_HTTP && plainAccepted),
+                enabled = ManageEgress.fits(protocol, url, key, plainAccepted),
                 onClick = { onAdd(protocol, url, key) },
             ) { Text(stringResource(R.string.settings_remote_add_confirm)) }
         },
@@ -257,6 +262,8 @@ private val TASK_LABELS = mapOf(
     TaskType.IMAGE_INDEX to R.string.settings_remote_task_image_index,
     TaskType.VIDEO_INDEX to R.string.settings_remote_task_video_index,
     TaskType.RAG to R.string.settings_remote_task_rag,
+    TaskType.IMAGE_GENERATE to R.string.settings_remote_task_image_generate,
+    TaskType.IMAGE_EDIT to R.string.settings_remote_task_image_edit,
 )
 
 

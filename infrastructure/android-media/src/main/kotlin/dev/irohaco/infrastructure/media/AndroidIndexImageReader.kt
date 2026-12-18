@@ -14,13 +14,13 @@ import java.io.FileNotFoundException
 import java.io.IOException
 
 /**
- * Hands the model a 768 px copy re-encoded as JPEG (ImageSpaces.LOCAL's preprocessing): MediaStore's
- * small copy for images, and for videos the key frame nearest the asked time.
+ * Hands the model a copy at most [sidePx] on a side, re-encoded as JPEG so no metadata goes with it: 768 px is
+ * ImageSpaces.LOCAL's preprocessing. MediaStore's small copy for images, and for videos the key frame nearest the asked time.
  */
-class AndroidIndexImageReader(private val context: Context) : IndexImageReader {
+class AndroidIndexImageReader(private val context: Context, private val sidePx: Int = SIDE_PX) : IndexImageReader {
     override suspend fun read(contentUri: String): ByteArray = withContext(Dispatchers.IO) {
         val bitmap = try {
-            context.contentResolver.loadThumbnail(Uri.parse(contentUri), Size(SIDE_PX, SIDE_PX), null)
+            context.contentResolver.loadThumbnail(Uri.parse(contentUri), Size(sidePx, sidePx), null)
         } catch (e: FileNotFoundException) {
             throw IndexItemSkipped("$contentUri is gone")
         }
@@ -33,7 +33,7 @@ class AndroidIndexImageReader(private val context: Context) : IndexImageReader {
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(context, Uri.parse(contentUri))
-            val frame = retriever.getScaledFrameAtTime(timestampMs * 1_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, SIDE_PX, SIDE_PX)
+            val frame = retriever.getScaledFrameAtTime(timestampMs * 1_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, sidePx, sidePx)
                 ?: throw IOException("No frame at $timestampMs ms in $contentUri")
             jpeg(frame)
         } finally {

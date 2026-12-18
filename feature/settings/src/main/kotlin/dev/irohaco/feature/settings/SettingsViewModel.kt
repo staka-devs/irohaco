@@ -13,10 +13,12 @@ import dev.irohaco.core.application.ManageModels
 import dev.irohaco.core.application.PlanMediaIndex
 import dev.irohaco.core.application.RemoteAnswering
 import dev.irohaco.core.application.RemoteEmbedding
+import dev.irohaco.core.application.MakeImages
 import dev.irohaco.core.application.ThemeColorSettings
 import dev.irohaco.core.contracts.AiBackend
 import dev.irohaco.core.contracts.BackupUnreadableException
 import dev.irohaco.core.contracts.EgressGrant
+import dev.irohaco.core.contracts.KeySignIn
 import dev.irohaco.core.contracts.EmbeddingModelSettings
 import dev.irohaco.core.contracts.EmbeddingSpace
 import dev.irohaco.core.contracts.FolderRef
@@ -85,6 +87,10 @@ class SettingsViewModel(
     private val restoreBackup: RestoreBackup? = null,
     /** The colors and pictures the user gave the models' marks. */
     private val marks: ModelMarks? = null,
+    /** The remote models that make images, and the one in use. */
+    private val images: MakeImages? = null,
+    /** OpenRouter's sign-in, which issues an API key in place of one the user copies. */
+    private val keySignIn: KeySignIn? = null,
     /** Runs a job in the foreground service, so it carries on after the user leaves this screen. */
     private val runIndexJob: (String) -> Unit = {},
 ) : ViewModel() {
@@ -334,6 +340,20 @@ class SettingsViewModel(
         }
     }
 
+    /** Remote models whose connection test made the sample picture. */
+    val remoteImageModels: StateFlow<List<RemoteModel>> =
+        (images?.models ?: flowOf(emptyList())).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** The model that makes images: the picked one while registered, else the first; null without any. */
+    val imageModel: StateFlow<String?> = (images?.chosen ?: flowOf(null)).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun selectImageModel(id: String) {
+        viewModelScope.launch {
+            grantFor(RemoteRole.IMAGE, id)
+            images?.choose(id)
+        }
+    }
+
     /** Picking a remote model is the consent to send it what its job needs (ADR-0032); a model on the device needs none. */
     private suspend fun grantFor(role: RemoteRole, profileId: String) {
         val manage = egress ?: return
@@ -357,11 +377,13 @@ class SettingsViewModel(
                 val usable = when (role) {
                     RemoteRole.ANSWER -> capabilities.containsAll(RemoteAnswering.NEEDED)
                     RemoteRole.INDEX -> RemoteEmbedding.usable(model)
+                    RemoteRole.IMAGE -> ModelCapability.OUTPUT_IMAGE in capabilities
                 }
                 if (usable) {
                     when (role) {
                         RemoteRole.ANSWER -> selectAnswerModel(model.profileId)
                         RemoteRole.INDEX -> selectEmbeddingModel(model.profileId)
+                        RemoteRole.IMAGE -> selectImageModel(model.profileId)
                     }
                 }
                 ModelTest.Added(capabilities, usable)
@@ -640,6 +662,36 @@ class SettingsViewModel(
         _modelList.value = null
     }
 
+    /** Where the sign-in that issues a key stands: its page to open, the key, or a failure; null when none is under way. */
+    sealed interface KeyIssue {
+        data class Page(val url: String) : KeyIssue
+
+        class Issued(val key: String) : KeyIssue
+
+        data object Failed : KeyIssue
+    }
+
+    private val _keyIssue = MutableStateFlow<KeyIssue?>(null)
+    val keyIssue: StateFlow<KeyIssue?> = _keyIssue
+
+    fun issueKey() {
+        val signIn = keySignIn ?: return
+        viewModelScope.launch {
+            _keyIssue.value = try {
+                KeyIssue.Issued(signIn.signIn { _keyIssue.value = KeyIssue.Page(it) })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                KeyIssue.Failed
+            }
+        }
+    }
+
+    /** The page was opened or the key taken, so the screen does not act on it again. */
+    fun keyIssueSeen() {
+        _keyIssue.value = null
+    }
+
     fun selectShareLocationPolicy(policy: ShareLocationPolicy) {
         viewModelScope.launch { sharing?.setShareLocationPolicy(policy) }
     }
@@ -647,16 +699,21 @@ class SettingsViewModel(
 
 private val LIVE = setOf(SpaceState.BUILDING, SpaceState.VERIFYING, SpaceState.READY)
 
-/** Whether a listed model can do [this] job: answering needs a chat model that is not known to be blind, indexing a vector model. */
+/**
+ * Whether a listed model can do [this] job: answering needs a chat model that is not known to be blind, indexing a vector
+ * model; an image format's list holds its image models, which lists call chat models or other kinds.
+ */
 internal fun RemoteRole.lists(model: ListedModel): Boolean = when (this) {
     RemoteRole.ANSWER -> model.kind != ModelKind.EMBEDDING && model.kind != ModelKind.OTHER && model.readsImages != false
     RemoteRole.INDEX -> model.kind == ModelKind.EMBEDDING || model.kind == null
+    RemoteRole.IMAGE -> model.kind != ModelKind.EMBEDDING
 }
 
 /** What a remote model is added for; each job sends its own kinds of content (ManageEgress.offered). */
 enum class RemoteRole(val tasks: List<TaskType>) {
     ANSWER(listOf(TaskType.RAG)),
     INDEX(listOf(TaskType.IMAGE_INDEX, TaskType.VIDEO_INDEX, TaskType.SEARCH_QUERY)),
+    IMAGE(listOf(TaskType.IMAGE_GENERATE, TaskType.IMAGE_EDIT)),
 }
 
 /** A connection typed in while adding a model; the key goes straight to the Keystore. */

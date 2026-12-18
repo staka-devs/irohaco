@@ -261,7 +261,7 @@ CREATE TABLE location_evidence_support (
 -- table: provider_connections
 CREATE TABLE provider_connections (
   connection_id TEXT NOT NULL PRIMARY KEY,
-  protocol TEXT NOT NULL CHECK(protocol IN ('LOCAL_LITERT','OPENAI_CHAT','OPENAI_RESPONSES','ANTHROPIC_MESSAGES','OPENAI_EMBEDDINGS','GEMINI_EMBED_CONTENT')),
+  protocol TEXT NOT NULL CHECK(protocol IN ('LOCAL_LITERT','OPENAI_CHAT','OPENAI_RESPONSES','ANTHROPIC_MESSAGES','GEMINI_CHAT','OPENAI_EMBEDDINGS','GEMINI_EMBED_CONTENT','OPENAI_IMAGES','OPENROUTER_IMAGES','GEMINI_GENERATE_CONTENT','ACP')),
   base_url TEXT,
   credential_ref TEXT
 );
@@ -420,7 +420,7 @@ CREATE INDEX ix_job_items_state ON indexing_job_items(job_id,state);
 -- table: egress_grants
 CREATE TABLE egress_grants (
   connection_id TEXT NOT NULL REFERENCES provider_connections(connection_id) ON DELETE RESTRICT,
-  task_code TEXT NOT NULL CHECK(task_code IN ('SEARCH_QUERY','IMAGE_INDEX','VIDEO_INDEX','CAPTION','RAG','OCR_ASSIST')),
+  task_code TEXT NOT NULL CHECK(task_code IN ('SEARCH_QUERY','IMAGE_INDEX','VIDEO_INDEX','CAPTION','RAG','OCR_ASSIST','IMAGE_GENERATE','IMAGE_EDIT')),
   payload_type TEXT NOT NULL CHECK(payload_type IN ('QUERY_TEXT','IMAGE_PIXELS','VIDEO_FRAMES','VIDEO_BYTES','OCR_TEXT','USER_ANNOTATIONS','GPS_EXIF','PLACE_NAME')),
   granted_at INTEGER NOT NULL,
   PRIMARY KEY(connection_id,task_code,payload_type)
@@ -428,7 +428,7 @@ CREATE TABLE egress_grants (
 
 -- table: task_model_assignments
 CREATE TABLE task_model_assignments (
-  task_code TEXT NOT NULL PRIMARY KEY CHECK(task_code IN ('SEARCH_QUERY','IMAGE_INDEX','VIDEO_INDEX','CAPTION','RAG','OCR_ASSIST')),
+  task_code TEXT NOT NULL PRIMARY KEY CHECK(task_code IN ('SEARCH_QUERY','IMAGE_INDEX','VIDEO_INDEX','CAPTION','RAG','OCR_ASSIST','IMAGE_GENERATE','IMAGE_EDIT')),
   model_profile_id TEXT NOT NULL REFERENCES model_profiles(model_profile_id) ON DELETE RESTRICT
 );
 
