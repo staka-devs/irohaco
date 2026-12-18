@@ -51,6 +51,10 @@ import dev.irohaco.feature.timeline.R
 import dev.irohaco.feature.timeline.viewer.AskContent
 import dev.irohaco.feature.timeline.viewer.AskTurn
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
+import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.flowOf
@@ -70,6 +74,10 @@ class AskViewModel(
     private val _turns = MutableStateFlow<List<AskTurn>>(emptyList())
     val turns: StateFlow<List<AskTurn>> = _turns.asStateFlow()
     private var asking: Job? = null
+    private val _maps = Channel<Pair<Long, Long>>(Channel.CONFLATED)
+
+    /** The periods the model opened the map of (show_map), each opened once its answer is written. */
+    val maps: Flow<Pair<Long, Long>> = _maps.receiveAsFlow()
 
     private val _conversation = MutableStateFlow<String?>(null)
 
@@ -164,6 +172,7 @@ class AskViewModel(
             _turns.update { it.dropLast(1) + it.last().copy(read = reading.read, answering = true) }
             val answer = chat.answer(question, reading.read, earlier) { so -> _turns.update { it.dropLast(1) + it.last().copy(partial = so.text, thought = so.thought, steps = so.steps) } }
             _turns.update { it.dropLast(1) + it.last().copy(answer = answer, partial = "", thought = "", steps = emptyList(), tookMs = now() - started) }
+            (answer as? AskResult.Answered)?.map?.let { _maps.trySend(it) }
             keep(_turns.value.last())
         }
     }
@@ -171,7 +180,7 @@ class AskViewModel(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AskScreen(viewModel: AskViewModel, onOpen: (SearchHit) -> Unit, onOpenSettings: () -> Unit, onBack: (() -> Unit)? = null, onShowPhotos: ((ReadQuery) -> Unit)? = null) {
+fun AskScreen(viewModel: AskViewModel, onOpen: (SearchHit) -> Unit, onOpenSettings: () -> Unit, onBack: (() -> Unit)? = null, onShowPhotos: ((ReadQuery) -> Unit)? = null, onShowMap: ((fromMs: Long, untilMs: Long) -> Unit)? = null) {
     val turns by viewModel.turns.collectAsStateWithLifecycle()
     val models by viewModel.models.collectAsStateWithLifecycle()
     val conversations by viewModel.conversations.collectAsStateWithLifecycle()
@@ -179,6 +188,8 @@ fun AskScreen(viewModel: AskViewModel, onOpen: (SearchHit) -> Unit, onOpenSettin
     val load by viewModel.load.collectAsStateWithLifecycle()
     var listing by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(viewModel) { viewModel.warmUp() }
+    val showMap by rememberUpdatedState(onShowMap)
+    LaunchedEffect(viewModel) { viewModel.maps.collect { (from, until) -> showMap?.invoke(from, until) } }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -222,6 +233,7 @@ fun AskScreen(viewModel: AskViewModel, onOpen: (SearchHit) -> Unit, onOpenSettin
             onRetryLoad = viewModel::warmUp,
             onStop = viewModel::stop,
             onShowPhotos = onShowPhotos,
+            onShowMap = onShowMap,
             // The model in use sits over the field, by the thumb, as in the sheet.
             models = models,
             onChoose = viewModel::choose,

@@ -90,7 +90,7 @@ class AskWithToolsTest {
         override suspend fun createAlbum(title: String) = ""
         override suspend fun addToAlbum(albumId: String, assetIds: List<String>) = Unit
     }
-    private val search = SearchMedia(SearchByMeaning(vectors, embedText = { floatArrayOf(1f) }, modelDigest = "d"), SearchText(texts), { ids, _ -> catalog.filter { it.assetId in ids } }, { it })
+    private val search = SearchMedia(SearchByMeaning(vectors, embedText = { floatArrayOf(1f) }, modelDigest = "d"), SearchText(texts), { ids, _, _ -> catalog.filter { it.assetId in ids } }, { it })
     private val timeline = object : TimelineReader {
         override suspend fun count(query: TimelineQuery) = page(query, 0, Int.MAX_VALUE).size
         override suspend fun page(query: TimelineQuery, offset: Int, limit: Int) =
@@ -115,7 +115,11 @@ class AskWithToolsTest {
         override suspend fun read(contentUri: String) = contentUri.toByteArray()
         override suspend fun readFrame(contentUri: String, timestampMs: Long) = contentUri.toByteArray()
     }
-    private fun tools() = LibraryTools(search, timeline, places, images, zone = ZoneOffset.UTC, collections = collections, text = texts)
+    private fun tools() = LibraryTools(
+        search, timeline, places, images, zone = ZoneOffset.UTC, collections = collections, text = texts,
+        codes = { listOf("https://example.com/menu") },
+        now = { ZonedDateTime.of(2026, 12, 15, 9, 0, 0, 0, ZoneOffset.UTC) },
+    )
 
     private val claude = RemoteModel("claude", "anthropic", "claude-x", "Claude", RemoteAnswering.NEEDED + ModelCapability.TOOLS)
 
@@ -123,6 +127,7 @@ class AskWithToolsTest {
     private var script: (Int) -> AgentMessage.Reply = { AgentMessage.Reply("ANSWER: no idea\nKNOWN: no", emptyList(), "[]") }
     private val seen = mutableListOf<List<AgentMessage>>()
     private val sentWith = mutableListOf<Set<EgressPayload>>()
+    private val instructions = mutableListOf<String>()
     private var memosAllowed = true
 
     private val policy = object : EgressPolicy {
@@ -136,6 +141,7 @@ class AskWithToolsTest {
         override fun openTools(connection: RemoteConnection, apiKey: String, model: RemoteModel, authorize: suspend () -> EgressDecision) = object : ToolSession {
             override suspend fun step(instruction: String, tools: List<AgentTool>, messages: List<AgentMessage>): AgentMessage.Reply {
                 check(authorize() == EgressDecision.Allowed)
+                instructions += instruction
                 seen += messages.toList()
                 return script(seen.size)
             }
@@ -171,7 +177,7 @@ class AskWithToolsTest {
         override fun close() = Unit
     }
 
-    private fun TestScope.library(picked: String? = "claude", onDevice: Boolean = false, tools: Boolean = true) = AskLibrary(
+    private fun TestScope.library(picked: String? = "claude", onDevice: Boolean = false, tools: Boolean = true, language: java.util.Locale = java.util.Locale.ENGLISH) = AskLibrary(
         installed = { id -> "path".takeIf { onDevice && id == "g" } },
         settings = object : AnswerModelSettings {
             override val answerModel = MutableStateFlow(picked)
@@ -184,6 +190,8 @@ class AskWithToolsTest {
         scope = backgroundScope,
         backend = { AiBackend.CPU },
         remote = remote,
+        now = { ZonedDateTime.of(2026, 12, 15, 9, 0, 0, 0, ZoneOffset.UTC) },
+        language = { language },
     )
 
     private fun call(n: Int, name: String, vararg args: Pair<String, Any?>) = ToolCall("c$n", name, mapOf(*args))
@@ -222,6 +230,10 @@ class AskWithToolsTest {
         assertEquals(listOf("cake" to Basis.USER_STATED), answer.citations.map { it.hit.item.assetId to it.basis })
         assertEquals(listOf(LibraryTools.SEARCH, LibraryTools.LOOK), answer.steps.map { it.tool })
         assertEquals("Claude", answer.remoteModel)
+        // "Last year" is read from the device's date, not from when the model was trained.
+        assertTrue(instructions.all { "Today is 2026-12-15 (Tuesday) on the user's device. Read dates such as \"last year\" or \"last summer\" from it, not from what you know." in it })
+        // Answers are in the app's language, whatever the question or the tools are in.
+        assertTrue(instructions.all { it.endsWith("Always answer in English, even when the question or the tools are in another language.") })
         val found = assertIs<AgentMessage.Results>(seen[1].last()).results.single()
         assertTrue("Grandma's 80th birthday" in found.text && "place guessed: Naha" in found.text, found.text)
         // A remote model is not told when a file was taken.
@@ -254,6 +266,87 @@ class AskWithToolsTest {
 
         val result = assertIs<AgentMessage.Results>(seen[1].last()).results.single().text
         assertTrue("2 files" in result && "Naha: 2 files" in result, result)
+    }
+
+    @Test
+    fun `the model asks the days words such as last summer mean, from the device's date`() = runTest {
+        script = { step ->
+            when (step) {
+                1 -> AgentMessage.Reply("", listOf(call(1, LibraryTools.WHEN, "text" to "去年の夏"), call(2, LibraryTools.WHEN, "text" to "花火")), "[]")
+                else -> AgentMessage.Reply("ANSWER: Naha.\nKNOWN: yes", emptyList(), "[]")
+            }
+        }
+        val answer = assertIs<AskResult.Answered>(library().agreed("去年の夏どこ行った？"))
+
+        val (summer, none) = assertIs<AgentMessage.Results>(seen[1].last()).results.map { it.text.lines().first() }
+        assertEquals("from: 2025-06-01, until: 2025-08-31", summer)
+        assertEquals("No days could be read from \"花火\". Today is 2026-12-15.", none)
+        assertEquals(listOf("去年の夏", "花火"), answer.steps.map { it.subject })
+    }
+
+    @Test
+    fun `the model reads a skill the instruction lists, which the user is not shown as a step`() = runTest {
+        script = { step ->
+            when (step) {
+                1 -> AgentMessage.Reply("", listOf(call(1, LibraryTools.SKILL, "name" to "dates"), call(2, LibraryTools.SKILL, "name" to "cooking")), "[]")
+                else -> AgentMessage.Reply("ANSWER: Naha.\nKNOWN: yes", emptyList(), "[]")
+            }
+        }
+        val answer = assertIs<AskResult.Answered>(library().agreed("去年の夏どこ行った？"))
+
+        assertTrue("- dates: when the question has words for a time" in instructions.first(), instructions.first())
+        val (dates, none) = assertIs<AgentMessage.Results>(seen[1].last()).results.map { it.text.lines().first() }
+        assertTrue(dates.startsWith("Call work_out_dates"), dates)
+        assertEquals("There is no skill named \"cooking\". The skills: dates, places, searching, codes, text, counting.", none)
+        assertEquals(emptyList(), answer.steps)
+    }
+
+    @Test
+    fun `an answer not in the app's language is asked for again once, after results that remind the model of it`() = runTest {
+        script = { step ->
+            when (step) {
+                1 -> AgentMessage.Reply("", listOf(call(1, LibraryTools.SEARCH, "words" to "cake")), "[]")
+                2 -> AgentMessage.Reply("ANSWER: In Naha [1].\nKNOWN: yes\nSOURCES: 1=OBSERVED", emptyList(), "[]")
+                else -> AgentMessage.Reply("ANSWER: 那覇です [1]。\nKNOWN: yes\nSOURCES: 1=OBSERVED", emptyList(), "[]")
+            }
+        }
+        val answer = assertIs<AskResult.Answered>(library(language = java.util.Locale.JAPANESE).agreed("Where was the cake?"))
+
+        assertTrue(assertIs<AgentMessage.Results>(seen[1].last()).results.last().text.endsWith("(Answer the user in Japanese.)"))
+        assertEquals("Write your answer again in Japanese, in the same form.", assertIs<AgentMessage.Question>(seen[2].last()).text)
+        assertEquals("那覇です [1]。", answer.text)
+        assertEquals(3, seen.size)
+    }
+
+    @Test
+    fun `the model reads the codes in photos it found, on the device`() = runTest {
+        script = { step ->
+            when (step) {
+                1 -> AgentMessage.Reply("", listOf(call(1, LibraryTools.SEARCH, "words" to "cake")), "[]")
+                2 -> AgentMessage.Reply("", listOf(call(2, LibraryTools.CODES, "numbers" to listOf(1))), "[]")
+                else -> AgentMessage.Reply("ANSWER: https://example.com/menu [1]\nKNOWN: yes\nSOURCES: 1=OBSERVED", emptyList(), "[]")
+            }
+        }
+        val answer = assertIs<AskResult.Answered>(library().agreed("What does the QR code on the cake say?"))
+
+        val read = assertIs<AgentMessage.Results>(seen[2].last()).results.single().text
+        assertTrue(read.startsWith("[1] \n\"https://example.com/menu\""), read)
+        assertEquals(listOf(LibraryTools.SEARCH, LibraryTools.CODES), answer.steps.map { it.tool })
+        assertTrue(ANSWER_SKILLS.map { it.name }.containsAll(listOf("codes", "text", "counting")))
+    }
+
+    @Test
+    fun `the map the model shows comes with its answer, its last day included`() = runTest {
+        script = { step ->
+            if (step == 1) AgentMessage.Reply("", listOf(call(1, LibraryTools.MAP, "from" to "2025-06-01", "until" to "2025-08-31")), "[]")
+            else AgentMessage.Reply("ANSWER: Naha.\nKNOWN: yes", emptyList(), "[]")
+        }
+        val answer = assertIs<AskResult.Answered>(library().agreed("Where did I go last summer?"))
+
+        val june = java.time.LocalDate.of(2025, 6, 1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val september = java.time.LocalDate.of(2025, 9, 1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        assertEquals(june to september, answer.map)
+        assertEquals(LibraryTools.MAP, answer.steps.single().tool)
     }
 
     @Test

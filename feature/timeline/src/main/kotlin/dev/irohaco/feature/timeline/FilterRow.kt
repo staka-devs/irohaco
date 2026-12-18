@@ -33,6 +33,7 @@ import dev.irohaco.core.designsystem.tokens.IrohacoSpacing
 import dev.irohaco.core.domain.MediaKind
 import dev.irohaco.feature.timeline.search.DateRangeDialog
 import dev.irohaco.feature.timeline.search.dateRangeLabel
+import java.time.MonthDay
 
 /**
  * The grid's filters in one row that scrolls sideways, as on the search page: each chip shows what it narrows by, and
@@ -52,10 +53,11 @@ internal fun FilterRow(
         DateRangeDialog(
             query.takenFromMs, query.takenUntilMs,
             onDismiss = { pickingDates = false },
-            onClear = { pickingDates = false; onChange(query.copy(takenFromMs = null, takenUntilMs = null)) },
+            onClear = { pickingDates = false; onChange(query.copy(takenFromMs = null, takenUntilMs = null, onThisDay = null)) },
+            onThisDay = { pickingDates = false; onChange(query.copy(takenFromMs = null, takenUntilMs = null, onThisDay = MonthDay.now())) },
         ) { from, until ->
             pickingDates = false
-            onChange(query.copy(takenFromMs = from, takenUntilMs = until))
+            onChange(query.copy(takenFromMs = from, takenUntilMs = until, onThisDay = null))
         }
     }
     Row(
@@ -72,7 +74,11 @@ internal fun FilterRow(
         )
         val from = query.takenFromMs
         val until = query.takenUntilMs
-        val dates = if (from != null && until != null) dateRangeLabel(from, until) else null
+        val dates = when {
+            query.onThisDay != null -> stringResource(R.string.search_on_this_day)
+            from != null && until != null -> dateRangeLabel(from, until)
+            else -> null
+        }
         FilterChip(
             selected = dates != null,
             onClick = { pickingDates = true },
@@ -126,7 +132,7 @@ internal fun kindLabel(kind: MediaKind?) = stringResource(
 )
 
 @Composable
-private fun ratingLabel(min: Int?) = min?.let { stringResource(R.string.timeline_filter_rating_at_least, "★".repeat(it)) } ?: stringResource(R.string.timeline_filter_rating)
+internal fun ratingLabel(min: Int?) = min?.let { stringResource(R.string.timeline_filter_rating_at_least, "★".repeat(it)) } ?: stringResource(R.string.timeline_filter_rating)
 
 @IrohacoPreviews
 @Composable

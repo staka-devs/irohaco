@@ -238,7 +238,6 @@
     <string name="library_trash">Trash</string>
     <string name="timeline_animated_description">Animated image, %1$s</string>
     <string name="viewer_play_animation">Play animation</string>
-    <string name="library_map">Map</string>
     <string name="map_title">Map</string>
     <string name="map_provider_openfreemap">OpenFreeMap</string>
     <string name="map_consent_title">Use an online map?</string>
@@ -247,6 +246,9 @@
     <string name="map_consent_decline">Not now</string>
     <string name="map_declined">The map stays off. Show on map on a photo still opens it in your map app.</string>
     <string name="map_area_title">Photos on the map</string>
+    <string name="search_dates_title">Select dates</string>
+    <string name="search_on_this_day">On this day</string>
+    <string name="ask_show_map">Show on the map</string>
     <plurals name="map_marker_description">
         <item quantity="one">%d photo or video here</item>
         <item quantity="other">%d photos and videos here</item>
@@ -404,6 +406,9 @@
     <string name="ask_step_places">Counted places in %1$s: %2$d files</string>
     <string name="ask_step_dates">Counted dates in %1$s: %2$d files</string>
     <string name="ask_step_look">Looked at %1$s</string>
+    <string name="ask_step_map">Showed %1$s on the map</string>
+    <string name="ask_step_codes">Read the codes in %1$s</string>
+    <string name="ask_step_when">Worked out the days of “%1$s”</string>
     <string name="ask_step_details">Read the details of %1$s</string>
     <string name="ask_step_everything">the whole library</string>
     <string name="ask_steps_show">Show what was looked up (%1$d)</string>

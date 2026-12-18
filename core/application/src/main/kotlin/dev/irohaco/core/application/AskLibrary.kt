@@ -41,7 +41,9 @@ import java.time.LocalDate
 import java.time.ZonedDateTime
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /** Where a cited fact comes from (RAG-003): seen in the image, written by the user, or guessed. */
@@ -66,6 +68,8 @@ sealed interface AskResult {
         val thought: String = "",
         /** The tools the model called to find it out, in order (ADR-0034). */
         val steps: List<ToolStep> = emptyList(),
+        /** The period the model opened the map of (show_map), from and until in ms; null when it did not. */
+        val map: Pair<Long, Long>? = null,
     ) : AskResult
 
     /** No answer model is installed; Settings > AI downloads one. */
@@ -100,13 +104,14 @@ const val PLAN_INSTRUCTION =
     """You turn a message about the user's own photos and videos into a search of them. Reply with one JSON
 object and nothing else:
 {"words": [a few words for what the photos show, in the language of the message; leave out question words, dates,
-places and words such as photo or video; when the message names nothing to look for, words for photos that would
-answer it, such as travel and sightseeing for "where did I go?"],
+places and words such as photo or video; none when the message names nothing to look for, as in "where did I go?",
+which the answer shows on a map],
  "place": a place the message names, or null,
  "from": the first day it means as "YYYY-MM-DD", or null,
  "until": the last day it means as "YYYY-MM-DD", or null,
  "kind": "photo", "video" or "any",
- "show": true when the user wants to see photos, false when the user asks something to be answered}
+ "show": true when the user wants to see photos, false when the user asks something to be answered, as with where,
+ when or what}
 When a previous search is given and the message only changes it, such as "and the year before?" or "videos?", keep
 what it does not change."""
 
@@ -151,6 +156,10 @@ class AskLibrary(
     private val remote: RemoteAnswering? = null,
     /** Where each source was taken, written beside it; null leaves the places out. */
     private val places: PlaceEvidenceStore? = null,
+    /** The device's clock, which every instruction carries as today. */
+    private val now: () -> ZonedDateTime = { ZonedDateTime.now() },
+    /** The language the app is shown in, which answers are written in. */
+    private val language: () -> Locale = { Locale.getDefault() },
 ) {
     val chosen: Flow<String?> = settings.answerModel
 
@@ -252,7 +261,6 @@ class AskLibrary(
      */
     suspend fun plan(question: String, now: ZonedDateTime, previous: ReadQuery? = null): SearchPlan? {
         val prompt = buildString {
-            append("Today: ").append(now.toLocalDate()).append('\n')
             previous?.let { append("Previous search: ").append(planJson(it, now.zone)).append('\n') }
             append("Question: ").append(question.trim())
         }
@@ -262,10 +270,10 @@ class AskLibrary(
                 val remote = checkNotNull(remote)
                 val text = setOf(EgressPayload.QUERY_TEXT)
                 if (model.profileId !in consented || remote.policy.authorize(TaskType.RAG, model.profileId, text, emptySet()) != EgressDecision.Allowed) return null
-                remote.open(model, text, emptySet()).use { withContext(io) { it.answer(PLAN_INSTRUCTION, emptyList(), prompt, think = false) } }
+                remote.open(model, text, emptySet()).use { withContext(io) { it.answer(systemPrompt(PLAN_INSTRUCTION, now), emptyList(), prompt, think = false) } }
             } else {
                 val path = modelPath() ?: return null
-                withSession(path) { it.answer(PLAN_INSTRUCTION, emptyList(), prompt, think = false) }
+                withSession(path) { it.answer(systemPrompt(PLAN_INSTRUCTION, now), emptyList(), prompt, think = false) }
             }
             parsePlan(reply, now.zone)
         } catch (e: CancellationException) {
@@ -296,7 +304,7 @@ class AskLibrary(
             }
             val facts = if (described) facts(sources, withTime = true) else emptyMap()
             val reply = withSession(path) { session ->
-                session.answer(INSTRUCTION, pictures, prompt(question, sources, context, facts), think = effort.value != THINK_OFF) {
+                session.answer(systemPrompt(INSTRUCTION, now(), language()), pictures, prompt(question, sources, context, facts), think = effort.value != THINK_OFF) {
                     onText(AskPartial(visibleThought(it), visibleAnswer(it)))
                 }
             }
@@ -347,7 +355,7 @@ class AskLibrary(
             }
             val depth = effort.value?.let { value -> remote.connection(model)?.protocol?.let(::effortOf)?.let { mapOf(it.path to value) } }.orEmpty()
             val reply = remote.open(model, payloads, assets, depth).use { session ->
-                withContext(io) { session.answer(INSTRUCTION, pictures, prompt(question, sources, context, facts)) { onText(AskPartial(visibleThought(it), visibleAnswer(it))) } }
+                withContext(io) { session.answer(systemPrompt(INSTRUCTION, now(), language()), pictures, prompt(question, sources, context, facts)) { onText(AskPartial(visibleThought(it), visibleAnswer(it))) } }
             }
             parseAnswer(reply, sources).copy(remoteModel = model.displayName)
         } catch (e: CancellationException) {
@@ -378,7 +386,7 @@ class AskLibrary(
         val depth = effort.value?.let { value -> remote.connection(model)?.protocol?.let(::effortOf)?.let { mapOf(it.path to value) } }.orEmpty()
         return asking {
             val session = remote.openTools(model, depth) { remote.policy.authorize(TaskType.RAG, model.profileId, sent, assets) } ?: return null
-            loop(question, earlier, tools, onText, { session.step(TOOL_INSTRUCTION, tools.definitions, it) }) { call ->
+            loop(question, earlier, tools, onText, { session.step(systemPrompt(TOOL_INSTRUCTION, now(), language()), tools.definitions, it) }) { call ->
                 val out = tools.run(call, remote = true)
                 val denied = remote.policy.authorize(TaskType.RAG, model.profileId, out.payloads, out.assets) as? EgressDecision.Denied
                 if (denied != null && EgressPayload.QUERY_TEXT in denied.ungranted) throw EgressDeniedException(denied)
@@ -396,7 +404,7 @@ class AskLibrary(
         val path = installed(id) ?: return null
         if (question.isBlank()) return AskResult.NothingFound
         return asking {
-            loop(question, earlier, tools, onText, { messages -> withSession(path) { it.step(TOOL_INSTRUCTION, tools.definitions, messages) } }) { call ->
+            loop(question, earlier, tools, onText, { messages -> withSession(path) { it.step(systemPrompt(TOOL_INSTRUCTION, now(), language()), tools.definitions, messages) } }) { call ->
                 tools.run(call, remote = false).let { out -> out to out.render(call.id, call.name, emptySet(), emptySet()) }
             }
         }
@@ -421,6 +429,7 @@ class AskLibrary(
     ): AskResult.Answered {
         val messages = mutableListOf<AgentMessage>(AgentMessage.Question(context(null, null, earlier) + "Question: " + question.trim()))
         val steps = mutableListOf<ToolStep>()
+        val hooks = listOf(LastCallHook, LanguageHook(language()))
         var calls = 0
         var reply = step(messages)
         while (reply.calls.isNotEmpty() && calls < MAX_CALLS) {
@@ -428,15 +437,19 @@ class AskLibrary(
             val results = reply.calls.map { call ->
                 calls++
                 val (out, result) = run(call)
-                steps += out.step
+                if (out.step.tool != LibraryTools.SKILL) steps += out.step
                 onText(AskPartial("", "", steps.toList()))
                 result
             }
             val last = calls >= MAX_CALLS
-            messages += AgentMessage.Results(if (last) results.map { it.copy(text = it.text + "\n(No more tools can be called; answer now from what you have.)") } else results)
+            messages += AgentMessage.Results(hooks.fold(results) { r, hook -> hook.afterTools(r, last) })
             reply = step(messages)
         }
-        return parseAnswer(reply.text, tools.seen).copy(steps = steps)
+        hooks.firstNotNullOfOrNull { it.checkAnswer(reply.text) }?.let { ask ->
+            val again = step(messages + reply + AgentMessage.Question(ask))
+            if (again.calls.isEmpty() && again.text.isNotBlank()) reply = again
+        }
+        return parseAnswer(reply.text, tools.seen).copy(steps = steps, map = tools.map)
     }
 
     suspend fun release() {
@@ -506,12 +519,12 @@ class AskLibrary(
             EgressPayload.IMAGE_PIXELS, EgressPayload.VIDEO_FRAMES,
         )
 
-        const val TOOL_INSTRUCTION =
-            """You answer questions about the user's own photos and videos. Find out with the tools before you answer: search,
-count by place or by date, and look at the photos when what they show matters. Search again with other words, dates
-or places when a search finds nothing useful. Each file the tools return has a number [n]. Use only what the tools
-returned. Do not make up names, places or dates. When you know enough, reply in the language of the question, in
-exactly this form:
+        val TOOL_INSTRUCTION =
+            """You answer questions about the user's own photos and videos. Find out with the tools before you answer. First
+read with read_skill each skill that fits the question:
+${ANSWER_SKILLS.joinToString("\n") { "- ${it.name}: when ${it.use}" }}
+Each file the tools return has a number [n]. Use only what the tools
+returned. Do not make up names, places or dates. When you know enough, reply in exactly this form:
 ANSWER: <your answer, citing the files it rests on like [1]>
 KNOWN: <yes, or no when the library does not answer the question; then say in ANSWER that you do not know>
 SOURCES: <each file you used and how you know: 1=OBSERVED, 2=USER_STATED, 3=INFERRED>
@@ -521,7 +534,7 @@ INFERRED means you guessed it, as from a place marked as guessed."""
         const val INSTRUCTION =
             """You answer questions about the user's own photos and videos. You are given numbered sources: one image each, in the
 same order, with notes. Use only what the sources show or say. Do not make up names, places or dates.
-Reply in the language of the question, in exactly this form:
+Reply in exactly this form:
 ANSWER: <your answer, citing sources like [1]>
 KNOWN: <yes, or no when the sources do not answer the question; then say in ANSWER that you do not know>
 SOURCES: <each source you used and how you know: 1=OBSERVED, 2=USER_STATED, 3=INFERRED>

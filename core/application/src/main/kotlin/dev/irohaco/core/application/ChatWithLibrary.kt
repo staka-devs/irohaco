@@ -27,14 +27,15 @@ class ChatWithLibrary(
 
     /**
      * Reads [question] with the answering model, in any language, so the search gets fitting words instead of the
-     * question's own ("去年の夏はどこに行った？" searches for trips in last summer). Right after photos were found, the
+     * question's own ("去年の夏の花火を見せて" searches for 花火 in last summer). Right after photos were found, the
      * model gets that search too, so "一昨年は？" or "動画は？" changes it. Without a model the fixed rules read it.
      */
     suspend fun read(question: String, earlier: Found? = null): Reading {
         val rules = QueryReader.read(question, now())
         val plan = ask.plan(question, now(), earlier?.read)
             ?: return follow(question, rules, earlier?.read)?.let { Reading(it, show = true) } ?: Reading(rules, QueryReader.asksForMedia(question))
-        return Reading(merge(rules, plan), plan.show)
+        // A question word asks for an answer in words, though a small model may read it as a request for photos.
+        return Reading(merge(rules, plan), plan.show && !QueryReader.isQuestion(question))
     }
 
     /**
@@ -81,10 +82,11 @@ class ChatWithLibrary(
         // The numbers in an earlier answer point at that answer's sources, not this one's.
         private val CITATION = Regex("""\s*\[\d+]""")
 
-        /** The model's reading; only when it gave no words does the search fall back on the rules' words. */
+        /** The model's reading; only when it gave no words, or no dates, does the search fall back on the rules' own. */
         fun merge(rules: ReadQuery, plan: SearchPlan): ReadQuery {
             val words = plan.words.takeIf { it.isNotBlank() }
-            return ReadQuery(words ?: rules.rest, plan.fromMs, plan.untilMs, plan.kind, hasWords = words != null || rules.hasWords, place = plan.place)
+            val dates = if (plan.fromMs != null || plan.untilMs != null) plan.fromMs to plan.untilMs else rules.fromMs to rules.untilMs
+            return ReadQuery(words ?: rules.rest, dates.first, dates.second, plan.kind, hasWords = words != null || rules.hasWords, place = plan.place)
         }
 
         /** The last search with the dates or kind [read] names put in its place; null unless [question] is only that. */

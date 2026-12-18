@@ -77,6 +77,8 @@ data class TimelineQuery(
     val takenFromMs: Long? = null,
     /** Only items taken before this instant; null has no upper bound. */
     val takenUntilMs: Long? = null,
+    /** Only items taken on this day of the year in an earlier year, as "on this day" lists them; null for any day. */
+    val onThisDay: java.time.MonthDay? = null,
     /** Only items rated at least this many stars; null has no bound. */
     val minRating: Int? = null,
     /** Only items with a place the app shows (true) or without one (false); null shows both. */
@@ -92,10 +94,10 @@ data class TimelineQuery(
 ) {
     /** The user narrowed what is shown, beyond the order and the hidden folders. */
     val filtered: Boolean
-        get() = kind != null || favoritesOnly || tagIds.isNotEmpty() || takenFromMs != null || takenUntilMs != null || minRating != null || located != null || place != null || area != null
+        get() = kind != null || favoritesOnly || tagIds.isNotEmpty() || takenFromMs != null || takenUntilMs != null || onThisDay != null || minRating != null || located != null || place != null || area != null
 
     /** The same order, with every filter the user can set in the sheet taken off. */
-    fun unfiltered() = copy(kind = null, favoritesOnly = false, tagIds = emptySet(), takenFromMs = null, takenUntilMs = null, minRating = null, located = null, place = null, area = null)
+    fun unfiltered() = copy(kind = null, favoritesOnly = false, tagIds = emptySet(), takenFromMs = null, takenUntilMs = null, onThisDay = null, minRating = null, located = null, place = null, area = null)
 
     companion object {
         /** The device's own photos, from MediaStore, in [hiddenSources]. */

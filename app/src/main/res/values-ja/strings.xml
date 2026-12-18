@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- The language AI answers are written in: the one this file is in. -->
+    <string name="answer_language">ja</string>
     <string name="destination_photos">写真</string>
     <string name="destination_albums">アルバム</string>
+    <string name="destination_map">地図</string>
     <string name="destination_ai">AI</string>
     <string name="destination_library">ライブラリ</string>
     <string name="indexing_channel">インデックスの作成</string>

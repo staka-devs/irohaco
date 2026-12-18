@@ -153,6 +153,8 @@ internal fun AskContent(
     onEffort: (String?) -> Unit = {},
     /** Shows the photos searched with these conditions as a grid that can be narrowed further; null hides the button. */
     onShowPhotos: ((ReadQuery) -> Unit)? = null,
+    /** Shows on the map where photos were taken in the period a question names; null hides the button. */
+    onShowMap: ((fromMs: Long, untilMs: Long) -> Unit)? = null,
     /** Questions offered before the first one, sent as they are when tapped. */
     examples: List<String> = emptyList(),
     /** The device's model: while it loads, questions wait and the screen says why. */
@@ -205,10 +207,26 @@ internal fun AskContent(
                         caution = caution,
                     )
                     if (turn.tookMs != null) Took(turn)
-                    if (onShowPhotos != null && turn.answer != null) {
-                        TextButton(onClick = { onShowPhotos(turn.read ?: QueryReader.read(turn.question, ZonedDateTime.now())) }) {
-                            Icon(painterResource(IrohacoIcons.Photo), contentDescription = null)
-                            Text(stringResource(R.string.ask_show_photos), modifier = Modifier.padding(start = IrohacoSpacing.s))
+                    if (turn.answer != null) {
+                        val read = turn.read ?: QueryReader.read(turn.question, ZonedDateTime.now())
+                        Row {
+                            if (onShowPhotos != null) {
+                                TextButton(onClick = { onShowPhotos(read) }) {
+                                    Icon(painterResource(IrohacoIcons.Photo), contentDescription = null)
+                                    Text(stringResource(R.string.ask_show_photos), modifier = Modifier.padding(start = IrohacoSpacing.s))
+                                }
+                            }
+                            // "Where did I go last summer?" is best answered by the map of that summer.
+                            // The period the model showed on the map, else the one the question names.
+                            val shown = (turn.answer as? AskResult.Answered)?.map
+                            val from = shown?.first ?: read.fromMs
+                            val until = shown?.second ?: read.untilMs
+                            if (onShowMap != null && from != null && until != null) {
+                                TextButton(onClick = { onShowMap(from, until) }) {
+                                    Icon(painterResource(IrohacoIcons.Map), contentDescription = null)
+                                    Text(stringResource(R.string.ask_show_map), modifier = Modifier.padding(start = IrohacoSpacing.s))
+                                }
+                            }
                         }
                     }
                 }

@@ -2,6 +2,7 @@ package dev.irohaco.core.application
 
 import dev.irohaco.core.contracts.AgentTool
 import dev.irohaco.core.contracts.AnnotationStore
+import dev.irohaco.core.contracts.CodeReader
 import dev.irohaco.core.contracts.CollectionsStore
 import dev.irohaco.core.contracts.MediaDetailsReader
 import dev.irohaco.core.contracts.TextIndexStore
@@ -17,6 +18,7 @@ import dev.irohaco.core.contracts.ToolCall
 import dev.irohaco.core.contracts.ToolResult
 import dev.irohaco.core.domain.MediaKind
 import java.time.Instant
+import java.time.ZonedDateTime
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -40,6 +42,10 @@ class LibraryTools(
     private val collections: CollectionsStore? = null,
     private val memos: AnnotationStore? = null,
     private val text: TextIndexStore? = null,
+    /** Reads QR codes and barcodes in photos found before, on this device. */
+    private val codes: CodeReader? = null,
+    /** The device's clock, which words such as "yesterday" are read from. */
+    private val now: () -> ZonedDateTime = { ZonedDateTime.now(zone) },
 ) {
     /** A result before it is checked against what may be sent: [render] writes it without [left]'s kinds and files. */
     class Output(val step: ToolStep, val payloads: Set<EgressPayload>, val assets: Set<String>, private val write: (Set<EgressPayload>, Set<String>) -> Pair<String, List<ByteArray>>) {
@@ -58,6 +64,10 @@ class LibraryTools(
 
     val seen = mutableListOf<SearchHit>()
 
+    /** The period the model last asked to show on the map, from and until in ms; null until it calls [MAP]. */
+    var map: Pair<Long, Long>? = null
+        private set
+
     private fun number(hit: SearchHit): Int {
         val at = seen.indexOfFirst { it.item.assetId == hit.item.assetId && it.timestampMs == hit.timestampMs }
         return if (at >= 0) at + 1 else seen.also { it += hit }.size
@@ -69,6 +79,11 @@ class LibraryTools(
         AgentTool(DATES, "Count the photos and videos by day, month or year.", SCHEMA_DATES),
         AgentTool(DETAILS, "Everything known about up to 4 files found before, by their numbers: place, tags, albums, the user's memos and the text read in them in full.", SCHEMA_LOOK),
         AgentTool(LOOK, "Look at up to 4 photos or video scenes found before, by their numbers.", SCHEMA_LOOK),
+        AgentTool(WHEN, "Work out the days that words about time mean, such as \"yesterday\", \"last summer\" or \"3 days ago\", from today on the user's device. Use the days it returns as from and until.", SCHEMA_WHEN),
+        AgentTool(MAP, "Show the user a map of where their photos and videos in a period were taken. It opens when you answer. Use it when the user asks where they went or were.", SCHEMA_MAP),
+        AgentTool(SKILL, "Read a skill: how to answer a kind of question with these tools.", SCHEMA_SKILL),
+    ) + listOfNotNull(
+        codes?.let { AgentTool(CODES, "Read the QR codes and barcodes in up to 4 photos or video scenes found before, by their numbers: what each holds, such as a link.", SCHEMA_LOOK) },
     )
 
     suspend fun run(call: ToolCall, remote: Boolean): Output {
@@ -79,6 +94,10 @@ class LibraryTools(
             DATES -> summarizeDates(a)
             DETAILS -> details(a, remote)
             LOOK -> lookAt(a)
+            MAP -> showMap(a)
+            WHEN -> workOutDates(a)
+            SKILL -> readSkill(a)
+            CODES -> readCodes(a)
             else -> Output(ToolStep(call.name, "", null), setOf(EgressPayload.QUERY_TEXT), emptySet()) { _, _ -> "There is no tool named ${call.name}." to emptyList() }
         }
     }
@@ -252,6 +271,63 @@ class LibraryTools(
         }
     }
 
+    private fun showMap(a: Map<String, Any?>): Output {
+        val f = filter(a)
+        val from = f.fromMs
+        val until = f.untilMs
+        val text = if (from != null && until != null) {
+            map = from to until
+            "The map of ${span(f)} opens for the user when you answer. Answer in words too."
+        } else {
+            "Give both from and until."
+        }
+        return Output(ToolStep(MAP, span(f).orEmpty(), null), setOf(EgressPayload.QUERY_TEXT), emptySet()) { _, _ -> text to emptyList() }
+    }
+
+    private fun workOutDates(a: Map<String, Any?>): Output {
+        val words = (a["text"] as? String).orEmpty().trim()
+        val today = now()
+        val read = QueryReader.read(words, today)
+        val from = read.fromMs
+        val until = read.untilMs
+        val text = if (from != null && until != null) {
+            "from: ${date(from)}, until: ${date(until - 1)}"
+        } else {
+            "No days could be read from \"$words\". Today is ${today.toLocalDate()}."
+        }
+        return Output(ToolStep(WHEN, words, null), setOf(EgressPayload.QUERY_TEXT), emptySet()) { _, _ -> text to emptyList() }
+    }
+
+    private suspend fun readCodes(a: Map<String, Any?>): Output {
+        val picked = picked(a)
+        val reader = codes
+        val found = picked.associate { (n, hit) ->
+            n to reader?.read(hit.timestampMs?.let { images.readFrame(hit.item.contentUri, it) } ?: images.read(hit.item.contentUri)).orEmpty()
+        }
+        val payloads = if (found.values.any { it.isNotEmpty() }) setOf(EgressPayload.QUERY_TEXT, EgressPayload.OCR_TEXT) else setOf(EgressPayload.QUERY_TEXT)
+        return Output(ToolStep(CODES, picked.joinToString(" ") { "[${it.first}]" }, picked.size), payloads, picked.map { it.second.item.assetId }.toSet()) { without, blocked ->
+            if (picked.isEmpty()) return@Output "No such numbers; search first." to emptyList()
+            buildString {
+                picked.filter { it.second.item.assetId !in blocked }.forEach { (n, _) ->
+                    val held = found.getValue(n)
+                    append('[').append(n).append("] ")
+                    when {
+                        held.isEmpty() -> append("no code found")
+                        EgressPayload.OCR_TEXT in without -> append(held.size).append(" codes, which may not be sent")
+                        else -> held.forEach { append("\n\"").append(it.take(FULL)).append('"') }
+                    }
+                    append('\n')
+                }
+            }.trimEnd() to emptyList()
+        }
+    }
+
+    private fun readSkill(a: Map<String, Any?>): Output {
+        val name = (a["name"] as? String).orEmpty()
+        val text = ANSWER_SKILLS.find { it.name == name }?.text ?: "There is no skill named \"$name\". The skills: ${ANSWER_SKILLS.joinToString { it.name }}."
+        return Output(ToolStep(SKILL, name, null), setOf(EgressPayload.QUERY_TEXT), emptySet()) { _, _ -> text to emptyList() }
+    }
+
     private fun date(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
 
     companion object {
@@ -260,6 +336,11 @@ class LibraryTools(
         const val DATES = "summarize_dates"
         const val LOOK = "look_at"
         const val DETAILS = "get_details"
+        const val MAP = "show_map"
+        const val WHEN = "work_out_dates"
+        const val SKILL = "read_skill"
+        const val CODES = "read_codes"
+
 
         private const val MAX_SHOWN = 20
         private const val MAX_LOOK = 4
@@ -286,6 +367,16 @@ class LibraryTools(
 
         private const val SCHEMA_DATES = """{"type": "object", "properties": {$FILTER_PROPS,
 "unit": {"type": "string", "enum": ["day", "month", "year"]}}}"""
+
+        private const val SCHEMA_MAP = """{"type": "object", "properties": {
+"from": {"type": "string", "description": "First day, YYYY-MM-DD"},
+"until": {"type": "string", "description": "Last day, YYYY-MM-DD"}}, "required": ["from", "until"]}"""
+
+        private val SCHEMA_SKILL = """{"type": "object", "properties": {
+"name": {"type": "string", "enum": [${ANSWER_SKILLS.joinToString { "\"${it.name}\"" }}]}}, "required": ["name"]}"""
+
+        private const val SCHEMA_WHEN = """{"type": "object", "properties": {
+"text": {"type": "string", "description": "The words about time, as the user said them, e.g. 去年の夏 or yesterday"}}, "required": ["text"]}"""
 
         private const val SCHEMA_LOOK = """{"type": "object", "properties": {"numbers": {"type": "array", "items": {"type": "integer"}, "description": "Numbers [n] from earlier results"}}, "required": ["numbers"]}"""
     }

@@ -32,6 +32,7 @@ import dev.irohaco.core.designsystem.theme.IrohacoTheme
 enum class TopLevelDestination(@StringRes val label: Int, @DrawableRes val icon: Int, @DrawableRes val selectedIcon: Int) {
     PHOTOS(R.string.destination_photos, IrohacoIcons.Photo, IrohacoIcons.PhotoFilled),
     ALBUMS(R.string.destination_albums, IrohacoIcons.PhotoAlbum, IrohacoIcons.PhotoAlbumFilled),
+    MAP(R.string.destination_map, IrohacoIcons.Map, IrohacoIcons.Map),
     AI(R.string.destination_ai, IrohacoIcons.SmartToy, IrohacoIcons.SmartToy),
     LIBRARY(R.string.destination_library, IrohacoIcons.Folder, IrohacoIcons.FolderFilled),
 }

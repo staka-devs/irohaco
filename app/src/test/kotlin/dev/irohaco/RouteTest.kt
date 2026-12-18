@@ -2,6 +2,7 @@ package dev.irohaco
 
 import dev.irohaco.core.application.ReadQuery
 import dev.irohaco.core.contracts.FolderRef
+import dev.irohaco.core.domain.GeoBounds
 import dev.irohaco.core.domain.MediaKind
 import dev.irohaco.feature.timeline.library.MediaList
 import org.junit.Assert.assertEquals
@@ -27,7 +28,7 @@ class RouteTest {
 
     @Test
     fun `album, tag and favorites routes round-trip`() {
-        listOf(MediaList.Album("al-1"), MediaList.Tag("t-1"), MediaList.Favorites).forEach { list ->
+        listOf(MediaList.Album("al-1"), MediaList.Tag("t-1"), MediaList.Favorites, MediaList.Area(GeoBounds(34.0, 134.5, 34.1, 134.6), inferred = true), MediaList.Area(GeoBounds(-1.5, -2.0, 1.5, 2.0))).forEach { list ->
             assertTrue(Route.isList(Route.list(list)))
             assertEquals(list, Route.parseList(Route.list(list)))
             assertEquals(Route.Viewer("a-1", null, list), Route.parseViewer(Route.viewer("a-1", list)))
@@ -48,5 +49,15 @@ class RouteTest {
         assertTrue(Route.isLocationHistory(Route.locationHistory(emptyList())))
         assertEquals(null, Route.parseLocationHistory(Route.locationHistory(emptyList())))
         assertEquals(setOf("a-1", "b-2"), Route.parseLocationHistory(Route.locationHistory(listOf("a-1", "b-2"))))
+    }
+
+    @Test
+    fun `the map and the photos with no place keep their days, or none`() {
+        assertTrue(Route.isUnplaced(Route.unplaced(null)))
+        assertEquals(null, Route.parseDates(Route.unplaced(null)))
+        assertEquals(10L to 20L, Route.parseDates(Route.unplaced(10L to 20L)))
+        assertTrue(Route.isMap(Route.map(10L to 20L)))
+        assertEquals(10L to 20L, Route.parseDates(Route.map(10L to 20L)))
+        assertFalse(Route.isLocationHistory(Route.unplaced(null)))
     }
 }

@@ -4,8 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,7 +16,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -148,9 +145,6 @@ fun LibraryScreen(
     onOpenSettings: () -> Unit,
     onOpenCandidates: () -> Unit = {},
     onOpenTrash: () -> Unit = {},
-    onOpenMap: () -> Unit = {},
-    /** Opens the places from the location history, for photos without one (#213). */
-    onOpenLocationHistory: () -> Unit = {},
 ) {
     val candidates by viewModel.candidateCount.collectAsStateWithLifecycle()
     val folders by viewModel.folders.collectAsStateWithLifecycle()
@@ -174,8 +168,6 @@ fun LibraryScreen(
                     candidates = candidates,
                     onOpenCandidates = onOpenCandidates,
                     onOpenTrash = onOpenTrash,
-                    onOpenMap = onOpenMap,
-                    onOpenLocationHistory = onOpenLocationHistory,
                     pinned = pinned,
                     onMovePinned = viewModel::movePinned,
                     onUnpin = viewModel::unpin,
@@ -218,8 +210,6 @@ internal fun LibraryContent(
     candidates: Int = 0,
     onOpenCandidates: () -> Unit = {},
     onOpenTrash: () -> Unit = {},
-    onOpenMap: () -> Unit = {},
-    onOpenLocationHistory: () -> Unit = {},
     pinned: List<FolderRef> = emptyList(),
     onMovePinned: (FolderRef, Int) -> Unit = { _, _ -> },
     onUnpin: (FolderRef) -> Unit = {},
@@ -245,7 +235,7 @@ internal fun LibraryContent(
     ) {
         LibraryPage(
             folders?.filter { if (place == TimelineQuery.DEVICE) it.accountName == null else it.folder.volumeId == place },
-            excluded, onOpenFolder, onOpenSettings, candidates, onOpenCandidates, onOpenTrash, onOpenMap, onOpenLocationHistory,
+            excluded, onOpenFolder, onOpenSettings, candidates, onOpenCandidates, onOpenTrash,
             pinned, onMovePinned, onUnpin, layout, onLayout, onOpenSources = { drawerScope.launch { drawer.open() } },
             serviceIcons = accounts.associate { it.volumeId to it.service.icon() },
         )
@@ -261,8 +251,6 @@ private fun LibraryPage(
     candidates: Int,
     onOpenCandidates: () -> Unit,
     onOpenTrash: () -> Unit,
-    onOpenMap: () -> Unit,
-    onOpenLocationHistory: () -> Unit,
     pinned: List<FolderRef>,
     onMovePinned: (FolderRef, Int) -> Unit,
     onUnpin: (FolderRef) -> Unit,
@@ -322,9 +310,9 @@ private fun LibraryPage(
         val contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding())
         when (layout) {
             LibraryLayout.TREE -> LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
-                item(key = "shortcuts") { Shortcuts(onOpenMap, onOpenLocationHistory, onOpenTrash) }
                 if (candidates > 0) item(key = "candidates") { CandidatesItem(candidates, onOpenCandidates) }
                 pinnedSection(pinnedLines, onOpenFolder, onMovePinned, onUnpin)
+                item(key = "trash") { TrashNode(onOpenTrash) }
                 for ((volumeId, entry) in volumes) {
                     val (volume, lines) = entry
                     val volumeOpen = volumeId !in collapsedVolumes.value
@@ -371,11 +359,11 @@ private fun LibraryPage(
             ) {
                 fullLine("candidates-and-pinned") {
                     Column {
-                        Shortcuts(onOpenMap, onOpenLocationHistory, onOpenTrash)
                         if (candidates > 0) CandidatesItem(candidates, onOpenCandidates)
                         pinnedLines.forEachIndexed { index, (ref, volume, line) ->
                             PinnedItem(ref, volume, line, index, pinnedLines.size, onOpenFolder, onMovePinned, onUnpin)
                         }
+                        TrashNode(onOpenTrash)
                     }
                 }
                 for ((volumeId, entry) in volumes) {
@@ -421,20 +409,13 @@ internal fun LazyGridScope.fullLine(key: String, content: @Composable () -> Unit
     }
 }
 
-/** The map, the photos without a place and the trash: tools rather than places, so they sit small above the folders. */
-@OptIn(ExperimentalLayoutApi::class)
+/** The trash, beside the volumes like a folder of its own; it is MediaStore's, so it holds every app's deletions. */
 @Composable
-private fun Shortcuts(onOpenMap: () -> Unit, onOpenLocationHistory: () -> Unit, onOpenTrash: () -> Unit) {
-    FlowRow(Modifier.fillMaxWidth().padding(horizontal = IrohacoSpacing.l), horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.s)) {
-        Shortcut(IrohacoIcons.Map, R.string.library_map, onOpenMap)
-        Shortcut(IrohacoIcons.LocationOn, R.string.library_unlocated, onOpenLocationHistory)
-        Shortcut(IrohacoIcons.Delete, R.string.library_trash, onOpenTrash)
-    }
-}
-
-@Composable
-private fun Shortcut(icon: Int, label: Int, onClick: () -> Unit) {
-    AssistChip(onClick = onClick, label = { Text(stringResource(label)) }, leadingIcon = { Icon(painterResource(icon), contentDescription = null) })
+private fun TrashNode(onOpen: () -> Unit) {
+    ListItem(
+        leadingContent = { Icon(painterResource(IrohacoIcons.Delete), contentDescription = null) },
+        modifier = Modifier.clickable(onClick = onOpen),
+    ) { Text(stringResource(R.string.library_trash), style = MaterialTheme.typography.titleMedium) }
 }
 
 private fun LazyListScope.pinnedSection(

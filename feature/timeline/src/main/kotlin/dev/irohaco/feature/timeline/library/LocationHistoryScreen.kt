@@ -127,13 +127,16 @@ class LocationHistoryViewModel(
     mapAllowed: Flow<Boolean> = flowOf(false),
     /** The photos picked in the timeline, whose candidates alone are shown; null shows all (#213). */
     only: Set<String>? = null,
+    /** The tab and days it opens on, as the map's photos with no place in the days it shows. */
+    startTab: HistoryTab = HistoryTab.CANDIDATES,
+    startDates: Pair<Long, Long>? = null,
 ) : ViewModel() {
     /** By place across days unless the user splits them by day (#220). */
     private val _byDay = MutableStateFlow(false)
     val byDay: StateFlow<Boolean> = _byDay.asStateFlow()
 
     /** The days the photos were taken, start and end of whole local days; null shows all (#220). */
-    private val _dates = MutableStateFlow<Pair<Long, Long>?>(null)
+    private val _dates = MutableStateFlow(startDates)
     val dates: StateFlow<Pair<Long, Long>?> = _dates.asStateFlow()
 
     /** Photos just confirmed or rejected; they leave the list at once, not when the store has caught up. */
@@ -149,7 +152,7 @@ class LocationHistoryViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** The candidates, or the photos without a place and without a candidate (#220). */
-    private val _tab = MutableStateFlow(HistoryTab.CANDIDATES)
+    private val _tab = MutableStateFlow(startTab)
     val tab: StateFlow<HistoryTab> = _tab.asStateFlow()
 
     @OptIn(ExperimentalCoroutinesApi::class)

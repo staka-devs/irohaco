@@ -175,7 +175,7 @@ class ToolAnswerEvalTest {
             val search = SearchMedia(
                 SearchByMeaning(vectors, embedText = { floatArrayOf(1f) }, modelDigest = "eval"),
                 SearchText(texts),
-                MediaItems { ids, _ -> ids.map(::item) },
+                MediaItems { ids, _, _ -> ids.map(::item) },
                 MediaAccessCheck { it },
                 SearchPlaces(places),
             )

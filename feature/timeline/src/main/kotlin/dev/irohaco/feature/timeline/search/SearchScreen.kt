@@ -6,6 +6,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.AssistChip
 import dev.irohaco.feature.timeline.kindLabel
 import dev.irohaco.feature.timeline.ChoiceChip
+import dev.irohaco.feature.timeline.ratingLabel
 import dev.irohaco.core.designsystem.component.IrohacoBottomSheet
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Switch
@@ -25,7 +26,10 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -47,6 +51,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.DateRangePickerState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextButton
@@ -101,6 +107,8 @@ import dev.irohaco.core.designsystem.component.GridThumbnail
 import dev.irohaco.core.designsystem.component.MediaThumbnail
 import dev.irohaco.core.designsystem.component.StatusBadge
 import dev.irohaco.core.designsystem.icon.IrohacoIcons
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.tooling.preview.Preview
 import dev.irohaco.core.designsystem.preview.IrohacoPreviews
 import dev.irohaco.core.designsystem.theme.IrohacoTheme
 import dev.irohaco.core.designsystem.tokens.IrohacoSpacing
@@ -275,7 +283,10 @@ class SearchViewModel(
     }
 
     /** Only files at [place], a place name or one of its parts; null for every place. */
-    fun showPlace(choice: PlaceChoice) = change { it.copy(filters = it.filters.copy(place = choice.place, area = choice.area)) }
+    fun showPlace(choice: PlaceChoice) = change { it.copy(filters = it.filters.copy(place = choice.place, area = choice.area, located = choice.located)) }
+
+    /** Favorites and stars, which the chips change on [SearchFilters] as it is. */
+    fun showFilters(filters: SearchFilters) = change { it.copy(filters = filters) }
 
     suspend fun placeCounts(): Map<String, Int> = search.placeCounts(_ui.value.inferredPlaces)
 
@@ -359,6 +370,7 @@ fun SearchScreen(
         onTags = viewModel::showTags,
         onToggleInferredPlaces = viewModel::toggleInferredPlaces,
         onPlace = viewModel::showPlace,
+        onFilters = viewModel::showFilters,
         placeCounts = viewModel::placeCounts,
         onBack = onBack,
         onBackToChat = onBackToChat,
@@ -407,6 +419,7 @@ internal fun SearchContent(
     accounts: List<CloudAccount> = emptyList(),
     hiddenSources: Set<String> = emptySet(),
     onSource: (String) -> Unit = {},
+    onFilters: (SearchFilters) -> Unit = {},
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val drawerScope = rememberCoroutineScope()
@@ -426,6 +439,7 @@ internal fun SearchContent(
             ui, spaces, onSearch, onToggleMeaning, onToggleText, onToggleMemo, onKind, onToggleCompare, onSpace, onOpen, onOpenSettings, tags,
             onDates, onTags, onToggleInferredPlaces, onPlace, placeCounts, onBack, onAsk, onClose, onBackToChat,
             onOpenSources = { drawerScope.launch { drawer.open() } },
+            onFilters = onFilters,
         )
     }
 }
@@ -455,6 +469,7 @@ private fun SearchPage(
     onClose: (() -> Unit)?,
     onBackToChat: (() -> Unit)?,
     onOpenSources: () -> Unit,
+    onFilters: (SearchFilters) -> Unit,
 ) {
     val text = rememberTextFieldState(ui.query)
     val focus = remember { FocusRequester() }
@@ -528,6 +543,7 @@ private fun SearchPage(
                 Conditions(
                     ui, spaces, labels, onToggleMeaning, onToggleText, onToggleMemo, onKind, onToggleCompare, onSpace, tags, onDates, onTags,
                     onToggleInferredPlaces, onPlace, placeCounts, similar = onBack != null, tuning = tuning, onTuned = { tuning = false },
+                    onTune = { tuning = true }, onFilters = onFilters,
                 )
             }
             // While searching again, the notices would still be about the last search's place and target.
@@ -577,6 +593,8 @@ private fun Conditions(
     /** The search options sheet is open: what to search in, which rarely changes, kept off the screen. */
     tuning: Boolean = false,
     onTuned: () -> Unit = {},
+    onTune: () -> Unit = {},
+    onFilters: (SearchFilters) -> Unit = {},
 ) {
     val searchable = spaces.count { it.space.state in PICKABLE }
     var pickingDates by rememberSaveable { mutableStateOf(false) }
@@ -594,7 +612,21 @@ private fun Conditions(
     Column(verticalArrangement = Arrangement.spacedBy(IrohacoSpacing.xs)) {
         // The conditions on the files, in one row that scrolls sideways.
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.s)) {
+            // What the words are looked for in, also under the bar's tune button; the similar page has no words.
+            if (!similar) {
+                AssistChip(
+                    onClick = onTune,
+                    label = { Text(stringResource(R.string.search_options_sources)) },
+                    leadingIcon = { Icon(painterResource(IrohacoIcons.Tune), null) },
+                )
+            }
             ChoiceChip(ui.kind, listOf(null, MediaKind.IMAGE, MediaKind.VIDEO), { kindLabel(it) }, onKind)
+            FilterChip(
+                selected = ui.filters.favoritesOnly,
+                onClick = { onFilters(ui.filters.copy(favoritesOnly = !ui.filters.favoritesOnly)) },
+                label = { Text(stringResource(R.string.timeline_filter_favorites)) },
+                leadingIcon = if (ui.filters.favoritesOnly) ({ Icon(painterResource(IrohacoIcons.Check), null) }) else null,
+            )
             val dates = ui.filters.fromMs?.let { from -> ui.filters.untilMs?.let { until -> dateRangeLabel(from, until) } }
             FilterChip(
                 dates != null,
@@ -602,7 +634,8 @@ private fun Conditions(
                 label = { Text(dates ?: stringResource(R.string.search_dates)) },
                 trailingIcon = { Icon(painterResource(IrohacoIcons.ExpandMore), null) },
             )
-            PlaceChip(PlaceChoice(ui.filters.place, ui.filters.area), placeCounts, onPlace)
+            ChoiceChip(ui.filters.minRating, listOf(null, 1, 2, 3, 4, 5), { ratingLabel(it) }) { onFilters(ui.filters.copy(minRating = it)) }
+            PlaceChip(PlaceChoice(ui.filters.place, ui.filters.area, ui.filters.located), placeCounts, onPlace, offerLocated = true)
             TagFilterChips(tags, ui.filters.tagIds, onTags)
         }
         ui.results?.place?.takeIf { ui.filters.place == null && ui.filters.area == null && !similar }?.let { place ->
@@ -698,6 +731,8 @@ internal fun DateRangeDialog(
     onDismiss: () -> Unit,
     /** Takes the dates off; offered only while some are set. */
     onClear: (() -> Unit)? = null,
+    /** Lists this day in every earlier year; null where only a range can be set. */
+    onThisDay: (() -> Unit)? = null,
     onPick: (Long, Long) -> Unit,
 ) {
     val zone = ZoneId.systemDefault()
@@ -724,7 +759,61 @@ internal fun DateRangeDialog(
             }
         },
     ) {
-        DateRangePicker(state, modifier = Modifier.heightIn(max = 520.dp))
+        RangePicker(state, onThisDay)
+    }
+}
+
+/** The calendar under the picked days, with [onThisDay], when given, on the right of the title. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RangePicker(state: DateRangePickerState, onThisDay: (() -> Unit)?) {
+    DateRangePicker(
+        state,
+        modifier = Modifier.heightIn(max = 520.dp),
+        // At the dialog's own margin, not after the room the full-screen picker keeps for its close button.
+        title = {
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.search_dates_title), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                // Photos from this day in past years are often looked for, so one tap lists them all.
+                if (onThisDay != null) SuggestionChip(onClick = onThisDay, label = { Text(stringResource(R.string.search_on_this_day)) })
+            }
+        },
+        headline = { RangeHeadline(state) },
+    )
+}
+
+/**
+ * The picked days, smaller than the picker's own headline, which breaks the end date in two in a dialog.
+ * A range that does not fit on one line breaks after the tilde, so a date never breaks.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun RangeHeadline(state: DateRangePickerState) {
+    // In the screen's language, as the picker's own text is.
+    val locale = LocalConfiguration.current.locales[0]
+    val formatter = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
+    fun date(ms: Long) = formatter.format(Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate())
+    val dates = listOfNotNull(state.selectedStartDateMillis, state.selectedEndDateMillis).map(::date).distinct()
+    // Lined up with the title above it.
+    FlowRow(Modifier.padding(start = 24.dp, end = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val style = MaterialTheme.typography.titleLarge
+        if (dates.isEmpty()) Text(stringResource(R.string.search_dates), style = style)
+        dates.forEachIndexed { i, text -> Text(if (i < dates.lastIndex) "$text ~" else text, style = style, softWrap = false) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@IrohacoPreviews
+@Preview(name = "Japanese", locale = "ja")
+@Composable
+private fun DateRangePreview() {
+    IrohacoTheme(dynamicColor = false) {
+        Surface {
+            // A fixed month and range, so the image does not change with the day it is recorded.
+            val day = 86_400_000L
+            val state = rememberDateRangePickerState(20_437 * day, 20_440 * day, initialDisplayedMonthMillis = 20_423 * day)
+            RangePicker(state) {}
+        }
     }
 }
 

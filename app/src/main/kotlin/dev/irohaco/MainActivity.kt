@@ -86,6 +86,7 @@ import androidx.compose.runtime.saveable.listSaver
 import dev.irohaco.feature.timeline.viewer.MediaViewerScreen
 import dev.irohaco.feature.timeline.viewer.ViewerViewModel
 import dev.irohaco.feature.timeline.ask.AskScreen
+import dev.irohaco.feature.timeline.library.HistoryTab
 import dev.irohaco.feature.timeline.library.LocationHistoryScreen
 import dev.irohaco.feature.timeline.library.LocationHistoryViewModel
 import dev.irohaco.feature.timeline.ask.AskViewModel
@@ -187,10 +188,11 @@ class MainActivity : ComponentActivity() {
                                             onOpenCandidates = { open(Route.IDENTITY) },
                                             onOpenSettings = { open(Route.SETTINGS) },
                                             onOpenTrash = { open(Route.TRASH) },
-                                            onOpenMap = { open(Route.MAP) },
                                             onPlayAt = { assetId, ms -> open(Route.playVideoAt(assetId, ms)) },
                                             onShowPhotos = { open(Route.photosFor(it)) },
+                                            onShowMap = { open(Route.map(it)) },
                                             onOpenLocationHistory = { open(Route.locationHistory(it)) },
+                                            onOpenUnplaced = { open(Route.unplaced(it)) },
                                         )
                                     }
                                 } else {
@@ -213,10 +215,11 @@ class MainActivity : ComponentActivity() {
         onOpenSettings: () -> Unit,
         onOpenCandidates: () -> Unit,
         onOpenTrash: () -> Unit,
-        onOpenMap: () -> Unit,
         onPlayAt: (assetId: String, startMs: Long) -> Unit,
         onShowPhotos: (ReadQuery) -> Unit,
+        onShowMap: (dates: Pair<Long, Long>) -> Unit,
         onOpenLocationHistory: (assetIds: List<String>) -> Unit,
+        onOpenUnplaced: (dates: Pair<Long, Long>?) -> Unit,
     ) {
         // The search opens over the gallery from its bar, and closes back to it.
         var searching by rememberSaveable { mutableStateOf(false) }
@@ -248,7 +251,6 @@ class MainActivity : ComponentActivity() {
                     },
                     onOpenMedia = { onOpenMedia(it, null) },
                     onOpenSettings = onOpenSettings,
-                    onOpenMap = onOpenMap,
                     onSearch = { searching = true },
                     onPlace = onOpenLocationHistory,
                 )
@@ -268,14 +270,19 @@ class MainActivity : ComponentActivity() {
                     onOpenSettings = onOpenSettings,
                     onOpenCandidates = onOpenCandidates,
                     onOpenTrash = onOpenTrash,
-                    onOpenMap = onOpenMap,
-                    onOpenLocationHistory = { onOpenLocationHistory(emptyList()) },
+                )
+                TopLevelDestination.MAP -> MapScreen(
+                    viewModel { MapViewModel(container.browseMap) },
+                    onOpenArea = onOpenList,
+                    onBack = null,
+                    onOpenUnplaced = onOpenUnplaced,
                 )
                 TopLevelDestination.AI -> AskScreen(
                     viewModel { AskViewModel(ChatWithLibrary(container.searchMedia, container.askLibrary, tools = container::libraryTools), container.askLibrary, container.askHistory) },
                     onOpen = { hit -> hit.timestampMs?.let { onPlayAt(hit.item.assetId, it) } ?: onOpenMedia(hit.item.assetId, null) },
                     onOpenSettings = onOpenSettings,
                     onShowPhotos = onShowPhotos,
+                    onShowMap = { from, until -> onShowMap(from to until) },
                 )
             }
         }
@@ -344,10 +351,15 @@ class MainActivity : ComponentActivity() {
             )
             route == Route.IDENTITY -> IdentityScreen(viewModel { IdentityViewModel(container.reconcileIdentity) }, onBack)
             route == Route.TRASH -> TrashScreen(viewModel { TrashViewModel(container.browseTrash, container::syncCatalog) }, onBack)
-            route == Route.MAP -> MapScreen(
-                viewModel { MapViewModel(container.browseMap) },
-                onOpenArea = { open(Route.list(MediaList.Area(it))) },
+            Route.isMap(route) -> MapScreen(
+                viewModel { MapViewModel(container.browseMap, startDates = Route.parseDates(route)) },
+                onOpenArea = { open(Route.list(it)) },
                 onBack = onBack,
+                onOpenUnplaced = { open(Route.unplaced(it)) },
+            )
+            Route.isUnplaced(route) -> LocationHistoryScreen(
+                viewModel { LocationHistoryViewModel(container.locationHistory, container.browseMap.allowed, startTab = HistoryTab.UNMATCHED, startDates = Route.parseDates(route)) },
+                onBack,
             )
             Route.isLocationHistory(route) -> LocationHistoryScreen(
                 viewModel { LocationHistoryViewModel(container.locationHistory, container.browseMap.allowed, Route.parseLocationHistory(route)) },
@@ -438,8 +450,9 @@ object Route {
     const val SETTINGS = "settings"
     const val IDENTITY = "identity"
     const val TRASH = "trash"
-    const val MAP = "map"
     private const val LOCATION_HISTORY = "location_history"
+    private const val UNPLACED = "unplaced"
+    private const val MAP = "map"
     private const val VIEWER = "viewer:"
     private const val LIST = "list:"
     private const val SIMILAR = "similar:"
@@ -486,6 +499,20 @@ object Route {
      */
     fun locationHistory(assetIds: List<String>) = LOCATION_HISTORY + assetIds.joinToString("") { "$SEP$it" }
 
+    /** The photos with no place, taken in [dates] when given, as the map shows them. */
+    fun unplaced(dates: Pair<Long, Long>?) = UNPLACED + dates?.let { (from, until) -> "$SEP$from$SEP$until" }.orEmpty()
+
+    fun isUnplaced(route: String) = route.substringBefore(SEP) == UNPLACED
+
+    /** The map over a chat, showing the period it read. */
+    fun map(dates: Pair<Long, Long>) = "$MAP$SEP${dates.first}$SEP${dates.second}"
+
+    fun isMap(route: String) = route.substringBefore(SEP) == MAP
+
+    /** The days a map or the photos with no place opened on. */
+    fun parseDates(route: String): Pair<Long, Long>? =
+        route.split(SEP).drop(1).mapNotNull { it.toLongOrNull() }.takeIf { it.size == 2 }?.let { (from, until) -> from to until }
+
     fun isLocationHistory(route: String) = route.substringBefore(SEP) == LOCATION_HISTORY
 
     fun parseLocationHistory(route: String): Set<String>? = route.split(SEP).drop(1).toSet().ifEmpty { null }
@@ -501,13 +528,14 @@ object Route {
         is MediaList.Album -> "a$SEP${list.albumId}"
         is MediaList.Tag -> "t$SEP${list.tagId}"
         MediaList.Favorites -> "v"
-        is MediaList.Area -> listOf("g", list.bounds.south, list.bounds.west, list.bounds.north, list.bounds.east).joinToString("$SEP")
+        is MediaList.Area -> listOf("g", list.bounds.south, list.bounds.west, list.bounds.north, list.bounds.east, if (list.inferred) 1 else 0).joinToString("$SEP")
     }
 
     private fun decode(value: String): MediaList {
         if (value.startsWith("g$SEP")) {
-            val (south, west, north, east) = value.split(SEP).drop(1).map { it.toDouble() }
-            return MediaList.Area(GeoBounds(south, west, north, east))
+            val parts = value.split(SEP).drop(1)
+            val (south, west, north, east) = parts.take(4).map { it.toDouble() }
+            return MediaList.Area(GeoBounds(south, west, north, east), inferred = parts.getOrNull(4) == "1")
         }
         val parts = value.split(SEP, limit = 3)
         return when (parts[0]) {

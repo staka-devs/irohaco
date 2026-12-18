@@ -75,5 +75,8 @@ class RoomMarksStoreTest {
         assertEquals(listOf("a", "c", "b"), ids(TimelineQuery(TimelineSortKey.RATING, descending = false)))
         assertEquals(listOf("c"), ids(TimelineQuery(favoritesOnly = true)))
         assertEquals(1, timeline.count(TimelineQuery(favoritesOnly = true)))
+        // Search narrows its hits the same way.
+        assertEquals(listOf("c"), timeline.items(listOf("a", "b", "c"), emptySet(), favoritesOnly = true).map { it.assetId })
+        assertEquals(5, timeline.items(listOf("b"), emptySet(), favoritesOnly = false).single().rating)
     }
 }

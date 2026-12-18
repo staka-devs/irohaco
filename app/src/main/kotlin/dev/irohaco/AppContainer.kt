@@ -108,6 +108,7 @@ import dev.irohaco.infrastructure.ai.AndroidResourcePolicy
 import dev.irohaco.infrastructure.ai.AndroidModelStorage
 import dev.irohaco.infrastructure.ai.HttpModelDownloader
 import dev.irohaco.infrastructure.ai.LiteRtEmbeddingRuntime
+import dev.irohaco.infrastructure.ai.MlKitCodeReader
 import dev.irohaco.infrastructure.ai.MlKitTextRecognizer
 import dev.irohaco.infrastructure.media.AndroidIndexImageReader
 import dev.irohaco.infrastructure.media.AndroidMediaDetailsReader
@@ -141,6 +142,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
 import java.util.UUID
 
 /** Wires adapters to use cases (CONTRIBUTING §3.1: the app module is where dependencies are assembled). */
@@ -489,6 +491,8 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
             },
             remote = remoteAnswering,
             places = locationStore,
+            // The language the app's own text resolved to, not the device's: a device in French sees the app in English.
+            language = { Locale.forLanguageTag(appContext.getString(R.string.answer_language)) },
         )
     }
 
@@ -499,7 +503,7 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
     fun libraryTools() = LibraryTools(
         searchMedia, RoomTimelineReader(database), locationStore, indexImages, ::hiddenFromSearch,
         files = AndroidMediaDetailsReader(appContext), collections = RoomCollectionsStore(database),
-        memos = RoomAnnotationStore(database), text = textIndexStore,
+        memos = RoomAnnotationStore(database), text = textIndexStore, codes = MlKitCodeReader(),
     )
 
     /** Frees the models when the system runs short of memory; nothing to do if they never loaded. */
