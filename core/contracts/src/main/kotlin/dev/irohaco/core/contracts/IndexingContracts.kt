@@ -2,7 +2,7 @@ package dev.irohaco.core.contracts
 
 import kotlinx.coroutines.flow.Flow
 
-/** `indexing_jobs.state` (database/INDEX_STATE_MACHINE.md §1). */
+/** `indexing_jobs.state` (docs/design/INDEX_STATE_MACHINE.md §1). */
 enum class IndexJobState { PLANNED, RUNNING, PAUSING, PAUSED, VERIFYING, SUCCEEDED, PARTIAL, FAILED, CANCELLED }
 
 /** An INITIAL job runs only when the user asked for it (IDX-001). */
