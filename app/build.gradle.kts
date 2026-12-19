@@ -22,7 +22,7 @@ aboutLibraries {
 }
 
 // Each cloud service's OAuth client ID, from local.properties so it stays out of the repository (ADR-0035).
-// A service without one is left out of the app; docs/android/CLOUD_APP_REGISTRATION.md says how to get them.
+// A service without one is left out of the app; docs/guides/CLOUD_APP_REGISTRATION.md says how to get them.
 val localProperties = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.reader()?.use { load(it) }
 }

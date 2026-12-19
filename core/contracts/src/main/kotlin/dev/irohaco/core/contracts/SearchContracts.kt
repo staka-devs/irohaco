@@ -2,7 +2,7 @@ package dev.irohaco.core.contracts
 
 import kotlinx.coroutines.flow.Flow
 
-/** `embedding_spaces.lifecycle_state` (database/INDEX_STATE_MACHINE.md §2). */
+/** `embedding_spaces.lifecycle_state` (docs/design/INDEX_STATE_MACHINE.md §2). */
 enum class SpaceState { PLANNED, BUILDING, VERIFYING, READY, STALE, FAILED, DELETING }
 
 /** One embedding space, as the search screen lists it (IDX-006). */

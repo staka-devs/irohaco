@@ -1,69 +1,94 @@
-# Irohaco
+<p align="center"><img src="./docs/wiki/images/logo.png" width="96" alt=""></p>
 
-Irohacoは、Android用の写真・動画ギャラリーです。「去年の夏の花火」のような言葉で、写真や動画の中の場面を探せます。
+<h1 align="center">Irohaco</h1>
+
+<p align="center">
+  <a href="https://github.com/staka-devs/irohaco/actions/workflows/ci.yml"><img src="https://github.com/staka-devs/irohaco/actions/workflows/ci.yml/badge.svg?branch=develop" alt="CI"></a>
+  <img src="https://img.shields.io/badge/Android-13%2B-3DDC84" alt="Android 13以降">
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue" alt="Apache License 2.0"></a>
+</p>
+
+IrohacoはAndroid用の写真・動画ギャラリーです。「去年の夏の花火」のような言葉で、写真や動画の中の場面を探せます。
 
 検索と質問への回答には、スマートフォンの中で動くAIを使えます。AIを入れなくても、普通のギャラリーとして使えます。
 
-現在は1.0.0のリリースに向けて準備中で、配布用のAPKはまだありません。試すには、[ソースコードからビルド](#ビルド)してください。
+| 日付順に見る | 言葉で探す | 地図で見る | AIに聞く |
+|---|---|---|---|
+| <img src="./docs/wiki/images/photos.jpg" width="200" alt="写真が年ごとに並んだ一覧"> | <img src="./docs/wiki/images/search.jpg" width="200" alt="「花火」の検索結果"> | <img src="./docs/wiki/images/map.jpg" width="200" alt="日本地図に並んだ写真"> | <img src="./docs/wiki/images/ask.jpg" width="200" alt="AIの回答と根拠の写真"> |
+
+写真の出典は[画像の出典](./docs/wiki/画像の出典.md)にあります。
 
 ## できること
 
-### 見る・整理する
+- **見る**: 日付順、フォルダ、アルバム、地図。Google ドライブ、Dropbox、OneDrive、pCloudの写真も見られます。
+- **探す**: 写っているもの、写真の中の文字、メモ、日付、場所から探せます。動画は見つかった場面から再生します。
+- **整理する**: お気に入り、評価、タグ、アルバム、メモ。撮影日時や場所も直せます。
+- **AIに聞く**: 「去年の夏はどこに行った？」のように、自分の写真について質問できます。
+- **画像を作る**: 外部のAIサービスを登録すると、画像の作成や写真の編集ができます。元の写真は変わりません。
 
-- 写真と動画を、日付順、フォルダ、アルバム、地図で見る
-- お気に入り、評価、タグ、メモを付ける
-- 撮影日時や場所を直す
-- Google ドライブ、Dropbox、OneDrive、pCloudにある写真を見る
+## 始め方
 
-### 言葉で探す
+配布用のAPKはまだありません。Android 13以降の端末をつなぎ、ソースコードからビルドして入れます。
 
-- 写っているもの、画像の中の文字、メモ、日付、場所から探す
-- 動画は、探している場面から再生する
+```sh
+git clone https://github.com/staka-devs/irohaco.git
+cd irohaco
+./gradlew :app:installDebug
+```
 
-### AIに聞く
-
-- 「去年の夏はどこに行った？」のように、自分の写真について質問する
-- 外部のAIサービスを登録し、画像を作ったり、写真を編集したりする（元の写真は変わりません）
+言葉で探すには、アプリの設定の「AI」で検索用のモデル（388 MB）をダウンロードし、インデックスを作ります。詳しくは[マニュアル](https://github.com/staka-devs/irohaco/wiki)を見てください。
 
 ## プライバシー
 
 - 端末のAIを使う検索と質問では、写真やメモを外部に送りません。
-- 外部のAIサービスは、自分で登録し、送る内容を許可したときだけ使います。
-- オンライン地図は、許可したときだけ使います。地図を読み込むため、表示している範囲や撮影した場所を外部に送ります。
+- 外部のAIサービスは自分で登録し、送る内容を許可したときだけ使います。
+- オンライン地図は許可したときだけ使います。使うと、表示している範囲や撮影した場所が、地図の提供元に送られます。
 - 評価、タグ、メモなどはアプリの中に保存します。元のファイルに書き込むのは、書き込みを選んだときだけです。
 
-## 動作環境
+## 開発
 
-- Android 13以降
-- 日本語と英語に対応
+### ビルド
 
-端末のAIを使うには、アプリの設定からモデルをダウンロードします。検索用のモデルは約390MB、質問用のモデルは約2.6GBからです。ダウンロードしたあとに、写真のインデックス（検索用のデータ）を作ると、写っているもので探せるようになります。
-
-## ビルド
-
-JDK 21と、Android SDK Platform 37が必要です。同じ環境を用意するDockerfileが[`.devcontainer/`](./.devcontainer/)にあります。
+JDK 21と、Android SDK Platform 37が必要です。同じ環境を作るDockerfileが[`.devcontainer/`](./.devcontainer/)にあります。
 
 ```sh
 ./gradlew :app:assembleDebug
 ```
 
-APKは`app/build/outputs/apk/debug/`にできます。
+クラウドの写真を使うには、[サービスごとのアプリの登録](./docs/guides/CLOUD_APP_REGISTRATION.md)も必要です。登録しなくても、ほかの機能は使えます。
 
-クラウドの写真を使うには、サービスごとにアプリの登録が必要です。手順は[クラウドのサービスへのアプリ登録](./docs/android/CLOUD_APP_REGISTRATION.md)にあります。登録しなくても、ほかの機能は使えます。
+### テスト
 
-## 開発者向けの文書
+```sh
+./gradlew build lint verifyRoborazziDebug
+python -m unittest discover -s tests -v
+```
+
+### 技術
+
+Kotlin、Jetpack Compose（Material 3 Expressive）、Room、Media3、LiteRT-LM、MapLibre
+
+```mermaid
+flowchart LR
+  UI["画面<br/>feature"] --> UseCase["ユースケース<br/>core/application"]
+  UseCase --> Port["インターフェース<br/>core/contracts"]
+  DB["データベース<br/>core/database"] -.実装.-> Port
+  Infra["MediaStore、端末のAI、外部API、クラウド<br/>infrastructure"] -.実装.-> Port
+```
+
+### 文書
 
 | 文書 | 内容 |
 |---|---|
-| [CONTRIBUTING.md](./CONTRIBUTING.md) | 開発の進め方とコードの決まり |
-| [PRD.md](./PRD.md) | 作る機能と、その優先度 |
-| [ARCHITECTURE.md](./ARCHITECTURE.md) | アプリの構成と技術仕様 |
-| [DESIGN.md](./DESIGN.md) | 画面のデザイン |
-| [database/DATABASE_DESIGN.md](./database/DATABASE_DESIGN.md) | データベースの設計 |
-| [adr/](./adr/) | 技術を選んだ理由の記録 |
-| [docs/plan/ROADMAP.md](./docs/plan/ROADMAP.md) | 開発計画 |
-| [docs/verification/](./docs/verification/) | 動作試験と性能計測の結果 |
+| [CONTRIBUTING.md](./CONTRIBUTING.md) | ブランチ、Issue、PR、コードの決まり |
+| [アーキテクチャ](./docs/design/ARCHITECTURE.md) | アプリの構成と技術仕様 |
+| [製品の要求](./docs/product/PRD.md) | 作る機能と優先度 |
+| [文書の一覧](./docs/README.md) | そのほかの設計書、ADR、試験の記録 |
+
+## 不具合の報告と要望
+
+[Issue](https://github.com/staka-devs/irohaco/issues)に書いてください。
 
 ## ライセンス
 
-[Apache License 2.0](./LICENSE)で公開しています。使っているライブラリのライセンスは、アプリの「設定 > このアプリについて」で確認できます。
+[Apache License 2.0](./LICENSE)で公開しています。使っているライブラリのライセンスは、アプリの設定の「このアプリについて」で確認できます。
