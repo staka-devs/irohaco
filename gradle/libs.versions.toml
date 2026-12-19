@@ -33,6 +33,9 @@ exifinterface = "1.4.2"
 room = "2.8.5"
 ksp = "2.3.12"
 androidxCore = "1.19.1"
+# M4-08: cold start and scrolling, measured from outside the app.
+benchmark = "1.5.0"
+uiautomator = "2.4.1"
 maplibre = "13.7.1"
 # M4-06: Argon2id for the backup key (ADR-0010).
 bouncycastle = "1.81"
@@ -88,10 +91,13 @@ androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref =
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 roborazzi-compose-preview-scanner-support = { module = "io.github.takahirom.roborazzi:roborazzi-compose-preview-scanner-support", version.ref = "roborazzi" }
 composable-preview-scanner = { module = "io.github.sergio-sastre.ComposablePreviewScanner:android", version.ref = "composablePreviewScanner" }
+androidx-benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "benchmark" }
+androidx-test-uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "uiautomator" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
+android-test = { id = "com.android.test", version.ref = "agp" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 roborazzi = { id = "io.github.takahirom.roborazzi", version.ref = "roborazzi" }

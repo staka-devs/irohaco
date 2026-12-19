@@ -325,8 +325,11 @@ private class GridCellNode(
     }
 
     private fun DrawScope.drawCell(style: GridCellStyle) {
-        drawRect(style.placeholder)
-        val image = image ?: return
+        val image = image
+        val alpha = if (image == null) 0f else alpha()
+        // Behind an opaque photo it would never show, yet cost one more draw per cell in every frame of a scroll (#93).
+        if (image == null || alpha < 1f || image.hasAlpha) drawRect(style.placeholder)
+        if (image == null) return
         // Center crop to the square.
         val side = minOf(image.width, image.height)
         drawImage(
@@ -334,7 +337,7 @@ private class GridCellNode(
             srcOffset = androidx.compose.ui.unit.IntOffset((image.width - side) / 2, (image.height - side) / 2),
             srcSize = IntSize(side, side),
             dstSize = IntSize(size.width.toInt(), size.height.toInt()),
-            alpha = alpha(),
+            alpha = alpha,
         )
     }
 

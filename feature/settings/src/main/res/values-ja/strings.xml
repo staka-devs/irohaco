@@ -140,7 +140,7 @@
     <string name="settings_index_storage">使用容量の見込み: 約%1$s</string>
     <string name="settings_index_pause">一時停止</string>
     <string name="settings_index_resume">再開</string>
-    <string name="settings_index_failed_list">失敗した項目</string>
+    <string name="settings_index_failed_list">読み取れなかったファイル</string>
     <string name="settings_index_retry">失敗した項目を再試行</string>
     <string name="settings_index_scenes">うち動画の場面%1$d件</string>
     <string name="settings_index_quality_balanced">動画: 標準(10秒ごと)</string>

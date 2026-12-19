@@ -111,6 +111,28 @@ class RoomIndexJobStoreTest {
     }
 
     @Test
+    fun `a video whose frames cannot be read is listed once, by its file name`() = runTest {
+        setUp()
+        sql.execSQL("INSERT INTO storage_volumes(volume_id, provider_volume_name, state) VALUES ('v', 'external_primary', 'ONLINE')")
+        sql.execSQL("INSERT INTO media_assets(asset_id, media_kind, first_seen_at) VALUES ('c', 'VIDEO', 0)")
+        sql.execSQL(
+            """INSERT INTO media_sources(source_id, asset_id, volume_id, media_store_id, content_uri, display_name, mime_type, file_size_bytes, access_state)
+               VALUES ('sc', 'c', 'v', 2, 'content://c', 'VID_0003.mp4', 'video/mp4', 1, 'AVAILABLE')""",
+        )
+        sql.execSQL("INSERT INTO media_revisions(revision_id, asset_id, file_digest, observed_at) VALUES ('rc', 'c', 'r', 0)")
+        sql.execSQL("INSERT INTO frame_extraction_profiles VALUES ('p', 'FIXED_INTERVAL', 10000, 10, 'p')")
+        val frames = listOf(0, 10_000).map { start ->
+            sql.execSQL("INSERT INTO video_segments VALUES ('g$start', 'rc', 'p', $start, ${start + 10_000})")
+            sql.execSQL("INSERT INTO sampled_frames VALUES ('f$start', 'g$start', $start, 'r')")
+            sql.execSQL("INSERT INTO embedding_targets(target_id, frame_id) VALUES ('t$start', 'f$start')")
+            IndexItem("t$start", "r")
+        }
+        store.create("k", "s", IndexJobKind.INCREMENTAL, true, 1, frames)
+        frames.forEach { store.fail("k", it) }
+        assertEquals(listOf("VID_0003.mp4"), store.failedNames("k", 50).first())
+    }
+
+    @Test
     fun `an initial job needs the user's request`() = runTest {
         setUp()
         assertFailsWith<Exception> { store.create("k", "s", IndexJobKind.INITIAL, false, 0, emptyList()) }

@@ -74,7 +74,7 @@ interface IndexJobStore {
     /** The job requested last, or null before the first one. */
     fun latest(): Flow<String?>
 
-    /** File names of the job's failed items, for the failure list (IDX-002). */
+    /** The files the job could not read, each once however many of its frames failed (IDX-002, AC-003). */
     fun failedNames(jobId: String, limit: Int): Flow<List<String>>
 }
 
