@@ -537,4 +537,5 @@
     <string name="image_save">Save to Photos</string>
     <string name="image_saved">Saved in Pictures/Irohaco</string>
     <string name="image_save_failed">Not saved. Try again</string>
+    <string name="timeline_loading">Loading photos</string>
 </resources>

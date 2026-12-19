@@ -1,5 +1,12 @@
 package dev.irohaco.feature.timeline
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.ui.geometry.Size
+import dev.irohaco.core.designsystem.component.GridCellStyle
 import android.Manifest
 import android.app.Activity
 import android.content.ClipData
@@ -738,6 +745,11 @@ private fun TimelineGrid(
         return
     }
     val cellStyle = rememberGridCellStyle()
+    // Before the first page arrives the placeholders draw as empty boxes in odd sizes; even cells that pulse say it is loading.
+    if (cells.loadState.refresh is LoadState.Loading && cells.itemSnapshotList.items.isEmpty()) {
+        LoadingGrid(cellStyle, columns, reducedMotion)
+        return
+    }
     val resources = LocalResources.current
     val locale = LocalConfiguration.current.locales[0]
     val selectLabel = stringResource(R.string.timeline_select)
@@ -1531,4 +1543,40 @@ private fun TimelineYearsPreview() {
 private fun LazyPagingItems<TimelineCell>.peekedLayout(): CellLayout {
     val at = (0 until itemCount).filter { peek(it)?.isHeader == true }
     return CellLayout(at.toIntArray(), at.map { peek(it)!! }, itemCount - at.size)
+}
+
+/** A grid of empty cells, brightening and dimming slowly while the first page loads; still when motion is reduced. */
+@Composable
+private fun LoadingGrid(style: GridCellStyle, columns: Int, reducedMotion: Boolean) {
+    val alpha = if (reducedMotion) {
+        1f
+    } else {
+        val pulse by rememberInfiniteTransition(label = "loading").animateFloat(
+            initialValue = 1f,
+            targetValue = 0.4f,
+            animationSpec = infiniteRepeatable(tween(LOADING_PULSE_MS), RepeatMode.Reverse),
+            label = "loading",
+        )
+        pulse
+    }
+    val description = stringResource(R.string.timeline_loading)
+    val gap = with(LocalDensity.current) { IrohacoSpacing.xxs.toPx() }
+    Canvas(Modifier.fillMaxSize().semantics { contentDescription = description }) {
+        val side = (size.width - gap * (columns - 1)) / columns
+        var top = 0f
+        while (top < size.height) {
+            for (c in 0 until columns) drawGridThumbnail(style, null, Rect(Offset(c * (side + gap), top), Size(side, side)), alpha)
+            top += side + gap
+        }
+    }
+}
+
+private const val LOADING_PULSE_MS = 800
+
+@IrohacoPreviews
+@Composable
+private fun LoadingGridPreview() {
+    IrohacoTheme(dynamicColor = false) {
+        Surface { LoadingGrid(rememberGridCellStyle(), columns = 4, reducedMotion = true) }
+    }
 }
