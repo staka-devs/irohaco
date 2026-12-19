@@ -278,7 +278,7 @@
     <string name="settings_cloud">Cloud accounts</string>
     <string name="settings_cloud_unavailable">This build has no cloud services set up.</string>
     <string name="settings_cloud_add">Add an account</string>
-    <string name="settings_cloud_add_body">Sign in on the page that opens. Irohaco only reads your photos; it never changes, moves or deletes them.</string>
+    <string name="settings_cloud_add_body">Sign in on the page that opens. Irohaco changes, moves or deletes your photos only when you choose to.</string>
     <string name="settings_cloud_sign_in">Sign in</string>
     <string name="settings_cloud_pcloud">pCloud</string>
     <string name="settings_cloud_google_drive">Google Drive</string>
