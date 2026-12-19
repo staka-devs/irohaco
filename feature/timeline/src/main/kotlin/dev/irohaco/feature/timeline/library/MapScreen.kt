@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -383,7 +384,8 @@ internal fun MapLibreClusterMap(
         if (center != null) m.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(center.latitude, center.longitude), 15.0))
     }
     val clusters = remember(located, zoom) { clusterPoints(located.map { it.point }, zoom) }
-    Box(Modifier.fillMaxSize()) {
+    // A marker whose place is just outside the top edge must not cover the filters above the map.
+    Box(Modifier.fillMaxSize().clipToBounds()) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
         val m = map ?: return@Box
         // Only the groups in view get a marker; a library of tens of thousands has far more groups than fit.
