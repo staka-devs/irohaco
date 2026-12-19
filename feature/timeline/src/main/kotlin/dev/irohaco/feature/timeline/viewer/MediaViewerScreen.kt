@@ -187,16 +187,6 @@ fun MediaViewerScreen(
                 onDismiss = done,
                 onSave = { done(); viewModel.setTakenAt(item, it) },
             )
-            MetadataField.LOCATION -> {
-                val mapAllowed by viewModel.mapAllowed.collectAsStateWithLifecycle()
-                LocationEditor(
-                    initial = (location as? Detail.Value<GeoPoint>)?.value,
-                    mapAllowed = mapAllowed,
-                    findPlaces = viewModel::findPlaces,
-                    onDismiss = done,
-                    onSave = { done(); viewModel.setLocation(item, it) },
-                )
-            }
             MetadataField.DESCRIPTION -> DescriptionDialog(
                 initial = when (val e = edits.description) {
                     is FieldEdit.Set -> e.value
@@ -206,8 +196,38 @@ fun MediaViewerScreen(
                 onDismiss = done,
                 onSave = { done(); viewModel.setDescription(item, it) },
             )
-            null -> Unit
+            MetadataField.LOCATION, null -> Unit // the location has its own page below
         }
+    }
+    val context = LocalContext.current
+    val mapAllowed by viewModel.mapAllowed.collectAsStateWithLifecycle()
+    val point = (location as? Detail.Value<GeoPoint>)?.value
+    // The photo's place on the app's map, from "Show on map"; changing it and other map apps are in its menu.
+    var mapOf by remember { mutableStateOf<TimelineItem?>(null) }
+    var locating by remember { mutableStateOf<TimelineItem?>(null) }
+    mapOf?.let { item ->
+        if (point == null) {
+            LaunchedEffect(Unit) { mapOf = null } // the place was cleared
+        } else {
+            PhotoMapPage(
+                item = item,
+                point = point,
+                title = placeName,
+                onBack = { mapOf = null },
+                onMove = { locating = item },
+                onOtherApp = { context.startActivity(mapIntent(point)) },
+            )
+        }
+    }
+    locating?.let { item ->
+        val done = { locating = null }
+        LocationEditor(
+            initial = point,
+            mapAllowed = mapAllowed,
+            findPlaces = viewModel::findPlaces,
+            onDismiss = done,
+            onSave = { done(); viewModel.setLocation(item, it) },
+        )
     }
     if (tagging) {
         TagDialog(
@@ -223,7 +243,6 @@ fun MediaViewerScreen(
         detailsOf?.let(viewModel::showDetails) // read again: GPS may now be readable
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.pause() }
-    val context = LocalContext.current
     val share = rememberShareAction(viewModel.sharing) { context.startActivity(shareIntent(it)) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -301,7 +320,7 @@ fun MediaViewerScreen(
             )
         },
         edits = edits,
-        onEdit = { editing = it },
+        onEdit = { if (it == MetadataField.LOCATION) locating = detailsOf else editing = it },
         onRevert = { field ->
             detailsOf?.let {
                 when (field) {
@@ -351,7 +370,8 @@ fun MediaViewerScreen(
                 onFindSimilar = { onFindSimilar(it.assetId) },
                 onEditWithAi = onEditWithAi,
                 onAsk = if (viewModel.canAsk) { item -> askingAbout = item; viewModel.openAsk() } else null,
-                onShowOnMap = { (location as? Detail.Value<GeoPoint>)?.value?.let { context.startActivity(mapIntent(it)) } },
+                // Without the online map allowed (ADR-0011) the device's map app opens, as before.
+                onShowOnMap = { item -> if (mapAllowed) mapOf = item else point?.let { context.startActivity(mapIntent(it)) } },
                 onTrash = onTrash@{ item ->
                     if (item.inCloud()) {
                         cloudTrash = item

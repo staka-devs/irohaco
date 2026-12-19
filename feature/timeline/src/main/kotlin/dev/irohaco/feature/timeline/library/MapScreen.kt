@@ -318,7 +318,7 @@ private val MARKER_SIZE = 56.dp
  * its group; [onView] hears the area in view each time the map stops.
  */
 @Composable
-private fun MapLibreClusterMap(
+internal fun MapLibreClusterMap(
     located: List<LocatedAsset>,
     onOpenArea: ((GeoBounds) -> Unit)?,
     initial: GeoBounds? = null,

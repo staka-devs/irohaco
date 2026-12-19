@@ -20,6 +20,7 @@ object IrohacoIcons {
     @DrawableRes val Lock = R.drawable.ic_lock
     @DrawableRes val DataAlert = R.drawable.ic_data_alert
     @DrawableRes val SmartToy = R.drawable.ic_smart_toy
+    @DrawableRes val Chat = R.drawable.ic_chat
 
     // Navigation: the filled variant marks the selected destination (DESIGN §1, FILL=1). Search has no filled glyph.
     @DrawableRes val Photo = R.drawable.ic_photo

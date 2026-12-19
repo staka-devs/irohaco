@@ -184,6 +184,8 @@
     <string name="viewer_format_motion_photo">Motion Photo · still image only</string>
     <string name="viewer_cannot_show">This format cannot be shown. You can still open its details.</string>
     <string name="viewer_show_on_map">Show on map</string>
+    <string name="viewer_map_move">Change location</string>
+    <string name="viewer_map_other_app">Open in another map app</string>
     <string name="viewer_trashed">Moved to trash</string>
     <string name="details_headline">Headline</string>
     <string name="details_creator">Creator</string>
@@ -535,4 +537,5 @@
     <string name="image_save">Save to Photos</string>
     <string name="image_saved">Saved in Pictures/Irohaco</string>
     <string name="image_save_failed">Not saved. Try again</string>
+    <string name="timeline_loading">Loading photos</string>
 </resources>
