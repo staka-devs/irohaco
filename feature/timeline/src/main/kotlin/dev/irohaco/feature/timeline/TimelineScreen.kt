@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.ui.geometry.Size
 import dev.irohaco.core.designsystem.component.GridCellStyle
 import android.Manifest
@@ -101,11 +100,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -1545,33 +1549,54 @@ private fun LazyPagingItems<TimelineCell>.peekedLayout(): CellLayout {
     return CellLayout(at.toIntArray(), at.map { peek(it)!! }, itemCount - at.size)
 }
 
-/** A grid of empty cells, brightening and dimming slowly while the first page loads; still when motion is reduced. */
+/** A grid of empty cells that a soft band of light crosses while the first page loads; still when motion is reduced. */
 @Composable
 private fun LoadingGrid(style: GridCellStyle, columns: Int, reducedMotion: Boolean) {
-    val alpha = if (reducedMotion) {
-        1f
+    // The delay keeps a short load still: nothing moves until it has lasted long enough to notice.
+    val sweep = if (reducedMotion) {
+        null
     } else {
-        val pulse by rememberInfiniteTransition(label = "loading").animateFloat(
-            initialValue = 1f,
-            targetValue = 0.4f,
-            animationSpec = infiniteRepeatable(tween(LOADING_PULSE_MS), RepeatMode.Reverse),
+        rememberInfiniteTransition(label = "loading").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(LOADING_SWEEP_MS, delayMillis = LOADING_REST_MS)),
             label = "loading",
         )
-        pulse
     }
+    // Lighter than the cells in both themes; pale cells need far more of it to show.
+    val light = Color.White.copy(alpha = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) 0.6f else 0.08f)
     val description = stringResource(R.string.timeline_loading)
     val gap = with(LocalDensity.current) { IrohacoSpacing.xxs.toPx() }
-    Canvas(Modifier.fillMaxSize().semantics { contentDescription = description }) {
+    Canvas(
+        Modifier
+            .fillMaxSize()
+            // SrcAtop needs a layer of its own to keep the light on the cells and off the gaps.
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .semantics { contentDescription = description },
+    ) {
         val side = (size.width - gap * (columns - 1)) / columns
         var top = 0f
         while (top < size.height) {
-            for (c in 0 until columns) drawGridThumbnail(style, null, Rect(Offset(c * (side + gap), top), Size(side, side)), alpha)
+            for (c in 0 until columns) drawGridThumbnail(style, null, Rect(Offset(c * (side + gap), top), Size(side, side)))
             top += side + gap
+        }
+        if (sweep != null) {
+            val band = Offset(size.width, size.width * LOADING_SLANT)
+            val before = -band.getDistanceSquared() / size.width
+            val after = size.width + size.height * LOADING_SLANT
+            val start = Offset(before + (after - before) * sweep.value, 0f)
+            val clear = light.copy(alpha = 0f)
+            drawRect(
+                Brush.linearGradient(listOf(clear, light, clear), start, start + band),
+                blendMode = BlendMode.SrcAtop,
+            )
         }
     }
 }
 
-private const val LOADING_PULSE_MS = 800
+private const val LOADING_SWEEP_MS = 1400
+private const val LOADING_REST_MS = 400
+private const val LOADING_SLANT = 0.35f
 
 @IrohacoPreviews
 @Composable
