@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 class IrohacoDatabaseFactoryTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private val schemaSql = File("../../database/schema.sql").readText()
+    private val schemaSql = File("../../../database/schema.sql").readText()
     private var db: IrohacoDatabase? = null
 
     @After

@@ -11,7 +11,7 @@ PRD は Irohaco を OSS にする予定としていて、アプリのライセ�
 - アプリのコードは Apache License 2.0 で公開する。全文はリポジトリの直下の `LICENSE` に置く。特許の許諾と、その終了の条項があることを理由に選ぶ。依存するライブラリの多くと同じライセンスである。
 - 同梱するライブラリのライセンスは、AboutLibraries の Gradle プラグイン（`com.mikepenz.aboutlibraries.plugin.android`）でビルドのときに集め、`res/raw/aboutlibraries` に入れる。
   - ライブラリとライセンスの対応は、依存の POM から取る。ライセンスの本文はビルドのときに SPDX から取得する。アプリが実行中に取得することはない。
-  - SPDX にないライセンスのうち、本文を同梱するよう求めるもの（Bouncy Castle）は、`app/aboutlibraries/licenses/` に本文を置いて補う。利用規約の形のもの（ML Kit、Android SDK）は、名前と URL を見せる。
+  - SPDX にないライセンスのうち、本文を同梱するよう求めるもの（Bouncy Castle）は、`src/app/aboutlibraries/licenses/` に本文を置いて補う。利用規約の形のもの（ML Kit、Android SDK）は、名前と URL を見せる。
   - AGP 9 の資源の縮小で消えないように、keep の指定を置く。
 - アプリは「設定 > このアプリについて」で、アプリのライセンスと、ライブラリごとの名前、版、ライセンスを見せる。ライブラリを選ぶと、ライセンスの全文を見せる。
 - 利用者がダウンロードする AI モデル（EmbeddingGemma など）は同梱しないので、この一覧には入れない。モデルの利用条件はモデル管理の画面とダウンロードの元で扱う。

@@ -3,7 +3,7 @@
 - 対象: NFR-001（起動）、NFR-002（グリッド）、NFR-003（検索）
 - 計測日: 2026-12-19
 - 環境: PC上のエミュレーター（API 35、x86_64、PCのGPU、120Hz描画）。実機の120Hzでは測っていない。
-- 素材: 画像10,013枚と動画502本。うち10,000枚と500本は`benchmark/seed_media.py`で作った。
+- 素材: 画像10,013枚と動画502本。うち10,000枚と500本は`src/benchmark/seed_media.py`で作った。
 
 ## 結果
 
@@ -38,7 +38,7 @@ adb shell settings put system min_refresh_rate 120
 素材を入れて、計測する。
 
 ```
-python benchmark/seed_media.py emulator-5554
+python src/benchmark/seed_media.py emulator-5554
 ./gradlew :app:installBenchmark
 adb shell pm grant dev.irohaco android.permission.READ_MEDIA_IMAGES
 adb shell pm grant dev.irohaco android.permission.READ_MEDIA_VIDEO

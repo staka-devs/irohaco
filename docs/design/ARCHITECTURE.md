@@ -104,7 +104,7 @@ flowchart TB
 | `infrastructure/cloud` | クラウドのサービスへのログインと通信 |
 | `benchmark` | 起動とスクロールの計測 |
 
-参照DDL（`schema.sql`）は`database/`に、文書は[`docs/`](../)に置く。
+モジュールは`src/`の下に置く。この文書では、`src/`を省いてモジュールの名前で書く。参照DDL（`schema.sql`）とそのテストは`database/`に、文書は[`docs/`](../)に置く。
 
 ビルドの構成は次のとおりとする。
 

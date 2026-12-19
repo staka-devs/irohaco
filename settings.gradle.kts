@@ -31,3 +31,10 @@ include(":infrastructure:remote-ai")
 include(":infrastructure:backup")
 include(":infrastructure:cloud")
 include(":feature:settings")
+
+// Every module lives under src/. The parents (:core, :feature, ...) need it too, or Gradle looks for them in the root.
+fun ProjectDescriptor.placeUnder(directory: File) {
+    projectDir = directory.resolve(name)
+    children.forEach { it.placeUnder(projectDir) }
+}
+rootProject.children.forEach { it.placeUnder(file("src")) }

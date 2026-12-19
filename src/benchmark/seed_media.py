@@ -1,6 +1,6 @@
 """Puts 10,000 photos and 500 videos (NFR-002) in DCIM/IrohacoBench of one emulator. Needs Pillow, numpy, ffmpeg and adb.
 
-usage: python benchmark/seed_media.py emulator-5554
+usage: python src/benchmark/seed_media.py emulator-5554
 To remove them: adb -s emulator-5554 shell "rm -r /sdcard/DCIM/IrohacoBench", then rescan.
 """
 import datetime, os, random, subprocess, sys, tempfile

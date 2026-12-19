@@ -21,7 +21,7 @@
 | ID | タイトル | 種類 / 領域 | 要求・設計 | 依存 |
 |---|---|---|---|---|
 | M0-01 | Androidプロジェクト雛形とGradle構成（version catalog、`app`・`core:domain`・`core:designsystem`の最小構成、純Kotlinモジュールの依存制約） | chore / app | ARCH §1, CONTRIBUTING §3 | なし |
-| M0-02 | CI構築（GitHub Actions: ビルド、Lint、ユニットテスト、参照DDLテスト`tests/`） | chore / ci | ARCH §13.0 L1 | M0-01 |
+| M0-02 | CI構築（GitHub Actions: ビルド、Lint、ユニットテスト、参照DDLテスト`database/tests/`） | chore / ci | ARCH §13.0 L1 | M0-01 |
 | M0-03 | `IrohacoTheme`（MaterialExpressiveTheme、Dynamic Color＋静的スキーム、Typography、Shapes、MotionScheme）とプレビュー注釈 | feature / designsystem | DESIGN §1–2 | M0-01 |
 | M0-04 | スクリーンショットテスト基盤の選定・導入 | chore / designsystem | DESIGN §8 | M0-03 |
 | M0-05 | designsystem共通コンポーネント第1弾（`StatusBadge`、`MediaThumbnail`、`ExpressiveLoading`、`IrohacoIcons`） | feature / designsystem | DESIGN §3, §5 | M0-04 |
