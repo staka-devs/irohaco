@@ -272,7 +272,7 @@
     <string name="settings_cloud">クラウドのアカウント</string>
     <string name="settings_cloud_unavailable">このビルドでは、クラウドのサービスを設定していません。</string>
     <string name="settings_cloud_add">アカウントを追加</string>
-    <string name="settings_cloud_add_body">サービスの画面でログインしてください。Irohaco は写真を読むだけで、変更、移動、削除はしません。</string>
+    <string name="settings_cloud_add_body">サービスの画面でログインしてください。Irohaco が写真を変更、移動、削除するのは、その操作を選んだときだけです。</string>
     <string name="settings_cloud_sign_in">ログイン</string>
     <string name="settings_cloud_pcloud">pCloud</string>
     <string name="settings_cloud_google_drive">Google ドライブ</string>
