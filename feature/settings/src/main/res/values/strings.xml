@@ -143,7 +143,7 @@
     <string name="settings_index_storage">Estimated size: about %1$s</string>
     <string name="settings_index_pause">Pause</string>
     <string name="settings_index_resume">Resume</string>
-    <string name="settings_index_failed_list">Items that failed</string>
+    <string name="settings_index_failed_list">Files that could not be read</string>
     <string name="settings_index_retry">Retry the failed items</string>
     <string name="settings_index_scenes">Including %1$d video scenes</string>
     <string name="settings_index_quality_balanced">Videos: standard (every 10 s)</string>

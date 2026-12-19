@@ -129,6 +129,14 @@ class SearchMediaTest {
     }
 
     @Test
+    fun `a photo and its memo count once in a ranking, so a memo alone does not lift it`() = runTest {
+        vectorHits = listOf(VectorHit("p1", null, 0.8f), VectorHit("p2", null, 0.4f, fromMemo = true), VectorHit("p2", null, 0.3f))
+        textHits = emptyList()
+        assertEquals(listOf("p1", "p2"), search("猫").hits.map { it.item.assetId })
+        assertEquals(setOf(Evidence.MEMO, Evidence.MEANING), search("猫").hits.last().evidence)
+    }
+
+    @Test
     fun `a date range and a tag narrow the results`() = runTest {
         assertEquals(listOf("p1"), search("駅", filters = SearchFilters(fromMs = 1_000, untilMs = 2_000)).hits.map { it.item.assetId })
         assertEquals(listOf("p2", "v1", "v1"), search("駅", filters = SearchFilters(tagIds = setOf("trip"))).hits.map { it.item.assetId })

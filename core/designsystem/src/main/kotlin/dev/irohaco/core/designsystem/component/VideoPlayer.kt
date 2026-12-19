@@ -46,6 +46,9 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.compose.material3.PlayerDefaults
+import androidx.media3.ui.compose.material3.buttons.SeekBackButton
+import androidx.media3.ui.compose.material3.buttons.SeekForwardButton
 import dev.irohaco.core.designsystem.R
 import dev.irohaco.core.designsystem.tokens.IrohacoSpacing
 import kotlinx.coroutines.delay
@@ -78,11 +81,34 @@ fun VideoPlayer(
         onDispose { player.removeListener(listener) }
     }
     val state = stringResource(if (playing) R.string.video_playing else R.string.video_paused)
+    // The size and background of Media3's own buttons, which it keeps internal.
+    val seekButton = Modifier.size(50.dp).background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f), CircleShape)
     Media3Player(
         player = player,
         modifier = modifier.semantics { stateDescription = state },
         showControls = showControls,
         topControls = null, // the viewer has its own top bar
+        centerControls = { _, visible ->
+            // Media3 1.11.1 leaves the "%d" of these two descriptions unfilled, and TalkBack reads it out.
+            PlayerDefaults.CenterControls(
+                player,
+                visible,
+                back = {
+                    SeekBackButton(
+                        player,
+                        seekButton,
+                        contentDescription = { stringResource(R.string.video_seek_back, seekBackAmountMs / 1000) },
+                    )
+                },
+                forward = {
+                    SeekForwardButton(
+                        player,
+                        seekButton,
+                        contentDescription = { stringResource(R.string.video_seek_forward, seekForwardAmountMs / 1000) },
+                    )
+                },
+            )
+        },
         bottomControls = { _, visible ->
             AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut()) { SeekBar(player, scrubFrame) }
         },

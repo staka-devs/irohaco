@@ -129,9 +129,14 @@ interface IndexingDao {
     fun latest(): Flow<String?>
 
     @Query(
-        """SELECT COALESCE((SELECT MIN(s.display_name) FROM media_sources s WHERE s.asset_id = t.asset_id), i.target_id)
+        """SELECT COALESCE((SELECT MIN(s.display_name) FROM media_sources s WHERE s.asset_id = COALESCE(t.asset_id, r.asset_id, j.asset_id)), i.target_id) AS name
            FROM indexing_job_items i JOIN embedding_targets t ON t.target_id = i.target_id
-           WHERE i.job_id = :jobId AND i.state = 'FAILED' ORDER BY i.rowid LIMIT :limit""",
+           LEFT JOIN sampled_frames f ON f.frame_id = t.frame_id
+           LEFT JOIN video_segments g ON g.segment_id = f.segment_id
+           LEFT JOIN media_revisions r ON r.revision_id = g.revision_id
+           LEFT JOIN semantic_annotations n ON n.annotation_id = t.annotation_id
+           LEFT JOIN annotation_subjects j ON j.subject_id = n.subject_id
+           WHERE i.job_id = :jobId AND i.state = 'FAILED' GROUP BY name ORDER BY MIN(i.rowid) LIMIT :limit""",
     )
     fun failedNames(jobId: String, limit: Int): Flow<List<String>>
 }

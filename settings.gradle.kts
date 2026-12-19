@@ -17,6 +17,7 @@ dependencyResolutionManagement {
 rootProject.name = "Irohaco"
 
 include(":app")
+include(":benchmark")
 include(":core:domain")
 include(":core:contracts")
 include(":core:application")

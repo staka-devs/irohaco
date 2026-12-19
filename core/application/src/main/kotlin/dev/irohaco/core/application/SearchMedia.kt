@@ -192,10 +192,10 @@ class SearchMedia(
         val similarities = mutableMapOf<String, Float>()
 
         fun add(rank: Int, kind: Evidence, matchedText: String?, spaceId: String?, similarity: Float? = null) {
-            score += 1.0 / (RRF_K + rank + 1)
+            // A photo and its memo can both match in one space; the better rank, which comes first, stands for both.
+            if (spaceId == null || spaceId !in ranks) score += 1.0 / (RRF_K + rank + 1)
             evidence += kind
             if (matchedText != null) text = matchedText
-            // A photo and its memo can both match in one space; the better rank stands for both.
             if (spaceId != null) ranks.merge(spaceId, rank + 1, ::minOf)
             if (spaceId != null && similarity != null) similarities.merge(spaceId, similarity, ::maxOf)
         }
