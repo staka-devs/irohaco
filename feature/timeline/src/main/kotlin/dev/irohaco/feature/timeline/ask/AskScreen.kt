@@ -1,11 +1,13 @@
 package dev.irohaco.feature.timeline.ask
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -219,7 +221,8 @@ fun AskScreen(
                                     shape = SegmentedButtonDefaults.itemShape(i, 2),
                                     icon = { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(SegmentedButtonDefaults.IconSize)) },
                                 ) {
-                                    Text(stringResource(label))
+                                    // The row sizes by the narrowest wrap, one character in Japanese, which would eat the padding.
+                                    Text(stringResource(label), modifier = Modifier.width(IntrinsicSize.Max))
                                 }
                             }
                         }
