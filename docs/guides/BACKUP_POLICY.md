@@ -8,7 +8,7 @@ Irohacoは既定では完全にローカルで動く。OSの自動バックア�
 - 端末間の転送も自動のままだと、秘密情報や大きなキャッシュが転送されることがある。初期の実装では自動の移行を無効にし、手動の暗号化インポートを用意する。
 - Android 12以降では、`android:allowBackup="false"`だけでは端末間の転送を止められない。そのため`android:dataExtractionRules`で、クラウドバックアップと端末間の転送の両方からアプリのデータを除外する。
 - minSdkは33なので、Android 11以前でだけ使われる`android:fullBackupContent`は設定しない。
-- 実装は`app/src/main/AndroidManifest.xml`と`app/src/main/res/xml/data_extraction_rules.xml`にある。
+- 実装は`src/app/src/main/AndroidManifest.xml`と`src/app/src/main/res/xml/data_extraction_rules.xml`にある。
 
 ```xml
 <!-- AndroidManifest.xml <application> attributes -->

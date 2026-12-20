@@ -1,11 +1,11 @@
 """SQLite execution/constraint tests for Irohaco schema (not proof of 3NF).
-Run: python -m unittest discover -s tests -v, from Irohaco project folder.
+Run: python -m unittest discover -s database/tests -v, from Irohaco project folder.
 """
 import pathlib
 import sqlite3
 import unittest
 
-DDL = pathlib.Path(__file__).resolve().parents[1] / 'database' / 'schema.sql'
+DDL = pathlib.Path(__file__).resolve().parents[1] / 'schema.sql'
 
 
 class SchemaTest(unittest.TestCase):

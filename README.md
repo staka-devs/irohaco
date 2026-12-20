@@ -61,7 +61,7 @@ JDK 21と、Android SDK Platform 37が必要です。同じ環境を作るDocker
 
 ```sh
 ./gradlew build lint verifyRoborazziDebug
-python -m unittest discover -s tests -v
+python -m unittest discover -s database/tests -v
 ```
 
 ### 技術
@@ -74,6 +74,19 @@ flowchart LR
   UseCase --> Port["インターフェース<br/>core/contracts"]
   DB["データベース<br/>core/database"] -.実装.-> Port
   Infra["MediaStore、端末のAI、外部API、クラウド<br/>infrastructure"] -.実装.-> Port
+```
+
+### フォルダー
+
+```text
+src/
+├── app/             アプリの起動と組み立て
+├── core/            データの型、ユースケース、データベース、共通の部品
+├── feature/         画面
+├── infrastructure/  MediaStore、AI、クラウドとのやり取り
+└── benchmark/       速さの計測
+database/            データベースの定義とテスト
+docs/                文書とマニュアル
 ```
 
 ### 文書

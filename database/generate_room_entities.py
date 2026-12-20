@@ -10,7 +10,7 @@ import sqlite3
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 DDL = ROOT / 'database' / 'schema.sql'
-OUT = ROOT / 'core/database/src/main/kotlin/dev/irohaco/core/database/IrohacoDatabase.kt'
+OUT = ROOT / 'src/core/database/src/main/kotlin/dev/irohaco/core/database/IrohacoDatabase.kt'
 KOTLIN_TYPES = {'TEXT': 'String', 'INTEGER': 'Long', 'REAL': 'Double', 'BLOB': 'ByteArray'}
 # Hand-written DAOs in core:database; add one here to expose it on IrohacoDatabase.
 DAOS = ['AskHistoryDao', 'CatalogDao', 'TimelineDao', 'LibraryDao', 'MarksDao', 'CollectionsDao', 'IdentityDao', 'LocationDao', 'ModelProfileDao', 'IndexingDao', 'MediaIndexDao', 'VectorSearchDao', 'AnnotationDao', 'MetadataDao', 'EgressDao', 'BackupDao']

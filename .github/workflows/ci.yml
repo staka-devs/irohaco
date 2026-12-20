@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
-      - run: python -m unittest discover -s tests -v
+      - run: python -m unittest discover -s database/tests -v
 
   android-build:
     runs-on: ubuntu-latest
@@ -67,7 +67,7 @@ jobs:
           path: |
             ${{ env.ANDROID_HOME }}/emulator
             ${{ env.ANDROID_HOME }}/system-images
-          key: emulator-images-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
+          key: emulator-images-${{ runner.os }}-${{ hashFiles('src/app/build.gradle.kts') }}
       - name: Install emulator and system images
         if: steps.sdk-images.outputs.cache-hit != 'true'
         run: |

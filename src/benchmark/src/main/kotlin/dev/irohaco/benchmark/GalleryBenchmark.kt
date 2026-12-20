@@ -11,7 +11,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Cold start and the timeline's scrolling, on whatever media the device holds (benchmark/seed_media.py makes 10,500). */
+/** Cold start and the timeline's scrolling, on whatever media the device holds (src/benchmark/seed_media.py makes 10,500). */
 @RunWith(AndroidJUnit4::class)
 class GalleryBenchmark {
     @get:Rule val rule = MacrobenchmarkRule()

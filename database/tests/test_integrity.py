@@ -3,7 +3,7 @@ import pathlib
 import sqlite3
 import unittest
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
+ROOT = pathlib.Path(__file__).resolve().parents[2]
 SCHEMA = (ROOT / 'database/schema.sql').read_text(encoding='utf-8')
 
 
