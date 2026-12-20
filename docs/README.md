@@ -1,32 +1,32 @@
-# 文書の一覧
+# ドキュメント一覧
 
-使い方のマニュアルは[Wiki](https://github.com/staka-devs/irohaco/wiki)にあります。このフォルダーにはその元になる原稿と、開発者向けの文書を置いています。
+ユーザーマニュアルは[Wiki](https://github.com/staka-devs/irohaco/wiki)で公開しています。このディレクトリには、Wikiのソースと開発者向けのドキュメントがあります。
 
 ```text
 docs/
-├── wiki/          使い方のマニュアル（Wikiに自動で同期する）
+├── wiki/          ユーザーマニュアル（Wikiに自動で同期）
 │   └── images/    マニュアルとREADMEの画像
-├── product/       何を作るか
-├── design/        どう作るか
-├── adr/           技術を選んだ理由
-├── guides/        開発の手順
-└── verification/  試験と計測の記録
+├── product/       プロダクト要件とロードマップ
+├── design/        設計書
+├── adr/           技術選定の記録（ADR）
+├── guides/        開発ガイド
+└── verification/  テストと計測の結果
 ```
 
-| フォルダー | 文書 |
+| ディレクトリ | ドキュメント |
 |---|---|
 | [`wiki/`](./wiki/) | [Home](./wiki/Home.md) |
-| [`product/`](./product/) | [製品の要求（PRD）](./product/PRD.md)、[開発計画](./product/ROADMAP.md) |
-| [`design/`](./design/) | [アーキテクチャ](./design/ARCHITECTURE.md)、[画面のデザイン](./design/DESIGN.md)、[データベース](./design/DATABASE_DESIGN.md)、[索引の状態](./design/INDEX_STATE_MACHINE.md)、[データの整合性を守る手順](./design/USE_CASES.md) |
-| [`adr/`](./adr/) | `ADR-番号-題名.md` |
-| [`guides/`](./guides/) | [クラウドのサービスへのアプリ登録](./guides/CLOUD_APP_REGISTRATION.md)、[OSのバックアップの方針と確認](./guides/BACKUP_POLICY.md)、[スキーマ変更のレビュー項目](./guides/SCHEMA_REVIEW_TEMPLATE.md) |
-| [`verification/`](./verification/) | [受け入れテスト](./verification/ACCEPTANCE.md)、[性能](./verification/PERFORMANCE.md)、[セキュリティとアクセシビリティ](./verification/SECURITY_A11Y_REVIEW.md)、[AI検索の技術検証](./verification/AI_SEARCH_SPIKE.md) |
+| [`product/`](./product/) | [PRD](./product/PRD.md)、[ロードマップ](./product/ROADMAP.md) |
+| [`design/`](./design/) | [アーキテクチャ](./design/ARCHITECTURE.md)、[UIデザイン](./design/DESIGN.md)、[データベース](./design/DATABASE_DESIGN.md)、[インデックスの状態遷移](./design/INDEX_STATE_MACHINE.md)、[ユースケースとデータ整合性](./design/USE_CASES.md) |
+| [`adr/`](./adr/) | `ADR-番号-タイトル.md` |
+| [`guides/`](./guides/) | [クラウドサービスへのアプリ登録](./guides/CLOUD_APP_REGISTRATION.md)、[OSバックアップのポリシー](./guides/BACKUP_POLICY.md)、[スキーマレビューのテンプレート](./guides/SCHEMA_REVIEW_TEMPLATE.md) |
+| [`verification/`](./verification/) | [受け入れテスト](./verification/ACCEPTANCE.md)、[パフォーマンス](./verification/PERFORMANCE.md)、[セキュリティとアクセシビリティ](./verification/SECURITY_A11Y_REVIEW.md)、[AI検索の技術検証](./verification/AI_SEARCH_SPIKE.md) |
 
-## 文書を足すとき
+## ドキュメントの追加・更新
 
-- アプリを使う人に向けた説明は`wiki/`に書きます。Wikiの画面では編集しません。`develop`にマージすると、GitHub ActionsがWikiに反映します。
-- `wiki/`のページの間のリンクはファイル名から`.md`を除いた名前で書きます。
-- 仕様が変わったときは、`product/`と`design/`の文書をその場で直します。
-- 技術を選んだときは、`adr/`に次の番号で1ファイル足します。見出しは「背景」「決定」「影響」「採らなかった案」とします。
+- ユーザー向けの説明は`wiki/`に書きます。`develop`にマージするとGitHub ActionsがWikiに同期するため、Wiki上では直接編集しません。
+- `wiki/`のページ間リンクは`[はじめに](はじめに.md)`のように`.md`付きで書きます。Wikiに同期するときに、GitHub Actionsが`.md`を外します。
+- 仕様を変更したら、`product/`と`design/`の該当するドキュメントを更新します。
+- 技術選定をしたら、`adr/`に次の番号でファイルを追加します。見出しは「背景」「決定」「影響」「採らなかった案」です。
 - 図はMermaidで書きます。
-- リポジトリの直下に置くのは、`README.md`、`CONTRIBUTING.md`、`LICENSE`だけにします。
+- リポジトリのルートに置くドキュメントは、`README.md`、`CONTRIBUTING.md`、`LICENSE`だけです。
