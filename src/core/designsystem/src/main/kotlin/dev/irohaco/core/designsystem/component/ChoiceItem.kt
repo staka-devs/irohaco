@@ -40,11 +40,12 @@ fun ChoiceItem(
 /** The highlight and the selection of [ChoiceItem]. */
 @Composable
 fun Modifier.choice(selected: Boolean, enabled: Boolean = true, onClick: () -> Unit): Modifier =
-    choiceHighlight(selected).selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+    padding(horizontal = IrohacoSpacing.s).clip(CircleShape).choiceHighlight(selected)
+        .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
 
-/** The highlight of [ChoiceItem] alone, for rows that take the tap themselves, such as menu items. */
+/** The highlight of [ChoiceItem] alone, square and full width, for menu items that take the tap themselves. */
 @Composable
 fun Modifier.choiceHighlight(selected: Boolean): Modifier {
     val background = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent
-    return padding(horizontal = IrohacoSpacing.s).clip(CircleShape).background(background).semantics { this.selected = selected }
+    return background(background).semantics { this.selected = selected }
 }

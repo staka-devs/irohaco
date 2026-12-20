@@ -204,7 +204,7 @@ private fun GroupingMenu(byPlace: Boolean, onByPlace: (Boolean) -> Unit) {
                 stringResource(R.string.map_grouping),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = IrohacoSpacing.l, vertical = IrohacoSpacing.s),
+                modifier = Modifier.padding(horizontal = IrohacoSpacing.m, vertical = IrohacoSpacing.s),
             )
             listOf(false to R.string.map_by_distance, true to R.string.map_by_place).forEach { (place, label) ->
                 DropdownMenuItem(
