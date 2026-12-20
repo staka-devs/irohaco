@@ -84,4 +84,5 @@ object IrohacoIcons {
     @DrawableRes val LocationOn = R.drawable.ic_location_on
     @DrawableRes val Restore = R.drawable.ic_restore
     @DrawableRes val DeleteForever = R.drawable.ic_delete_forever
+    @DrawableRes val Layers = R.drawable.ic_layers
 }

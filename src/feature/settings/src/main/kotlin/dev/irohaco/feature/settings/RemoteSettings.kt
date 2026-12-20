@@ -23,7 +23,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -53,6 +52,7 @@ import dev.irohaco.core.contracts.RemoteConnection
 import dev.irohaco.core.contracts.RemoteModel
 import dev.irohaco.core.contracts.RemoteProtocol
 import dev.irohaco.core.contracts.TaskType
+import dev.irohaco.core.designsystem.component.ChoiceItem
 import dev.irohaco.core.designsystem.component.label
 import dev.irohaco.core.designsystem.component.remoteFailureText
 import dev.irohaco.core.designsystem.icon.IrohacoIcons
@@ -206,13 +206,10 @@ private fun AddConnectionDialog(onDismiss: () -> Unit, onAdd: (RemoteProtocol, S
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(IrohacoSpacing.s)) {
                 Column(Modifier.selectableGroup()) {
                     RemoteProtocol.entries.forEach { entry ->
-                        ListItem(
-                            leadingContent = { RadioButton(selected = entry == protocol, onClick = null) },
-                            modifier = Modifier.selectable(selected = entry == protocol, role = Role.RadioButton) {
-                                protocol = entry
-                                url = entry.defaultBaseUrl
-                            },
-                        ) { Text(entry.displayName) }
+                        ChoiceItem(entry.displayName, entry == protocol, {
+                            protocol = entry
+                            url = entry.defaultBaseUrl
+                        })
                     }
                 }
                 OutlinedTextField(

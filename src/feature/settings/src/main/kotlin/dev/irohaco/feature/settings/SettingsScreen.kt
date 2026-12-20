@@ -34,7 +34,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Surface
@@ -73,6 +72,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.irohaco.core.contracts.FolderRef
 import dev.irohaco.core.contracts.ModelInstallState
 import dev.irohaco.core.contracts.ShareLocationPolicy
+import dev.irohaco.core.designsystem.component.ChoiceItem
 import dev.irohaco.core.designsystem.component.ThemeSwatch
 import dev.irohaco.core.designsystem.icon.IrohacoIcons
 import dev.irohaco.core.designsystem.preview.IrohacoPreviews
@@ -605,10 +605,7 @@ internal fun SectionTitle(text: Int) {
 
 @Composable
 private fun RadioRow(label: Int, selected: Boolean, onClick: () -> Unit) {
-    ListItem(
-        leadingContent = { RadioButton(selected = selected, onClick = null) },
-        modifier = Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
-    ) { Text(stringResource(label)) }
+    ChoiceItem(stringResource(label), selected, onClick)
 }
 
 @IrohacoPreviews

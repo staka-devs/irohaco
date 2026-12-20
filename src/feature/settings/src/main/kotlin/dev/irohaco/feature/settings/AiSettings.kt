@@ -34,7 +34,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -72,6 +71,7 @@ import dev.irohaco.core.contracts.ModelInstallState.Failed.Reason
 import dev.irohaco.core.contracts.RemoteConnection
 import dev.irohaco.core.contracts.RemoteModel
 import dev.irohaco.core.contracts.RemoteProtocol
+import dev.irohaco.core.designsystem.component.ChoiceItem
 import dev.irohaco.core.designsystem.component.MarkedModelName
 import dev.irohaco.core.designsystem.component.remoteFailureText
 import dev.irohaco.core.designsystem.icon.IrohacoIcons
@@ -421,11 +421,7 @@ private fun Details(importResult: ModelInstallState?, onImport: () -> Unit, back
 
 @Composable
 internal fun ChoiceRow(selected: Boolean, enabled: Boolean, label: String, onClick: () -> Unit) {
-    ListItem(
-        leadingContent = { RadioButton(selected = selected, onClick = null, enabled = enabled) },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick),
-    ) { Text(label) }
+    ChoiceItem(label, selected, onClick, enabled = enabled)
 }
 
 /** In a list of models, the one in use: a check mark, and the same empty space on the others so the names line up. */
