@@ -8,9 +8,9 @@
 グリッドとビューワーで写真を読み込み、ビューワーで動画を再生する。どちらもComposeの画面から使う。
 
 ## 決定
-- 画像はCoil 3で読み込む。GIFとアニメーションWebPはCoilの`AnimatedImageDecoder`で再生し、フレームはプラットフォームが1枚ずつ復号する。アニメーションかどうかは、ファイルの先頭32バイトで判定する。動画の場面のサムネイルはcoil-videoで、時刻を指定して取り出す。
-- 動画はMedia3で再生する。`core:designsystem`の`VideoPlayer`がMedia3のCompose用のMaterial 3のプレイヤーを包み、Media3の不安定なAPIのopt-inをその中に閉じる。再生用のExoPlayerはビューワーのViewModelが持つ。
-- デコーダーが起動に失敗したときは、別のデコーダーで試し直す。
+- 画像はCoil 3で読み込む。GIFとアニメーションWebPはCoilの`AnimatedImageDecoder`で再生し、フレームはプラットフォームが1枚ずつデコードする。アニメーションかどうかは、ファイルの先頭32バイトで判定する。動画のシーンのサムネイルはcoil-videoで、時刻を指定して取得する。
+- 動画はMedia3で再生する。`core:designsystem`の`VideoPlayer`がMedia3のCompose用Material 3プレイヤーをラップし、Media3の不安定なAPIのopt-inを内部に閉じ込める。再生用のExoPlayerはビューワーのViewModelで保持する。
+- デコーダーの起動に失敗した場合は、別のデコーダーで再試行する。
 
 ## 影響
-画像と動画の読み込みを、Composeの部品として扱える。Media3の不安定なAPIが変わっても、直すのは`VideoPlayer`だけで済む。アニメーションWebPはファイルを読まないと静止画と見分けられないため、グリッドに印を付けていない。
+画像と動画の読み込みを、Composeのコンポーネントとして扱える。Media3の不安定なAPIが変わっても、修正は`VideoPlayer`だけで済む。アニメーションWebPはファイルを読み込まないと静止画と区別できないため、グリッドにアイコンを表示していない。

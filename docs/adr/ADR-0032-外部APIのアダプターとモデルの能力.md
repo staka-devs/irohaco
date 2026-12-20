@@ -1,36 +1,36 @@
-# ADR-0032: 外部APIは形式ごとのアダプターでアプリの共通のインターフェースに合わせ、使えるかどうかは確かめたモデルの能力で決める
+# ADR-0032: 外部APIは形式ごとのアダプターで既存の推論インターフェースに合わせ、使えるかどうかは確認済みのモデルの対応機能で決める
 
 - 日付: 2026-10-31
 - 状態: 採用
 - 関連: ADR-0002（ローカルファースト）、ADR-0003、ADR-0021、ADR-0031、API-001〜008、AC-009、ARCHITECTURE §4.2、§9、#49
 
 ## 背景
-外部のAPIは10の形式に対応する（ARCHITECTURE §9.1）。生成はOpenAI Chat Completions、OpenAI Responses、Anthropic Messages、Gemini generateContent、Agent Client Protocolで、EmbeddingはOpenAI EmbeddingsとGemini embedContentである。画像の生成と編集はOpenAI Images、OpenRouter Images、Gemini Imagesである。同じ形式でも、画像を入力できるか、答えを少しずつ返せるかはモデルによって違う。互換サーバーでは形式の名前から能力を推定できない（§4.2）。
+外部APIは10の形式に対応する（ARCHITECTURE §9.1）。テキスト生成はOpenAI Chat Completions、OpenAI Responses、Anthropic Messages、Gemini generateContent、Agent Client Protocolで、EmbeddingはOpenAI EmbeddingsとGemini embedContentである。画像の生成と編集はOpenAI Images、OpenRouter Images、Gemini Imagesである。同じ形式でも、画像入力とストリーミングに対応しているかどうかはモデルによって異なる。互換サーバーでは形式名から対応機能を推定できない（§4.2）。
 
-アプリの中では、検索と索引は`EmbeddingSession`の`embedText`と`embedImage`を、質問への答えは`AnswerSession`の`answer`を使っている。どちらもローカルのLiteRT-LMで実装している。DBには接続先（`provider_connections`）、モデル（`model_profiles`）、能力のコード（`model_capabilities`）、用途ごとのモデル（`task_model_assignments`）、通信の許可（`egress_grants`）の表がある。
+アプリ内では、検索とインデックスの作成は`EmbeddingSession`の`embedText`と`embedImage`を、質問への回答は`AnswerSession`の`answer`を使っている。どちらもローカルのLiteRT-LMで実装している。DBには接続先（`provider_connections`）、モデル（`model_profiles`）、対応機能のコード（`model_capabilities`）、タスクごとのモデル（`task_model_assignments`）、送信の許可（`egress_grants`）のテーブルがある。
 
 ## 決定
-- 外部のAPIは形式ごとに1つのアダプターで、今の`EmbeddingSession`と`AnswerSession`を実装する。検索、索引、質問のユースケースは、ローカルか外部かを区別しない。アダプターは新しいモジュール`infrastructure:remote-ai`に置く。
-- 通信には今のモデルのダウンロードと同じ`HttpURLConnection`を、JSONにはAndroidの`org.json`を使い、ライブラリを足さない。答えを少しずつ返す形式（Server-Sent Events）は、形式ごとのイベントの名前に合わせて読む。
-- 能力は`model_capabilities`にコードで持つ。使うコードは次の7つで、アプリが使わない能力（JSONスキーマ、ツール）は持たない。
+- 外部APIは形式ごとに1つのアダプターで、既存の`EmbeddingSession`と`AnswerSession`を実装する。検索、インデックス、質問のユースケースでは、ローカルか外部かを区別しない。アダプターは新しいモジュール`infrastructure:remote-ai`に置く。
+- 通信には既存のモデルのダウンロードと同じ`HttpURLConnection`を、JSONにはAndroidの`org.json`を使い、ライブラリを追加しない。ストリーミング（Server-Sent Events）は、形式ごとのイベント名に合わせて読み取る。
+- 対応機能は`model_capabilities`にコードで保存する。使うコードは次の7つで、アプリが使わない機能（JSONスキーマ、ツール）は保存しない。
   - `INPUT_TEXT`、`INPUT_IMAGE`、`INPUT_VIDEO`
   - `OUTPUT_TEXT`、`OUTPUT_EMBEDDING`、`OUTPUT_IMAGE`
   - `STREAMING`
-- 能力は、利用者が登録するときに選び、接続テストで確かめたものだけを保存する。接続テストは利用者の操作で行い、アプリが持つサンプルの文と画像を送る。形式の名前やモデルIDから能力を決めない。
-- 用途に割り当てられるのは、その用途に要る能力をすべて持つモデルだけにする。
-  - 写真の索引と検索（`IMAGE_INDEX`、`SEARCH_QUERY`）: 同じモデルが`INPUT_TEXT`、`INPUT_IMAGE`、`OUTPUT_EMBEDDING`を持つ。文と画像を同じ空間に写せるモデルでなければ、文で写真を探せないためである。
-  - 動画の索引（`VIDEO_INDEX`）: 写真と同じモデルで、フレームを画像として送る（ADR-0024）。`INPUT_VIDEO`は持っていても、R0では使わない。
-  - 質問への答え（`RAG`）: `INPUT_TEXT`、`INPUT_IMAGE`、`OUTPUT_TEXT`を持つ。`STREAMING`がなければ、答えは全部そろってから出す。
-  - 画像の生成（`IMAGE_GENERATE`）: `INPUT_TEXT`と`OUTPUT_IMAGE`を持つ。写真の編集（`IMAGE_EDIT`）には、さらに`INPUT_IMAGE`が要る。
-- 画像の形式は`ImageSession`を実装する。画像のモデルは1枚ごとに料金がかかるため、接続テストではサンプルの画像の編集を1回だけ頼み、断られたときにだけ言葉から作らせる。画質は形式が持つ最も低いものを指定する。
-- Agent Client Protocolのエージェントも`AnswerSession`を実装する。接続テストではほかの生成の形式と同じくサンプルの文と画像を送るが、質問のたびにエージェントが起動するので時間がかかる。アプリの道具（ADR-0034）は、アプリが開くMCPのサーバーとして渡す。
-- 外部のEmbeddingはモデルごとに別の`embedding_spaces`を作り、ローカルの空間と混ぜない（ADR-0003）。次元は接続テストの応答から決め、`model_profiles.embedding_dimension`に保存する。APIがモデルの版を返さないときは、`artifact_revision`を空にして、索引を作るときに中身が変わりうることを示す。モデルを削除すると、そのモデルの空間とベクトルも消す。
-- 索引に使うモデルは利用者が選び、外部のモデルを選んでいる間は、新しい写真の索引を自動では作らない。送る件数と内訳を見て利用者が承認したときだけ送る（ARCHITECTURE §9.2）。
-- アダプターは送る前に毎回`EgressPolicy`の許可を確かめ、許可がなければ送らない。ローカルと外部の間でも、外部の接続先の間でも、失敗したときに別のモデルへ自動で切り替えない（AC-009）。
-- 1回の呼び出しで送れる件数と大きさは、形式ごとにアダプターの中で決めた値を使い、DBには持たない。
-- 形式ごとの契約テストでは、アプリが送る要求と、決めておいた応答の読み方を、JVMのテストの中で立てたHTTPサーバーで確かめる。本物のAPIにはつながない。
+- 対応機能は、ユーザーが登録時に選択し、接続テストで確認できたものだけを保存する。接続テストはユーザーの操作で行い、アプリに含まれるサンプルのテキストと画像を送信する。形式名やモデルIDから対応機能を判断しない。
+- タスクに割り当てられるのは、そのタスクに必要な機能をすべて備えたモデルだけとする。
+  - 写真のインデックスと検索（`IMAGE_INDEX`、`SEARCH_QUERY`）: 同じモデルが`INPUT_TEXT`、`INPUT_IMAGE`、`OUTPUT_EMBEDDING`を備える。テキストと画像を同じ空間に埋め込めるモデルでなければ、テキストで写真を検索できないためである。
+  - 動画のインデックス（`VIDEO_INDEX`）: 写真と同じモデルで、フレームを画像として送信する（ADR-0024）。`INPUT_VIDEO`に対応していても、R0では使わない。
+  - 質問への回答（`RAG`）: `INPUT_TEXT`、`INPUT_IMAGE`、`OUTPUT_TEXT`を備える。`STREAMING`がなければ、回答全体を受信してから表示する。
+  - 画像の生成（`IMAGE_GENERATE`）: `INPUT_TEXT`と`OUTPUT_IMAGE`を備える。写真の編集（`IMAGE_EDIT`）には、さらに`INPUT_IMAGE`が必要である。
+- 画像の形式は`ImageSession`を実装する。画像モデルは1枚ごとに料金がかかるため、接続テストではサンプル画像の編集を1回だけリクエストし、拒否された場合にだけテキストから生成させる。画質はその形式で指定できる最も低いものにする。
+- Agent Client Protocolのエージェントも`AnswerSession`を実装する。接続テストではほかのテキスト生成の形式と同じくサンプルのテキストと画像を送信するが、質問のたびにエージェントが起動するため時間がかかる。アプリのツール（ADR-0034）は、アプリが起動するMCPサーバーとして提供する。
+- 外部のEmbeddingはモデルごとに別の`embedding_spaces`を作成し、ローカルの空間と混在させない（ADR-0003）。次元数は接続テストのレスポンスから決定し、`model_profiles.embedding_dimension`に保存する。APIがモデルのバージョンを返さない場合は、`artifact_revision`を空にして、インデックスの作成時に、モデルの内容が変わる可能性があることを示す。モデルを削除すると、そのモデルの空間とベクトルも削除する。
+- インデックスに使うモデルはユーザーが選択し、外部モデルを選択している間は、新しい写真のインデックスを自動では作成しない。ユーザーが送信件数と内訳を確認して承認した場合だけ送信する（ARCHITECTURE §9.2）。
+- アダプターは送信前に毎回`EgressPolicy`の許可を確認し、許可がなければ送信しない。ローカルと外部の間でも、外部の接続先の間でも、失敗時に別のモデルへ自動で切り替えない（AC-009）。
+- 1回のリクエストで送信できる件数とサイズは、形式ごとにアダプター内で定義した値を使い、DBには保存しない。
+- 形式ごとのコントラクトテストでは、アプリが送信するリクエストと、あらかじめ定義したレスポンスの解析を、JVMのテスト内で起動したHTTPサーバーで検証する。実際のAPIには接続しない。
 
 ## 影響
-ユースケースと画面は、ローカルのモデルと同じ口で外部のモデルを使える。新しい形式を足すときは、アダプターと契約テストを足せばよい。
+ユースケースと画面は、ローカルモデルと同じインターフェースで外部モデルを使える。新しい形式を追加するときは、アダプターとコントラクトテストを追加すればよい。
 
-能力を確かめるのは登録したときだけなので、サーバー側でモデルが変わると、使えない能力が残ることがある。そのときは通信のエラーとして示し（API-008）、接続テストをやり直してもらう。文だけを入力できるEmbeddingのモデルは、R0では写真の検索に使えない。
+対応機能を確認するのは登録時だけなので、サーバー側でモデルが変わると、使えない機能が残ることがある。その場合は通信エラーとして表示し（API-008）、ユーザーに接続テストをやり直してもらう。テキストだけを入力できるEmbeddingモデルは、R0では写真の検索に使えない。

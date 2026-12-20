@@ -1,13 +1,13 @@
-# Android OS バックアップ方針（実装ガイド）
+# OSバックアップのポリシー
 
-Irohacoは既定では完全にローカルで動く。OSの自動バックアップと、アプリ自身がユーザーの操作で行う暗号化エクスポートは別のものである。
+Irohacoはデフォルトで完全にローカルで動作する。OSの自動バックアップと、ユーザーの操作でアプリが行う暗号化エクスポートは別のものである。
 
 ## 方針
 
 - データの保護を最優先し、初期リリースではOSのクラウドバックアップをオプトアウトする。
-- 端末間の転送も自動のままだと、秘密情報や大きなキャッシュが転送されることがある。初期の実装では自動の移行を無効にし、手動の暗号化インポートを用意する。
-- Android 12以降では、`android:allowBackup="false"`だけでは端末間の転送を止められない。そのため`android:dataExtractionRules`で、クラウドバックアップと端末間の転送の両方からアプリのデータを除外する。
-- minSdkは33なので、Android 11以前でだけ使われる`android:fullBackupContent`は設定しない。
+- 端末間転送も自動のままだと、機密情報や大きなキャッシュが転送されることがある。初期実装では自動移行を無効にし、手動の暗号化インポートを用意する。
+- Android 12以降では`android:allowBackup="false"`だけでは端末間転送を無効にできない。そのため`android:dataExtractionRules`で、クラウドバックアップと端末間転送の両方からアプリのデータを除外する。
+- minSdkは33なので、Android 11以前でのみ使われる`android:fullBackupContent`は設定しない。
 - 実装は`src/app/src/main/AndroidManifest.xml`と`src/app/src/main/res/xml/data_extraction_rules.xml`にある。
 
 ```xml
@@ -30,15 +30,15 @@ android:dataExtractionRules="@xml/data_extraction_rules"
 </data-extraction-rules>
 ```
 
-`root`はアプリのデータのディレクトリ全体（files、databases、shared_prefs）で、`external`は`getExternalFilesDir`である。
+`root`はアプリのデータディレクトリ全体（files、databases、shared_prefs）で、`external`は`getExternalFilesDir`である。
 
 ## 確認手順
 
-OSやメーカーによっては設定が効かないことがあるので、基準端末で確かめる。アプリを入れて写真を1枚以上同期し、DBができた状態で行う。端末間の転送の確認には、Google Playの入った端末かエミュレーターが必要である。
+OSやメーカーによっては設定が適用されないことがあるため、基準端末で確認する。アプリをインストールして写真を1枚以上同期し、DBが作成された状態で行う。端末間転送の確認には、Google Playを搭載した端末またはエミュレーターが必要である。
 
 ### クラウドバックアップ
 
-ローカルのトランスポートで代用する。
+ローカルトランスポートで代用する。
 
 ```bash
 adb shell bmgr enable true
@@ -46,7 +46,7 @@ adb shell bmgr transport com.android.localtransport/.LocalTransport
 adb shell bmgr backupnow dev.irohaco
 ```
 
-### 端末間の転送
+### 端末間転送
 
 テストモードで行う。
 
@@ -57,9 +57,9 @@ adb shell bmgr init com.google.android.gms/.backup.migrate.service.D2dTransport
 adb shell bmgr backupnow dev.irohaco
 ```
 
-### 合格の条件
+### 合格条件
 
-それぞれのバックアップのあとに、アプリを消して入れ直す。入れ直すときにOSは選んだトランスポートから復元するが、まだアプリを起動しない状態で次のコマンドを実行し、`databases`に何もなければ合格とする（デバッグビルドで行う）。
+それぞれのバックアップのあとに、アプリをアンインストールして再インストールする。再インストール時に、OSは選択したトランスポートから復元する。アプリを起動する前に次のコマンドを実行し、`databases`が空であれば合格とする（デバッグビルドで行う）。
 
 ```bash
 adb shell pm uninstall --user 0 dev.irohaco
@@ -67,7 +67,7 @@ adb install app-debug.apk
 adb shell run-as dev.irohaco ls databases
 ```
 
-確認が終わったら、トランスポートとテストモードを元に戻す。
+確認が完了したら、トランスポートとテストモードを元に戻す。
 
 ```bash
 adb shell settings put secure backup_enable_d2d_test_mode 0
