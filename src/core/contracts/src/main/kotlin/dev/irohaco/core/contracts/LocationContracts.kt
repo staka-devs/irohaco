@@ -5,8 +5,8 @@ import dev.irohaco.core.domain.GeoPoint
 import kotlinx.coroutines.flow.Flow
 
 /** An available photo or video whose file says where it was taken (PRD GAL-017). */
-/** [takenMs] is when it was taken, so the map can show a period alone. */
-data class LocatedAsset(val assetId: String, val point: GeoPoint, val contentUri: String = "", val takenMs: Long = 0)
+/** [takenMs] is when it was taken, so the map can show a period alone; [placeName] is "city, prefecture" once looked up. */
+data class LocatedAsset(val assetId: String, val point: GeoPoint, val contentUri: String = "", val takenMs: Long = 0, val placeName: String? = null)
 
 /** The EXIF and video GPS read into `location_evidence` as source EXIF (GAL-017). */
 interface LocationStore {
@@ -53,6 +53,11 @@ interface MapSettings {
     val allowed: Flow<Boolean>
 
     suspend fun setAllowed(allowed: Boolean)
+
+    /** Whether the map groups photos by prefecture and city instead of by distance; off until the user turns it on. */
+    val byPlace: Flow<Boolean>
+
+    suspend fun setByPlace(byPlace: Boolean)
 }
 
 /** A located file and when it was taken, for naming places and guessing where nearby photos were taken. */

@@ -244,6 +244,7 @@
     <string name="map_consent_decline">今はしない</string>
     <string name="map_declined">地図は表示しません。写真の「地図で見る」からは、端末の地図アプリで開けます。</string>
     <string name="map_area_title">この範囲の写真</string>
+    <string name="map_by_place">都市ごと</string>
     <string name="search_dates_title">日付の選択</string>
     <string name="search_on_this_day">過去の今日</string>
     <string name="ask_show_map">地図で見る</string>

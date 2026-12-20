@@ -549,6 +549,7 @@ object Route {
         is MediaList.Tag -> "t$SEP${list.tagId}"
         MediaList.Favorites -> "v"
         is MediaList.Area -> listOf("g", list.bounds.south, list.bounds.west, list.bounds.north, list.bounds.east, if (list.inferred) 1 else 0).joinToString("$SEP")
+        is MediaList.Place -> "p$SEP${if (list.inferred) 1 else 0}$SEP${list.name}"
     }
 
     private fun decode(value: String): MediaList {
@@ -562,6 +563,7 @@ object Route {
             "f" -> MediaList.Folder(FolderRef(parts[1], parts.getOrElse(2) { "" }))
             "a" -> MediaList.Album(parts[1])
             "t" -> MediaList.Tag(parts[1])
+            "p" -> MediaList.Place(parts[2], inferred = parts[1] == "1")
             else -> MediaList.Favorites
         }
     }

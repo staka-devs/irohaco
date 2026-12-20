@@ -96,9 +96,10 @@ fun CollectionScreen(viewModel: CollectionViewModel, onOpenMedia: (String) -> Un
             TopAppBar(
                 title = {
                     Text(
-                        title ?: when (viewModel.list) {
+                        title ?: when (val list = viewModel.list) {
                             MediaList.Favorites -> stringResource(R.string.albums_favorites)
                             is MediaList.Area -> stringResource(R.string.map_area_title)
+                            is MediaList.Place -> list.name
                             else -> ""
                         },
                     )

@@ -22,6 +22,9 @@ sealed interface MediaList {
     /** A group on the map: the items whose file, or with [inferred] a guess, puts them in [bounds] (GAL-017). */
     data class Area(val bounds: GeoBounds, val inferred: Boolean = false) : MediaList
 
+    /** A city or a prefecture on the map: the items whose place name, or with [inferred] a guessed one, is [name] (GAL-017). */
+    data class Place(val name: String, val inferred: Boolean = false) : MediaList
+
     fun query(timeline: TimelineQuery): TimelineQuery {
         val base = timeline.copy(excludedFolders = emptySet(), hiddenSources = if (this is Folder) emptySet() else timeline.hiddenSources)
         return when (this) {
@@ -30,6 +33,7 @@ sealed interface MediaList {
             is Tag -> base.copy(tagIds = setOf(tagId))
             Favorites -> base.copy(favoritesOnly = true)
             is Area -> timeline.copy(area = bounds, placesIncludeInferred = inferred)
+            is Place -> timeline.copy(place = name, placesIncludeInferred = inferred)
         }
     }
 }

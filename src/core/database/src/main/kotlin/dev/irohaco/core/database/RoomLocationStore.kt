@@ -57,7 +57,7 @@ interface LocationDao {
     }
 
     @Query(
-        """SELECT le.asset_id AS assetId, le.latitude AS latitude, le.longitude AS longitude, MIN(s.content_uri) AS contentUri, $TAKEN AS timeMs
+        """SELECT le.asset_id AS assetId, le.latitude AS latitude, le.longitude AS longitude, MIN(s.content_uri) AS contentUri, $TAKEN AS timeMs, le.place_text AS placeName
            FROM location_evidence le JOIN media_assets a ON a.asset_id = le.asset_id JOIN media_sources s ON s.asset_id = a.asset_id
            WHERE $SHOWN AND s.access_state = 'AVAILABLE' AND a.tombstoned_at IS NULL
            GROUP BY le.asset_id
@@ -67,7 +67,7 @@ interface LocationDao {
 
     // A file whose place the user set or cleared, or whose own GPS is read, is never shown at a guess.
     @Query(
-        """SELECT le.asset_id AS assetId, le.latitude AS latitude, le.longitude AS longitude, MIN(s.content_uri) AS contentUri, $TAKEN AS timeMs
+        """SELECT le.asset_id AS assetId, le.latitude AS latitude, le.longitude AS longitude, MIN(s.content_uri) AS contentUri, $TAKEN AS timeMs, le.place_text AS placeName
            FROM location_evidence le JOIN media_assets a ON a.asset_id = le.asset_id JOIN media_sources s ON s.asset_id = a.asset_id
            WHERE le.evidence_id = (SELECT g.evidence_id FROM location_evidence g WHERE g.asset_id = le.asset_id AND g.evidence_status = 'CANDIDATE'
                    AND g.evidence_source IN ('NEARBY_MEDIA', 'LOCATION_HISTORY') ORDER BY g.confidence DESC LIMIT 1)
@@ -305,7 +305,7 @@ data class HistoryRow(
     val confidence: Double,
 )
 
-data class LocatedRow(val assetId: String, val latitude: Double, val longitude: Double, val contentUri: String, val timeMs: Long)
+data class LocatedRow(val assetId: String, val latitude: Double, val longitude: Double, val contentUri: String, val timeMs: Long, val placeName: String?)
 
 data class AreaRow(val latitude: Double, val longitude: Double)
 
@@ -352,10 +352,10 @@ class RoomLocationStore(private val db: IrohacoDatabase, private val newId: () -
 
     /** Newest first, so a map marker can show its group's newest photo. */
     override suspend fun located(): List<LocatedAsset> =
-        dao.located().map { LocatedAsset(it.assetId, GeoPoint(it.latitude, it.longitude), it.contentUri, it.timeMs) }
+        dao.located().map { LocatedAsset(it.assetId, GeoPoint(it.latitude, it.longitude), it.contentUri, it.timeMs, it.placeName) }
 
     override suspend fun guessed(): List<LocatedAsset> =
-        dao.guessed().map { LocatedAsset(it.assetId, GeoPoint(it.latitude, it.longitude), it.contentUri, it.timeMs) }
+        dao.guessed().map { LocatedAsset(it.assetId, GeoPoint(it.latitude, it.longitude), it.contentUri, it.timeMs, it.placeName) }
 
     override suspend fun placeName(assetId: String): String? = dao.placeName(assetId)
 

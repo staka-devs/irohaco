@@ -28,6 +28,17 @@ class DataStoreMapSettingsTest {
     }
 
     @Test
+    fun `grouping by place is off by default and is kept`() = runTest {
+        val store = PreferenceDataStoreFactory.create(scope = TestScope(testScheduler).backgroundScope) {
+            folder.newFile("settings.preferences_pb").also { it.delete() }
+        }
+        val settings = DataStoreMapSettings(store)
+        assertEquals(false, settings.byPlace.first())
+        settings.setByPlace(true)
+        assertEquals(true, settings.byPlace.first())
+    }
+
+    @Test
     fun `a consent given to OpenFreeMap before stays given`() = runTest {
         val store = PreferenceDataStoreFactory.create(scope = TestScope(testScheduler).backgroundScope) {
             folder.newFile("settings.preferences_pb").also { it.delete() }
