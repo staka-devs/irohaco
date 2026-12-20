@@ -8,27 +8,27 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue" alt="Apache License 2.0"></a>
 </p>
 
-IrohacoはAndroid用の写真・動画ギャラリーです。「去年の夏の花火」のような言葉で、写真や動画の中の場面を探せます。
+IrohacoはAndroid向けの写真・動画ギャラリーアプリです。「去年の夏の花火」のように入力するだけで、写真や動画のシーンを検索できます。
 
-検索と質問への回答には、スマートフォンの中で動くAIを使えます。AIを入れなくても、普通のギャラリーとして使えます。
+検索とチャットには、スマートフォン上で動作するAIを使えます。AIモデルをダウンロードしなくても、通常のギャラリーアプリとして使えます。
 
-| 日付順に見る | 言葉で探す | 地図で見る | AIに聞く |
+| タイムライン | AI検索 | マップ | AIチャット |
 |---|---|---|---|
 | <img src="./docs/wiki/images/photos.jpg" width="200" alt="写真が年ごとに並んだ一覧"> | <img src="./docs/wiki/images/search.jpg" width="200" alt="「花火」の検索結果"> | <img src="./docs/wiki/images/map.jpg" width="200" alt="日本地図に並んだ写真"> | <img src="./docs/wiki/images/ask.jpg" width="200" alt="AIの回答と根拠の写真"> |
 
-写真の出典は[画像の出典](./docs/wiki/画像の出典.md)にあります。
+スクリーンショット内の写真のクレジットは[画像の出典](./docs/wiki/画像の出典.md)にあります。
 
-## できること
+## 主な機能
 
-- **見る**: 日付順、フォルダ、アルバム、地図。Google ドライブ、Dropbox、OneDrive、pCloudの写真も見られます。
-- **探す**: 写っているもの、写真の中の文字、メモ、日付、場所から探せます。動画は見つかった場面から再生します。
-- **整理する**: お気に入り、評価、タグ、アルバム、メモ。撮影日時や場所も直せます。
-- **AIに聞く**: 「去年の夏はどこに行った？」のように、自分の写真について質問できます。
-- **画像を作る**: 外部のAIサービスを登録すると、画像の作成や写真の編集ができます。元の写真は変わりません。
+- 閲覧: タイムライン、フォルダ、アルバム、マップで表示できます。Google ドライブ、Dropbox、OneDrive、pCloudの写真にも対応しています。
+- 検索: 写っているもの、写真内の文字、メモ、日付、場所で検索できます。動画はヒットしたシーンから再生できます。
+- 整理: お気に入り、評価、タグ、アルバム、メモを使えます。撮影日時や場所も編集できます。
+- AIチャット: 「去年の夏はどこに行った？」のように、自分の写真について質問できます。
+- 画像の生成と編集: 外部のAIサービスを登録すると、画像の生成や写真の編集ができます。元の写真は変更されません。
 
-## 始め方
+## インストール
 
-配布用のAPKはまだありません。Android 13以降の端末をつなぎ、ソースコードからビルドして入れます。
+APKはまだ配布していません。Android 13以降の端末を接続し、ソースコードからビルドしてインストールしてください。
 
 ```sh
 git clone https://github.com/staka-devs/irohaco.git
@@ -36,26 +36,26 @@ cd irohaco
 ./gradlew :app:installDebug
 ```
 
-言葉で探すには、アプリの設定の「AI」で検索用のモデル（388 MB）をダウンロードし、インデックスを作ります。詳しくは[マニュアル](https://github.com/staka-devs/irohaco/wiki)を見てください。
+AI検索を使うには、アプリの「設定」→「AI」で検索用モデル（388 MB）をダウンロードし、インデックスを作成します。詳しくは[マニュアル](https://github.com/staka-devs/irohaco/wiki)を参照してください。
 
 ## プライバシー
 
-- 端末のAIを使う検索と質問では、写真やメモを外部に送りません。
-- 外部のAIサービスは自分で登録し、送る内容を許可したときだけ使います。
-- オンライン地図は許可したときだけ使います。使うと、表示している範囲や撮影した場所が、地図の提供元に送られます。
-- 評価、タグ、メモなどはアプリの中に保存します。元のファイルに書き込むのは、書き込みを選んだときだけです。
+- 端末上のAIで検索やチャットをする場合、写真やメモは外部に送信されません。
+- 外部のAIサービスを使うのは、ユーザーがサービスを登録し、送信する内容を許可した場合だけです。
+- オンラインマップを使うのは、ユーザーが許可した場合だけです。使用すると、表示範囲や撮影場所が地図のプロバイダーに送信されます。
+- 評価、タグ、メモなどはアプリ内に保存されます。元のファイルに書き込むのは、ユーザーが書き込みを選んだ場合だけです。
 
 ## 開発
 
 ### ビルド
 
-JDK 21と、Android SDK Platform 37が必要です。同じ環境を作るDockerfileが[`.devcontainer/`](./.devcontainer/)にあります。
+JDK 21とAndroid SDK Platform 37が必要です。ビルド環境のDockerfileは[`.devcontainer/`](./.devcontainer/)にあります。
 
 ```sh
 ./gradlew :app:assembleDebug
 ```
 
-クラウドの写真を使うには、[サービスごとのアプリの登録](./docs/guides/CLOUD_APP_REGISTRATION.md)も必要です。登録しなくても、ほかの機能は使えます。
+クラウドストレージの写真を表示するには、[各サービスへのアプリ登録](./docs/guides/CLOUD_APP_REGISTRATION.md)も必要です。登録しなくても、それ以外の機能は使えます。
 
 ### テスト
 
@@ -64,44 +64,44 @@ JDK 21と、Android SDK Platform 37が必要です。同じ環境を作るDocker
 python -m unittest discover -s database/tests -v
 ```
 
-### 技術
+### 技術スタック
 
 Kotlin、Jetpack Compose（Material 3 Expressive）、Room、Media3、LiteRT-LM、MapLibre
 
 ```mermaid
 flowchart LR
-  UI["画面<br/>feature"] --> UseCase["ユースケース<br/>core/application"]
+  UI["UI<br/>feature"] --> UseCase["ユースケース<br/>core/application"]
   UseCase --> Port["インターフェース<br/>core/contracts"]
   DB["データベース<br/>core/database"] -.実装.-> Port
-  Infra["MediaStore、端末のAI、外部API、クラウド<br/>infrastructure"] -.実装.-> Port
+  Infra["MediaStore、ローカルAI、外部API、クラウド<br/>infrastructure"] -.実装.-> Port
 ```
 
-### フォルダー
+### ディレクトリ構成
 
 ```text
 src/
-├── app/             アプリの起動と組み立て
-├── core/            データの型、ユースケース、データベース、共通の部品
-├── feature/         画面
-├── infrastructure/  MediaStore、AI、クラウドとのやり取り
-└── benchmark/       速さの計測
-database/            データベースの定義とテスト
-docs/                文書とマニュアル
+├── app/             エントリーポイントとDI
+├── core/            ドメイン、ユースケース、データベース、共通コンポーネント
+├── feature/         UI
+├── infrastructure/  MediaStore、AI、クラウドとの連携
+└── benchmark/       ベンチマーク
+database/            データベースのスキーマとテスト
+docs/                ドキュメントとマニュアル
 ```
 
-### 文書
+### ドキュメント
 
-| 文書 | 内容 |
+| ドキュメント | 内容 |
 |---|---|
-| [CONTRIBUTING.md](./CONTRIBUTING.md) | ブランチ、Issue、PR、コードの決まり |
+| [CONTRIBUTING.md](./CONTRIBUTING.md) | ブランチ、Issue、PR、コードのルール |
 | [アーキテクチャ](./docs/design/ARCHITECTURE.md) | アプリの構成と技術仕様 |
-| [製品の要求](./docs/product/PRD.md) | 作る機能と優先度 |
-| [文書の一覧](./docs/README.md) | そのほかの設計書、ADR、試験の記録 |
+| [PRD](./docs/product/PRD.md) | 機能要件と優先度 |
+| [ドキュメント一覧](./docs/README.md) | その他の設計書、ADR、テスト結果 |
 
-## 不具合の報告と要望
+## フィードバック
 
-[Issue](https://github.com/staka-devs/irohaco/issues)に書いてください。
+バグ報告や機能の要望は[Issue](https://github.com/staka-devs/irohaco/issues)にお願いします。
 
 ## ライセンス
 
-[Apache License 2.0](./LICENSE)で公開しています。使っているライブラリのライセンスは、アプリの設定の「このアプリについて」で確認できます。
+[Apache License 2.0](./LICENSE)で公開しています。使用しているライブラリのライセンスは、アプリの「設定」→「このアプリについて」で確認できます。

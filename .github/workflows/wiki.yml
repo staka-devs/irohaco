@@ -26,6 +26,8 @@ jobs:
           git clone "https://github.com/$GITHUB_REPOSITORY.wiki.git" "$RUNNER_TEMP/wiki"
           rsync -a --delete --exclude .git docs/wiki/ "$RUNNER_TEMP/wiki/"
           cd "$RUNNER_TEMP/wiki"
+          # Wiki page links have no extension. Skip URLs and paths: only links to pages in docs/wiki lose ".md".
+          perl -pi -e 's{\]\(([^()\s#/:]+)\.md(#[^()\s]*)?\)}{"](".$1.($2//"").")"}ge' ./*.md
           git add -A
           git diff --cached --quiet && exit 0
           git config user.name 'github-actions[bot]'
