@@ -1,6 +1,4 @@
-<p align="center"><img src="./docs/wiki/images/logo.png" width="96" alt=""></p>
-
-<h1 align="center">Irohaco</h1>
+<p align="center"><img src="./docs/wiki/images/banner.jpg" alt="Irohaco"></p>
 
 <p align="center">
   <a href="https://github.com/staka-devs/irohaco/actions/workflows/ci.yml"><img src="https://github.com/staka-devs/irohaco/actions/workflows/ci.yml/badge.svg?branch=develop" alt="CI"></a>
