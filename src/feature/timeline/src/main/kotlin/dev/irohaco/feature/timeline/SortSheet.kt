@@ -15,6 +15,7 @@ import android.content.Context
 import android.annotation.SuppressLint
 import android.Manifest
 import androidx.compose.foundation.layout.Arrangement
+import dev.irohaco.core.designsystem.component.ChoiceItem
 import dev.irohaco.core.designsystem.icon.IrohacoIcons
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.InputChip
@@ -36,7 +37,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -141,19 +141,21 @@ internal fun SortContent(
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(start = IrohacoSpacing.l, end = IrohacoSpacing.l, top = IrohacoSpacing.l, bottom = IrohacoSpacing.s),
         )
-        // Each key once, as a radio; the chosen one shows its two directions under it, and by date the unit of the headers.
+        // Each key once, as a choice; the chosen one shows its two directions under it, and by date the unit of the headers.
         Column(Modifier.selectableGroup().padding(bottom = IrohacoSpacing.l)) {
             KEYS.forEach { choice ->
                 val selected = query.sortKey == choice.key
-                ListItem(
-                    leadingContent = { RadioButton(selected = selected, onClick = null) },
-                    supportingContent = if (choice.key == TimelineSortKey.DISTANCE) ({ Text(stringResource(R.string.timeline_sort_distance_hint)) }) else null,
-                    modifier = Modifier.selectable(selected = selected, role = Role.RadioButton) {
-                        if (selected) return@selectable
-                        val next = query.copy(sortKey = choice.key, descending = choice.descendingFirst)
-                        if (choice.key == TimelineSortKey.DISTANCE) onDistance(next) else onChange(next)
+                ChoiceItem(
+                    stringResource(choice.label),
+                    selected,
+                    onClick = {
+                        if (!selected) {
+                            val next = query.copy(sortKey = choice.key, descending = choice.descendingFirst)
+                            if (choice.key == TimelineSortKey.DISTANCE) onDistance(next) else onChange(next)
+                        }
                     },
-                ) { Text(stringResource(choice.label)) }
+                    supportingContent = if (choice.key == TimelineSortKey.DISTANCE) ({ Text(stringResource(R.string.timeline_sort_distance_hint)) }) else null,
+                )
                 if (selected) {
                     Column(Modifier.padding(start = SUB_INDENT, end = IrohacoSpacing.l, bottom = IrohacoSpacing.s), verticalArrangement = Arrangement.spacedBy(IrohacoSpacing.s)) {
                         val directions = if (choice.descendingFirst) listOf(true to choice.descending, false to choice.ascending) else listOf(false to choice.ascending, true to choice.descending)

@@ -1,5 +1,9 @@
 package dev.irohaco.feature.timeline.library
 
+import dev.irohaco.core.designsystem.component.choiceHighlight
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.layout.RowScope
 import dev.irohaco.core.domain.GeoPoint
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.horizontalScroll
@@ -176,7 +180,8 @@ fun MapScreen(
         onDecline = { declined = true },
         onBack = onBack,
         providerName = stringResource(R.string.map_provider_openfreemap),
-        filters = { MapFilters(dates, viewModel::showDates, byPlace, viewModel::groupByPlace, inferred, viewModel::showInferred, onOpenUnplaced?.let { open -> { open(dates) } }) },
+        actions = { GroupingMenu(byPlace, viewModel::groupByPlace) },
+        filters = { MapFilters(dates, viewModel::showDates, inferred, viewModel::showInferred, onOpenUnplaced?.let { open -> { open(dates) } }) },
     ) {
         // Shows the whole period again each time the days change.
         MapLibreClusterMap(
@@ -188,13 +193,35 @@ fun MapScreen(
     }
 }
 
-/** The days the map shows, whether it groups by city, whether guessed places count, and the way to the photos it cannot show for want of a place. */
+/** How the map groups its photos: by distance, or by prefecture and city. It changes the view, not what is shown, so it sits in the top bar rather than among the filters. */
+@Composable
+private fun GroupingMenu(byPlace: Boolean, onByPlace: (Boolean) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(painterResource(IrohacoIcons.Layers), stringResource(R.string.map_grouping)) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Text(
+                stringResource(R.string.map_grouping),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = IrohacoSpacing.m, vertical = IrohacoSpacing.s),
+            )
+            listOf(false to R.string.map_by_distance, true to R.string.map_by_place).forEach { (place, label) ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(label), color = if (byPlace == place) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) },
+                    onClick = { open = false; onByPlace(place) },
+                    modifier = Modifier.choiceHighlight(byPlace == place),
+                )
+            }
+        }
+    }
+}
+
+/** The days the map shows, whether guessed places count, and the way to the photos it cannot show for want of a place. */
 @Composable
 private fun MapFilters(
     dates: Pair<Long, Long>?,
     onDates: (Long?, Long?) -> Unit,
-    byPlace: Boolean,
-    onByPlace: (Boolean) -> Unit,
     inferred: Boolean,
     onInferred: (Boolean) -> Unit,
     onOpenUnplaced: (() -> Unit)?,
@@ -217,7 +244,6 @@ private fun MapFilters(
             label = { Text(label ?: stringResource(R.string.search_dates)) },
             trailingIcon = { Icon(painterResource(IrohacoIcons.ExpandMore), null) },
         )
-        FilterChip(byPlace, { onByPlace(!byPlace) }, label = { Text(stringResource(R.string.map_by_place)) })
         FilterChip(inferred, { onInferred(!inferred) }, label = { Text(stringResource(R.string.search_inferred_places)) })
         if (onOpenUnplaced != null) {
             AssistChip(onClick = onOpenUnplaced, label = { Text(stringResource(R.string.library_unlocated)) })
@@ -286,6 +312,7 @@ internal fun MapContent(
     providerName: String,
     title: String = stringResource(R.string.map_title),
     bottomBar: @Composable () -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {},
     filters: @Composable () -> Unit = {},
     map: @Composable () -> Unit,
 ) {
@@ -302,6 +329,7 @@ internal fun MapContent(
         topBar = {
             TopAppBar(
                 title = { Text(title) },
+                actions = { if (allowed == true) actions() },
                 navigationIcon = {
                     onBack?.let { IconButton(onClick = it) { Icon(painterResource(IrohacoIcons.ArrowBack), stringResource(R.string.viewer_back)) } }
                 },

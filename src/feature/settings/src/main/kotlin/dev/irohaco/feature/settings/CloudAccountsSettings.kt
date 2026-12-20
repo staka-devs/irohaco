@@ -8,7 +8,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,6 +33,7 @@ import dev.irohaco.core.application.ImportGooglePhotos
 import dev.irohaco.core.contracts.CloudAccount
 import dev.irohaco.core.contracts.CloudService
 import dev.irohaco.core.contracts.VolumeState
+import dev.irohaco.core.designsystem.component.ChoiceItem
 import dev.irohaco.core.designsystem.icon.IrohacoIcons
 import dev.irohaco.core.designsystem.preview.IrohacoPreviews
 import dev.irohaco.core.designsystem.theme.IrohacoTheme
@@ -205,11 +205,7 @@ private fun AddCloudAccountDialog(services: Set<CloudService>, onDismiss: () -> 
             Column(Modifier.selectableGroup()) {
                 Text(stringResource(R.string.settings_cloud_add_body), style = MaterialTheme.typography.bodyMedium)
                 CloudService.entries.filter { it in services }.forEach { service ->
-                    ListItem(
-                        leadingContent = { RadioButton(selected = service == chosen, onClick = null) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.selectable(selected = service == chosen, role = Role.RadioButton) { chosen = service },
-                    ) { Text(stringResource(service.label())) }
+                    ChoiceItem(stringResource(service.label()), service == chosen, { chosen = service })
                 }
             }
         },
