@@ -60,6 +60,11 @@ class BrowseMap(
 
     suspend fun allow(granted: Boolean) = settings.setAllowed(granted)
 
+    /** Whether photos are grouped by prefecture and city instead of by distance. */
+    val byPlace: Flow<Boolean> = settings.byPlace
+
+    suspend fun groupByPlace(on: Boolean) = settings.setByPlace(on)
+
     /** Places named like [query]; the name service may be a server, so none without the user's consent. */
     suspend fun findPlaces(query: String): List<NamedPlace> = if (settings.allowed.first()) places.find(query) else emptyList()
 

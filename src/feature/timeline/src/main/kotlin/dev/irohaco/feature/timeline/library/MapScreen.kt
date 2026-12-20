@@ -80,6 +80,8 @@ import dev.irohaco.core.designsystem.preview.IrohacoPreviews
 import dev.irohaco.core.designsystem.theme.IrohacoTheme
 import dev.irohaco.core.designsystem.tokens.IrohacoSpacing
 import dev.irohaco.core.domain.GeoBounds
+import dev.irohaco.core.domain.GeoCluster
+import dev.irohaco.core.domain.clusterByPlace
 import dev.irohaco.core.domain.clusterPoints
 import dev.irohaco.feature.timeline.R
 import org.maplibre.android.MapLibre
@@ -129,6 +131,12 @@ class MapViewModel(
         viewModelScope.launch { browse.allow(granted) }
     }
 
+    val byPlace: StateFlow<Boolean> = browse.byPlace.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun groupByPlace(on: Boolean) {
+        viewModelScope.launch { browse.groupByPlace(on) }
+    }
+
     /** Where a place or landmark the user typed is, by the place name service; null without consent or a match. */
     suspend fun find(name: String): GeoPoint? = browse.findPlaces(name).firstOrNull()?.point
 }
@@ -140,7 +148,7 @@ class MapViewModel(
 @Composable
 fun MapScreen(
     viewModel: MapViewModel,
-    onOpenArea: (MediaList.Area) -> Unit,
+    onOpenArea: (MediaList) -> Unit,
     /** null for the map's own tab, which has no way back. */
     onBack: (() -> Unit)?,
     /** Opens the photos with no place taken in the days shown, where a place can be given to them; null hides it. */
@@ -150,6 +158,7 @@ fun MapScreen(
     val allowed by viewModel.allowed.collectAsStateWithLifecycle()
     val dates by viewModel.dates.collectAsStateWithLifecycle()
     val inferred by viewModel.inferred.collectAsStateWithLifecycle()
+    val byPlace by viewModel.byPlace.collectAsStateWithLifecycle()
     val shown = remember(points, dates) { dates?.let { (from, until) -> points.orEmpty().filter { it.takenMs in from..until } } ?: points.orEmpty() }
     var declined by remember { mutableStateOf(false) }
     // Once the map is agreed to, ask the OS for the GPS permission too: without it no location is read
@@ -167,18 +176,25 @@ fun MapScreen(
         onDecline = { declined = true },
         onBack = onBack,
         providerName = stringResource(R.string.map_provider_openfreemap),
-        filters = { MapFilters(dates, viewModel::showDates, inferred, viewModel::showInferred, onOpenUnplaced?.let { open -> { open(dates) } }) },
+        filters = { MapFilters(dates, viewModel::showDates, byPlace, viewModel::groupByPlace, inferred, viewModel::showInferred, onOpenUnplaced?.let { open -> { open(dates) } }) },
     ) {
         // Shows the whole period again each time the days change.
-        MapLibreClusterMap(shown, { onOpenArea(MediaList.Area(it, inferred)) }, fitAgain = dates)
+        MapLibreClusterMap(
+            shown,
+            { group -> onOpenArea(group.place?.let { MediaList.Place(it, inferred) } ?: MediaList.Area(group.bounds, inferred)) },
+            fitAgain = dates,
+            byPlace = byPlace,
+        )
     }
 }
 
-/** The days the map shows, whether guessed places count, and the way to the photos it cannot show for want of a place. */
+/** The days the map shows, whether it groups by city, whether guessed places count, and the way to the photos it cannot show for want of a place. */
 @Composable
 private fun MapFilters(
     dates: Pair<Long, Long>?,
     onDates: (Long?, Long?) -> Unit,
+    byPlace: Boolean,
+    onByPlace: (Boolean) -> Unit,
     inferred: Boolean,
     onInferred: (Boolean) -> Unit,
     onOpenUnplaced: (() -> Unit)?,
@@ -201,6 +217,7 @@ private fun MapFilters(
             label = { Text(label ?: stringResource(R.string.search_dates)) },
             trailingIcon = { Icon(painterResource(IrohacoIcons.ExpandMore), null) },
         )
+        FilterChip(byPlace, { onByPlace(!byPlace) }, label = { Text(stringResource(R.string.map_by_place)) })
         FilterChip(inferred, { onInferred(!inferred) }, label = { Text(stringResource(R.string.search_inferred_places)) })
         if (onOpenUnplaced != null) {
             AssistChip(onClick = onOpenUnplaced, label = { Text(stringResource(R.string.library_unlocated)) })
@@ -321,13 +338,15 @@ private val MARKER_SIZE = 56.dp
 @Composable
 internal fun MapLibreClusterMap(
     located: List<LocatedAsset>,
-    onOpenArea: ((GeoBounds) -> Unit)?,
+    onOpenArea: ((GeoCluster) -> Unit)?,
     initial: GeoBounds? = null,
     /** Moves the map to here, close up, once it is known. */
     center: GeoPoint? = null,
     onView: (GeoBounds) -> Unit = {},
     /** Fits the map to [located] again whenever this changes, as when the days shown change. */
     fitAgain: Any? = null,
+    /** Groups by prefecture and city as the zoom changes, instead of by distance. */
+    byPlace: Boolean = false,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -383,7 +402,11 @@ internal fun MapLibreClusterMap(
         val m = map ?: return@LaunchedEffect
         if (center != null) m.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(center.latitude, center.longitude), 15.0))
     }
-    val clusters = remember(located, zoom) { clusterPoints(located.map { it.point }, zoom) }
+    val area = view?.takeIf { byPlace }?.let { GeoBounds(it.latitudeSouth, it.longitudeWest, it.latitudeNorth, it.longitudeEast) }
+    val clusters = remember(located, zoom, byPlace, area) {
+        val points = located.map { it.point }
+        if (byPlace) clusterByPlace(points, located.map { it.placeName }, zoom, area) else clusterPoints(points, zoom)
+    }
     // A marker whose place is just outside the top edge must not cover the filters above the map.
     Box(Modifier.fillMaxSize().clipToBounds()) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
@@ -395,8 +418,9 @@ internal fun MapLibreClusterMap(
                 PhotoMarker(
                     contentUri = located[cluster.first].contentUri,
                     count = cluster.count,
+                    place = cluster.place,
                     onClick = {
-                        openArea?.invoke(cluster.bounds) ?: m.animateCamera(
+                        openArea?.invoke(cluster) ?: m.animateCamera(
                             CameraUpdateFactory.newLatLngBounds(
                                 LatLngBounds.from(cluster.bounds.north, cluster.bounds.east, cluster.bounds.south, cluster.bounds.west),
                                 96,
@@ -416,8 +440,8 @@ internal fun MapLibreClusterMap(
 
 /** A group on the map: its newest photo, with the number of photos and videos on its corner. */
 @Composable
-private fun PhotoMarker(contentUri: String, count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val description = pluralStringResource(R.plurals.map_marker_description, count, count)
+private fun PhotoMarker(contentUri: String, count: Int, place: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val description = listOfNotNull(place, pluralStringResource(R.plurals.map_marker_description, count, count)).joinToString(" ")
     Box(
         modifier
             .size(MARKER_SIZE)

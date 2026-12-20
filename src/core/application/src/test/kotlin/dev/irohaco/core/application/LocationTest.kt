@@ -65,6 +65,10 @@ class LocationTest {
         override suspend fun setAllowed(allowed: Boolean) {
             this.allowed.value = allowed
         }
+        override val byPlace = MutableStateFlow(false)
+        override suspend fun setByPlace(byPlace: Boolean) {
+            this.byPlace.value = byPlace
+        }
     }
 
     @Test

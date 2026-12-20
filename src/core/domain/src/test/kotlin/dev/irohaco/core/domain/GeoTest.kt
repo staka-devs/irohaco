@@ -28,6 +28,30 @@ class GeoTest {
     }
 
     @Test
+    fun `by place, zooming in goes from distance to prefecture to city and back to distance`() {
+        val naruto = GeoPoint(34.17, 134.61)
+        val tokushima = GeoPoint(34.07, 134.55)
+        val points = listOf(tokushima, naruto, osaka, tokyo)
+        val places = listOf("徳島市, 徳島県", "鳴門市, 徳島県", "大阪市, 大阪府", null)
+        fun at(zoom: Double) = clusterByPlace(points, places, zoom)
+
+        assertEquals(clusterPoints(points, 3.0), at(3.0))
+        assertEquals(mapOf("徳島県" to 2, "大阪府" to 1, null to 1), at(6.0).associate { it.place to it.count })
+        assertEquals(setOf("徳島市, 徳島県", "鳴門市, 徳島県", "大阪市, 大阪府", null), at(10.0).map { it.place }.toSet())
+        assertEquals(3, at(10.0).single { it.place == null }.first) // still the index in the whole list
+        assertEquals(clusterPoints(points, 14.0), at(14.0))
+    }
+
+    @Test
+    fun `a city whose middle is out of view is shown at its points in view, with its whole count`() {
+        val west = GeoPoint(34.0, 134.0)
+        val east = GeoPoint(34.0, 135.0)
+        val group = clusterByPlace(listOf(west, east), listOf("A, B", "A, B"), 10.0, GeoBounds(33.9, 134.9, 34.1, 135.1)).single()
+        assertEquals(east, group.center)
+        assertEquals(2, group.count)
+    }
+
+    @Test
     fun `bounds include their edges`() {
         val bounds = GeoBounds(0.0, 0.0, 1.0, 1.0)
         assertTrue(GeoPoint(1.0, 0.0) in bounds)
