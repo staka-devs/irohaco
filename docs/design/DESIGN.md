@@ -194,7 +194,7 @@
 
 ### 4.10 位置情報の履歴
 
-設定の「プライバシー」、地図タブの「場所のない写真」、写真を選んだときの「場所を付ける」から開く。Googleマップからエクスポートした`Timeline.json`を取り込み、GPSのない写真に場所の候補を設定する（ADR-0029）。
+設定の「プライバシー」、地図タブの「場所のない写真」、写真を選んだときの「場所を設定」から開く。Googleマップからエクスポートした`Timeline.json`を取り込み、GPSのない写真に場所の候補を設定する（ADR-0029）。
 
 取り込み:
 
@@ -211,7 +211,7 @@
 
 候補のない写真:
 
-- 「候補のない写真」のタブに、場所も候補もない写真を表示する。写真を選択して「場所を付ける」を押すと、ほかの写真や候補にある地名から選べる。
+- 「候補のない写真」のタブに、場所も候補もない写真を表示する。写真を選択して「場所を設定」を押すと、ほかの写真や候補にある地名から選べる。
 
 写真を選択して開いた場合は、選択した写真の候補だけを表示する。ビューワーの詳細でも、1枚ずつ確定と却下ができる。確定した場所はアプリ内にのみ保存され、写真のファイルはビューワーから書き込むまで変更されない。
 
@@ -230,7 +230,7 @@
 | SDカード未接続 | `access_state = OFFLINE` | `surfaceContainerHighest` | `sd_card_alert` | SDカード未接続 |
 | 権限なし | `access_state = INACCESSIBLE` | `errorContainer` | `lock` | アクセス権限がありません |
 | 低カバレッジ | インデックスの対象範囲から算出 | `tertiaryContainer` | `data_alert` | インデックスが一部のみ |
-| AI未導入 | モデルプロファイルがない | `surfaceContainerHigh` | `smart_toy` | AIモデル未導入（設定を開く） |
+| AI未導入 | モデルプロファイルがない | `surfaceContainerHigh` | `smart_toy` | AIモデル未インストール（設定を開く） |
 
 - `lifecycle_state`は`embedding_spaces.lifecycle_state`、`access_state`は`media_sources.access_state`を指す。状態名と遷移は[`docs/design/INDEX_STATE_MACHINE.md`](./INDEX_STATE_MACHINE.md)と[`database/schema.sql`](../../database/schema.sql)に合わせる。UIの文言はstringsリソースに置く。
 
