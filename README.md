@@ -1,10 +1,12 @@
 <p align="center"><img src="./docs/wiki/images/banner.jpg" alt="Irohaco"></p>
 
 <p align="center">
-  <a href="https://github.com/staka-devs/irohaco/actions/workflows/ci.yml"><img src="https://github.com/staka-devs/irohaco/actions/workflows/ci.yml/badge.svg?branch=develop" alt="CI"></a>
-  <img src="https://img.shields.io/badge/Android-13%2B-3DDC84" alt="Android 13以降">
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue" alt="Apache License 2.0"></a>
+  <a href="https://github.com/staka-devs/irohaco/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/staka-devs/irohaco/ci.yml?branch=develop&amp;label=CI&amp;logo=githubactions&amp;style=flat-square&amp;labelColor=1f2a46&amp;logoColor=white" alt="CI"></a>
+  <img src="https://img.shields.io/badge/Android-13%2B-3f90f9?logo=android&amp;style=flat-square&amp;labelColor=1f2a46&amp;logoColor=white" alt="Android 13以降">
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-ffc845?logo=apache&amp;style=flat-square&amp;labelColor=1f2a46&amp;logoColor=white" alt="Apache License 2.0"></a>
 </p>
+
+<p align="center"><b>日本語</b> | <a href="./README.en-US.md">English</a></p>
 
 IrohacoはAndroid向けの写真・動画ギャラリーアプリです。「去年の夏の花火」のように入力するだけで、写真や動画のシーンを検索できます。
 
