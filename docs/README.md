@@ -29,4 +29,4 @@ docs/
 - 仕様を変更したら、`product/`と`design/`の該当するドキュメントを更新します。
 - 技術選定をしたら、`adr/`に次の番号でファイルを追加します。見出しは「背景」「決定」「影響」「採らなかった案」です。
 - 図はMermaidで書きます。
-- リポジトリのルートに置くドキュメントは、`README.md`、`CONTRIBUTING.md`、`LICENSE`だけです。
+- リポジトリのルートに置くドキュメントは、`README.md`、`README.en-US.md`、`CONTRIBUTING.md`、`LICENSE`だけです。`README.md`を更新したら、英語版の`README.en-US.md`も同じPRで更新します。
