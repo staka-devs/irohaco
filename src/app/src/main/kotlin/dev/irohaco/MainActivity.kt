@@ -226,14 +226,20 @@ class MainActivity : ComponentActivity() {
     ) {
         // The search opens over the gallery from its bar, and closes back to it.
         var searching by rememberSaveable { mutableStateOf(false) }
-        IrohacoApp { destination ->
+        // A search's results on their way to the AI tab, taken up there once it opens.
+        var askAbout by remember { mutableStateOf<Pair<String, ChatWithLibrary.Found>?>(null) }
+        IrohacoApp { destination, go ->
             when (destination) {
                 TopLevelDestination.PHOTOS -> if (searching) SearchScreen(
-                    viewModel { SearchViewModel(container.searchMedia, container.manageCollections, askLibrary = container.askLibrary, sources = container.shownSources, chat = ChatWithLibrary(container.searchMedia, container.askLibrary)) },
+                    viewModel { SearchViewModel(container.searchMedia, container.manageCollections, sources = container.shownSources, chat = ChatWithLibrary(container.searchMedia, container.askLibrary)) },
                     onOpenMedia = { onOpenMedia(it, null) },
                     onPlayAt = onPlayAt,
                     onOpenSettings = onOpenSettings,
                     onClose = { searching = false },
+                    onAskAbout = { query, found ->
+                        askAbout = query to found
+                        go(TopLevelDestination.AI)
+                    },
                 ) else TimelineScreen(
                     viewModel {
                         TimelineViewModel(
@@ -280,14 +286,21 @@ class MainActivity : ComponentActivity() {
                     onBack = null,
                     onOpenUnplaced = onOpenUnplaced,
                 )
-                TopLevelDestination.AI -> AskScreen(
-                    viewModel { AskViewModel(ChatWithLibrary(container.searchMedia, container.askLibrary, tools = container::libraryTools), container.askLibrary, container.askHistory) },
-                    onOpen = { hit -> hit.timestampMs?.let { onPlayAt(hit.item.assetId, it) } ?: onOpenMedia(hit.item.assetId, null) },
-                    onOpenSettings = onOpenSettings,
-                    onShowPhotos = onShowPhotos,
-                    onShowMap = { from, until -> onShowMap(from to until) },
-                    images = viewModel { ImageViewModel(container.makeImages) },
-                )
+                TopLevelDestination.AI -> {
+                    val ask = viewModel { AskViewModel(ChatWithLibrary(container.searchMedia, container.askLibrary, tools = container::libraryTools), container.askLibrary, container.askHistory) }
+                    LaunchedEffect(askAbout) {
+                        askAbout?.let { (query, found) -> ask.askAbout(query, found) }
+                        askAbout = null
+                    }
+                    AskScreen(
+                        ask,
+                        onOpen = { hit -> hit.timestampMs?.let { onPlayAt(hit.item.assetId, it) } ?: onOpenMedia(hit.item.assetId, null) },
+                        onOpenSettings = onOpenSettings,
+                        onShowPhotos = onShowPhotos,
+                        onShowMap = { from, until -> onShowMap(from to until) },
+                        images = viewModel { ImageViewModel(container.makeImages) },
+                    )
+                }
             }
         }
     }
