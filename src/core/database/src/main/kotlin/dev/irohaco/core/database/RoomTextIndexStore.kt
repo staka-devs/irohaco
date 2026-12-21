@@ -40,6 +40,8 @@ internal object TextGrams {
  * OCR text in `ocr_observations`, and `ocr_fts`, a derived FTS4 table over it whose rows share the
  * observation's rowid. FTS4 with the simple tokenizer is in every Android SQLite; the table is not a
  * Room entity, so it is made when the database opens and written with plain SQL (M2-07).
+ * A photo's text as the user corrected it is an observation of its own, [CORRECTED]; while there is one,
+ * it alone is shown and in the index, and what the OCR read stays beside it.
  */
 class RoomTextIndexStore(private val db: IrohacoDatabase) : TextIndexStore {
     private val sql: SupportSQLiteDatabase get() = db.openHelper.writableDatabase
@@ -49,9 +51,28 @@ class RoomTextIndexStore(private val db: IrohacoDatabase) : TextIndexStore {
              LEFT JOIN sampled_frames f ON f.frame_id = o.frame_id
              LEFT JOIN video_segments g ON g.segment_id = f.segment_id
              LEFT JOIN media_revisions r ON r.revision_id = g.revision_id
-           WHERE COALESCE(o.asset_id, r.asset_id) = ? ORDER BY f.timestamp_ms""",
+           WHERE COALESCE(o.asset_id, r.asset_id) = ?1
+             AND (o.engine_revision = '$CORRECTED' OR NOT EXISTS (SELECT 1 FROM ocr_observations WHERE asset_id = ?1 AND engine_revision = '$CORRECTED'))
+           ORDER BY f.timestamp_ms""",
         arrayOf<Any>(assetId),
     ).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }.distinct().joinToString("\n").ifBlank { null }
+
+    override suspend fun isCorrected(assetId: String): Boolean =
+        sql.query("SELECT 1 FROM ocr_observations WHERE asset_id = ? AND engine_revision = '$CORRECTED'", arrayOf<Any>(assetId)).use { it.moveToFirst() }
+
+    override suspend fun correct(assetId: String, text: String?) = db.withTransaction {
+        sql.execSQL("DELETE FROM ocr_fts WHERE docid IN (SELECT rowid FROM ocr_observations WHERE asset_id = ?)", arrayOf(assetId))
+        sql.execSQL("DELETE FROM ocr_observations WHERE asset_id = ? AND engine_revision = '$CORRECTED'", arrayOf(assetId))
+        if (text != null) {
+            sql.execSQL(
+                "INSERT INTO ocr_observations(ocr_id, asset_id, text, engine_revision) VALUES (?, ?, ?, '$CORRECTED')",
+                arrayOf(correctionId(assetId), assetId, text),
+            )
+        }
+        val shown = sql.query("SELECT rowid, text FROM ocr_observations WHERE asset_id = ? ORDER BY engine_revision = '$CORRECTED' DESC LIMIT 1", arrayOf<Any>(assetId))
+            .use { if (it.moveToFirst()) it.getLong(0) to it.getString(1) else null } ?: return@withTransaction
+        sql.execSQL("INSERT INTO ocr_fts(docid, terms) VALUES (?, ?)", arrayOf<Any>(shown.first, TextGrams.terms(shown.second)))
+    }
 
     override suspend fun recordOcr(targetId: String, revisionDigest: String, text: String, engineRevision: String) {
         val column = when {
@@ -62,14 +83,16 @@ class RoomTextIndexStore(private val db: IrohacoDatabase) : TextIndexStore {
         val subject = targetId.substringAfter(':')
         val ocrId = "ocr:$targetId:$revisionDigest"
         db.withTransaction {
-            // Text an older revision left goes first, from the index too.
-            sql.execSQL("DELETE FROM ocr_fts WHERE docid IN (SELECT rowid FROM ocr_observations WHERE $column = ? AND ocr_id <> ?)", arrayOf(subject, ocrId))
-            sql.execSQL("DELETE FROM ocr_observations WHERE $column = ? AND ocr_id <> ?", arrayOf(subject, ocrId))
+            // Text an older revision left goes first, from the index too; the user's correction stays.
+            val old = "$column = ? AND ocr_id <> ? AND engine_revision <> '$CORRECTED'"
+            sql.execSQL("DELETE FROM ocr_fts WHERE docid IN (SELECT rowid FROM ocr_observations WHERE $old)", arrayOf(subject, ocrId))
+            sql.execSQL("DELETE FROM ocr_observations WHERE $old", arrayOf(subject, ocrId))
             if (text.isBlank()) return@withTransaction
             sql.execSQL(
                 "INSERT OR IGNORE INTO ocr_observations(ocr_id, $column, text, engine_revision) VALUES (?, ?, ?, ?)",
                 arrayOf(ocrId, subject, text, engineRevision),
             )
+            if (column == "asset_id" && isCorrected(subject)) return@withTransaction
             sql.execSQL(
                 "INSERT INTO ocr_fts(docid, terms) SELECT rowid, ? FROM ocr_observations o WHERE ocr_id = ? AND NOT EXISTS (SELECT 1 FROM ocr_fts WHERE docid = o.rowid)",
                 arrayOf(TextGrams.terms(text), ocrId),
@@ -109,6 +132,11 @@ class RoomTextIndexStore(private val db: IrohacoDatabase) : TextIndexStore {
     ).use { c -> buildList { while (c.moveToNext()) add(TextMatch(c.getString(0), if (c.isNull(1)) null else c.getLong(1), c.getString(2), fromMemo = true)) } }
 
     internal companion object {
+        /** `engine_revision` of the user's correction, where the OCR's own holds its engine. */
+        const val CORRECTED = "USER"
+
+        fun correctionId(assetId: String) = "ocr:user:$assetId"
+
         /** Run on every open: the table is derived and can be dropped and rebuilt from ocr_observations. */
         const val CREATE_FTS = "CREATE VIRTUAL TABLE IF NOT EXISTS ocr_fts USING fts4(terms, tokenize=simple)"
     }

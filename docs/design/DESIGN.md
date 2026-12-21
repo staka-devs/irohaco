@@ -118,7 +118,7 @@
 | 短い待ち時間（1秒から数秒） | `LoadingIndicator`、`ContainedLoadingIndicator` | 全画面の`CircularProgressIndicator`は使わない |
 | 長い処理の進捗（インデックスの作成、ダウンロード） | `LinearWavyProgressIndicator`（進捗率を表示する） | 件数、残り時間、失敗数も表示する |
 | アルバムの一覧 | グリッド | |
-| 詳細情報とメタデータ | `ModalBottomSheet` | |
+| 詳細情報とメタデータ | `ModalBottomSheet` | 写っている文字は6行まで表示し、「すべて表示」で全文を表示する。文字は選択してコピーできる |
 | 会話と画像の切り替え（AIタブ） | `SingleChoiceSegmentedButtonRow` | |
 | 外部送信の確認と、元に戻せない操作 | `AlertDialog` | 送信先、送信する内容、件数を示す（API-007） |
 | 通知と取り消し | `Snackbar`（元に戻す操作を付ける） | 削除はゴミ箱への移動にし、元に戻せるようにする |

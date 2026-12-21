@@ -297,6 +297,11 @@
     <string name="search_unranked_short">%1$s –</string>
     <string name="search_similarity">similarity %1$s</string>
     <string name="search_by_memo">Memo</string>
+    <string name="photo_text">Text shown</string>
+    <string name="photo_text_all">Show all</string>
+    <string name="photo_text_edit">Correct the text</string>
+    <string name="photo_text_corrected">Corrected by you. Search uses this text.</string>
+    <string name="photo_text_revert">Use the text that was read</string>
     <string name="memo_title">Search memos</string>
     <string name="memo_add">Add a memo</string>
     <string name="memo_actions">Memo actions</string>

@@ -195,8 +195,17 @@ interface TextIndexStore {
     /** Files whose OCR contains [query], available ones only. */
     suspend fun search(query: String, limit: Int): List<TextMatch>
 
-    /** All the text read in a photo, or in a video's scenes one after another; null when none was read. */
+    /** All the text in a photo, as the user corrected it if they did, or in a video's scenes one after another; null when there is none. */
     suspend fun textIn(assetId: String): String? = null
+
+    /** Whether [textIn] is the user's correction rather than what was read. */
+    suspend fun isCorrected(assetId: String): Boolean = false
+
+    /**
+     * Shows and searches [text] for a photo in place of what was read in it, which is kept and which reading it
+     * again does not bring back; null goes back to what was read.
+     */
+    suspend fun correct(assetId: String, text: String?) = Unit
 }
 
 /** Says whether indexing must stop for now: heat, battery (AC-012, ARCHITECTURE §10.1). */

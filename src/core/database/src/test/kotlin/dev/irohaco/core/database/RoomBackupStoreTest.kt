@@ -45,6 +45,9 @@ class RoomBackupStoreTest {
             "INSERT INTO semantic_annotations VALUES ('n1', 'sub', 'CONTEXT', 1, 1, 0)",
             "INSERT INTO semantic_annotation_revisions VALUES ('n1', 1, 'USER', NULL, '祖母の家', 0)",
         )
+        val texts = RoomTextIndexStore(db)
+        for (id in listOf("tagged", "untouched")) texts.recordOcr("asset:$id", "r", "桟撟", "e")
+        texts.correct("tagged", "桟橋")
         val tables = store.snapshot()
         val asset = tables.getValue("assets").single()
         assertEquals("tagged", asset.key)
@@ -54,6 +57,8 @@ class RoomBackupStoreTest {
         assertEquals(listOf("tagged|t1"), tables.getValue("media_tags").map { it.key })
         assertEquals("祖母の家", tables.getValue("semantic_annotation_revisions").single().values["text"])
         assertEquals(listOf("sub"), tables.getValue("annotation_subjects").map { it.key })
+        // Only what the user corrected; what was read is read again.
+        assertEquals(listOf("tagged" to "桟橋"), tables.getValue("ocr_corrections").map { it.key to it.values["text"] })
         assertTrue("embedding_vectors" !in tables && "egress_grants" !in tables && "provider_connections" !in tables)
     }
 

@@ -283,6 +283,7 @@ fun MediaViewerScreen(
     LaunchedEffect(viewModel) { viewModel.cloudTrashed.collect { snackbar.showSnackbar(it.message(resources)) } }
     var cloudTrash by remember { mutableStateOf<TimelineItem?>(null) }
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
+    val shownText by viewModel.shownText.collectAsStateWithLifecycle()
     cloudTrash?.let { item ->
         CloudTrashDialog(listOf(item), accounts, onDismiss = { cloudTrash = null }) {
             cloudTrash = null
@@ -318,6 +319,7 @@ fun MediaViewerScreen(
                 history = viewModel::memoHistory,
                 isVideo = detailsOf?.kind == MediaKind.VIDEO,
             )
+            TextSection(shownText, onCorrect = detailsOf?.takeIf { it.kind == MediaKind.IMAGE }?.let { item -> { viewModel.correctText(item, it) } })
         },
         edits = edits,
         onEdit = { if (it == MetadataField.LOCATION) locating = detailsOf else editing = it },

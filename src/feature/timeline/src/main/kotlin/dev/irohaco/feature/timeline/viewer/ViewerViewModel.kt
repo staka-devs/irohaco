@@ -41,6 +41,7 @@ import dev.irohaco.core.domain.MediaFormat
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -68,6 +69,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.update
 import dev.irohaco.feature.timeline.CloudTrashed
 import dev.irohaco.core.contracts.CloudAccount
+import dev.irohaco.core.contracts.TextIndexStore
 import dev.irohaco.feature.timeline.trashInCloud
 import kotlin.math.max
 
@@ -103,6 +105,8 @@ class ViewerViewModel(
     private val trashCloud: suspend (List<String>) -> Unit = {},
     /** The connected accounts, to name the service whose trash a cloud photo goes to. */
     accounts: Flow<List<CloudAccount>> = flowOf(emptyList()),
+    /** The text read in photos and videos, and the user's corrections of it. */
+    private val texts: TextIndexStore? = null,
 ) : ViewModel() {
     val accounts: StateFlow<List<CloudAccount>> = accounts.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -207,6 +211,25 @@ class ViewerViewModel(
     val memos: StateFlow<List<Annotation>> = current
         .flatMapLatest { id -> if (id == null || annotations == null) flowOf(emptyList()) else annotations.annotations(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** The text in a page, null when there is none, and whether the user [corrected] it. */
+    data class ShownText(val text: String? = null, val corrected: Boolean = false)
+
+    private val textEdits = MutableStateFlow(0)
+
+    /** Text read in the page on screen, as the user corrected it. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val shownText: StateFlow<ShownText> = combine(current, textEdits) { id, _ -> id }
+        .mapLatest { id -> if (id == null || texts == null) ShownText() else ShownText(texts.textIn(id), texts.isCorrected(id)) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ShownText())
+
+    /** null goes back to what was read. */
+    fun correctText(item: TimelineItem, text: String?) {
+        viewModelScope.launch {
+            texts?.correct(item.assetId, text)
+            textEdits.value++
+        }
+    }
 
     private val _sceneNotIndexed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 

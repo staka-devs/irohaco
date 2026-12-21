@@ -110,6 +110,21 @@ class RoomRestoreStoreTest {
     }
 
     @Test
+    fun `corrected text comes back and is searchable, unless it was corrected here`() = runTest {
+        setUpPhone()
+        val texts = RoomTextIndexStore(db)
+        texts.recordOcr("asset:new-pier", "r", "桟撟", "e")
+        val corrected = contents(backup.tables + ("ocr_corrections" to listOf(BackupRow("old-pier", mapOf("asset_id" to "old-pier", "text" to "桟橋")))))
+        store.stage("r1", "content://doc", corrected, 9)
+        assertEquals(1, store.apply("r1", corrected, 10).added["ocr_corrections"])
+        assertEquals(listOf("桟橋"), texts.search("桟橋", 10).map { it.text })
+        texts.correct("new-pier", "第一桟橋")
+        store.stage("r2", "content://doc", corrected, 11)
+        store.apply("r2", corrected, 12)
+        assertEquals("第一桟橋", texts.textIn("new-pier"))
+    }
+
+    @Test
     fun `a restore that breaks halfway keeps nothing`() = runTest {
         setUpPhone()
         // A value for an override that removes the tag: the schema refuses it, after the tag link was already added.
