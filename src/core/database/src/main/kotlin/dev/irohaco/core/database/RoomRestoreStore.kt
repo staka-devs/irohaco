@@ -145,6 +145,9 @@ class RoomRestoreStore(private val db: IrohacoDatabase) : RestoreStore {
                     ?.let { it + ("subject_id" to subjects[it["subject_id"]]) }
             }
             each("semantic_annotation_revisions") { values -> values.takeIf { it["annotation_id"] in memos } }
+            // The text index is not in the backup, so each memo goes into it here.
+            val annotations = RoomAnnotationStore(db)
+            memos.forEach { annotations.refreshFts(it as String) }
         }
 
         /** Corrected text of matched photos, into the search index too; one made on this device stays. */
