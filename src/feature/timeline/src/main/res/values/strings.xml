@@ -87,6 +87,7 @@
     <string name="timeline_sort_title">Sort</string>
     <string name="timeline_filter">Filter</string>
     <string name="timeline_filter_clear">Clear</string>
+    <string name="filter_clear_count">Clear %d</string>
     <string name="timeline_filter_edit">Change</string>
     <string name="timeline_filter_off">Stop narrowing by %1$s</string>
     <string name="timeline_filter_rating">Rating</string>
@@ -333,6 +334,7 @@
     <string name="search_dates">Dates</string>
     <string name="search_dates_apply">Apply</string>
     <string name="search_tag">Tag</string>
+    <string name="search_tags_more">%1$s and %2$d more</string>
     <string name="search_similar_title">Similar photos</string>
     <string name="viewer_find_similar">Find similar photos</string>
     <string name="memo_at_scene">On the scene playing now</string>

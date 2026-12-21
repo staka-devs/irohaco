@@ -17,8 +17,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.text.KeyboardOptions
@@ -73,6 +71,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -117,6 +119,7 @@ import dev.irohaco.core.domain.MediaKind
 import dev.irohaco.feature.timeline.R
 import dev.irohaco.feature.timeline.SourcesSheet
 import dev.irohaco.feature.timeline.shownPlace
+import dev.irohaco.feature.timeline.PinnedFilterRow
 import dev.irohaco.feature.timeline.TagFilterChips
 import dev.irohaco.feature.timeline.badgeIcon
 import dev.irohaco.feature.timeline.formatDuration
@@ -525,7 +528,7 @@ private fun SearchPage(
                 Conditions(
                     ui, spaces, labels, onToggleMeaning, onToggleText, onToggleMemo, onKind, onToggleCompare, onSpace, tags, onDates, onTags,
                     onToggleInferredPlaces, onPlace, placeCounts, similar = onBack != null, tuning = tuning, onTuned = { tuning = false },
-                    onTune = { tuning = true }, onFilters = onFilters,
+                    onFilters = onFilters,
                 )
             }
             // While searching again, the notices would still be about the last search's place and target.
@@ -544,7 +547,8 @@ private fun SearchPage(
             }
             val hits = ui.results?.hits.orEmpty()
             val compared = ui.results?.searched.orEmpty().takeIf { it.size > 1 }?.map { it.space.spaceId }
-            items(hits, key = { "${it.item.assetId}@${it.timestampMs}" }) { hit -> HitCell(hit, compared, labels, onOpen) }
+            val words = ui.rest.ifEmpty { ui.query }.split(Regex("\\s+")).filter { it.isNotEmpty() }
+            items(hits, key = { "${it.item.assetId}@${it.timestampMs}" }) { hit -> HitCell(hit, compared, labels, words, onOpen) }
             if (ui.results != null && hits.isEmpty() && !ui.searching) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(stringResource(R.string.search_nothing), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = IrohacoSpacing.xl))
@@ -581,7 +585,6 @@ private fun Conditions(
     /** The search options sheet is open: what to search in, which rarely changes, kept off the screen. */
     tuning: Boolean = false,
     onTuned: () -> Unit = {},
-    onTune: () -> Unit = {},
     onFilters: (SearchFilters) -> Unit = {},
 ) {
     val searchable = spaces.count { it.space.state in PICKABLE }
@@ -594,38 +597,41 @@ private fun Conditions(
     }
     if (tuning && !similar) {
         IrohacoBottomSheet(onDismiss = onTuned) {
-            SearchOptions(ui, searchable > 1, onToggleMeaning, onToggleText, onToggleMemo, onToggleInferredPlaces, onToggleCompare)
+            SearchOptions(ui, searchable > 1, onToggleMeaning, onToggleText, onToggleMemo, onToggleInferredPlaces, onToggleCompare,
+                models = if (spaces.size > 1) ({ ModelChips(ui, spaces, labels, onSpace) }) else null,
+            )
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(IrohacoSpacing.xs)) {
-        // The conditions on the files, in one row that scrolls sideways.
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.s)) {
-            // What the words are looked for in, also under the bar's tune button; the similar page has no words.
-            if (!similar) {
-                AssistChip(
-                    onClick = onTune,
-                    label = { Text(stringResource(R.string.search_options_sources)) },
-                    leadingIcon = { Icon(painterResource(IrohacoIcons.Tune), null) },
-                )
-            }
-            ChoiceChip(ui.kind, listOf(null, MediaKind.IMAGE, MediaKind.VIDEO), { kindLabel(it) }, onKind)
-            FilterChip(
-                selected = ui.filters.favoritesOnly,
-                onClick = { onFilters(ui.filters.copy(favoritesOnly = !ui.filters.favoritesOnly)) },
-                label = { Text(stringResource(R.string.timeline_filter_favorites)) },
-                leadingIcon = if (ui.filters.favoritesOnly) ({ Icon(painterResource(IrohacoIcons.Check), null) }) else null,
-            )
-            val dates = ui.filters.fromMs?.let { from -> ui.filters.untilMs?.let { until -> dateRangeLabel(from, until) } }
-            FilterChip(
-                dates != null,
-                { pickingDates = true },
-                label = { Text(dates ?: stringResource(R.string.search_dates)) },
-                trailingIcon = { Icon(painterResource(IrohacoIcons.ExpandMore), null) },
-            )
-            ChoiceChip(ui.filters.minRating, listOf(null, 1, 2, 3, 4, 5), { ratingLabel(it) }) { onFilters(ui.filters.copy(minRating = it)) }
-            PlaceChip(PlaceChoice(ui.filters.place, ui.filters.area, ui.filters.located), placeCounts, onPlace, offerLocated = true)
-            TagFilterChips(tags, ui.filters.tagIds, onTags)
-        }
+        // The conditions on the files, in one row that scrolls sideways, with a pinned chip that clears them.
+        val dates = ui.filters.fromMs?.let { from -> ui.filters.untilMs?.let { until -> dateRangeLabel(from, until) } }
+        val place = PlaceChoice(ui.filters.place, ui.filters.area, ui.filters.located)
+        PinnedFilterRow(
+            onClear = { onKind(null); onFilters(SearchFilters()) },
+            edge = 0.dp,
+            chips = listOf(
+                (ui.kind != null) to { ChoiceChip(ui.kind, listOf(null, MediaKind.IMAGE, MediaKind.VIDEO), { kindLabel(it) }, onKind) },
+                ui.filters.favoritesOnly to {
+                    FilterChip(
+                        selected = ui.filters.favoritesOnly,
+                        onClick = { onFilters(ui.filters.copy(favoritesOnly = !ui.filters.favoritesOnly)) },
+                        label = { Text(stringResource(R.string.timeline_filter_favorites)) },
+                        leadingIcon = if (ui.filters.favoritesOnly) ({ Icon(painterResource(IrohacoIcons.Check), null) }) else null,
+                    )
+                },
+                (dates != null) to {
+                    FilterChip(
+                        dates != null,
+                        { pickingDates = true },
+                        label = { Text(dates ?: stringResource(R.string.search_dates)) },
+                        trailingIcon = { Icon(painterResource(IrohacoIcons.ExpandMore), null) },
+                    )
+                },
+                (ui.filters.minRating != null) to { ChoiceChip(ui.filters.minRating, listOf(null, 1, 2, 3, 4, 5), { ratingLabel(it) }) { onFilters(ui.filters.copy(minRating = it)) } },
+                place.chosen to { PlaceChip(place, placeCounts, onPlace, offerLocated = true) },
+                ui.filters.tagIds.isNotEmpty() to { TagFilterChips(tags, ui.filters.tagIds, onTags) },
+            ),
+        )
         ui.results?.place?.takeIf { ui.filters.place == null && ui.filters.area == null && !similar }?.let { place ->
             AssistChip(
                 onClick = { onPlace(PlaceChoice(place = place)) },
@@ -633,21 +639,25 @@ private fun Conditions(
                 leadingIcon = { Icon(painterResource(IrohacoIcons.LocationOn), null) },
             )
         }
-        // The model switch appears once there is a choice (DESIGN §3: a few models side by side).
-        if (spaces.size > 1) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.s), verticalArrangement = Arrangement.spacedBy(IrohacoSpacing.xs)) {
-                spaces.forEach { (space, coverage) ->
-                    val selected = if (ui.compare) space.state in PICKABLE else if (ui.spaceId != null) space.spaceId == ui.spaceId else space.isDefault
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onSpace(space) },
-                        enabled = space.state in PICKABLE && !ui.compare,
-                        // Comparing, each model gets a letter the result cells use for its rank.
-                        label = { Text(listOfNotNull(letter(ui, space.spaceId), labels.getValue(space.spaceId)).joinToString("  ")) },
-                        trailingIcon = space.badge(coverage)?.let { { StatusBadge(it) } },
-                    )
-                }
-            }
+        // The similar page has no options sheet, so its model switch stays here; the search's is in the sheet.
+        if (similar && spaces.size > 1) ModelChips(ui, spaces, labels, onSpace)
+    }
+}
+
+/** The model switch, once there is a choice (DESIGN §3: a few models side by side). */
+@Composable
+private fun ModelChips(ui: SearchUi, spaces: List<SpaceChoice>, labels: Map<String, String>, onSpace: (EmbeddingSpace) -> Unit, modifier: Modifier = Modifier) {
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.s), verticalArrangement = Arrangement.spacedBy(IrohacoSpacing.xs)) {
+        spaces.forEach { (space, coverage) ->
+            val selected = if (ui.compare) space.state in PICKABLE else if (ui.spaceId != null) space.spaceId == ui.spaceId else space.isDefault
+            FilterChip(
+                selected = selected,
+                onClick = { onSpace(space) },
+                enabled = space.state in PICKABLE && !ui.compare,
+                // Comparing, each model gets a letter the result cells use for its rank.
+                label = { Text(listOfNotNull(letter(ui, space.spaceId), labels.getValue(space.spaceId)).joinToString("  ")) },
+                trailingIcon = space.badge(coverage)?.let { { StatusBadge(it) } },
+            )
         }
     }
 }
@@ -663,6 +673,8 @@ private fun SearchOptions(
     onToggleMemo: () -> Unit,
     onToggleInferredPlaces: () -> Unit,
     onToggleCompare: () -> Unit,
+    /** The model switch, under the models heading; null when there is only one model. */
+    models: (@Composable () -> Unit)? = null,
 ) {
     @Composable
     fun Heading(text: Int) = Text(
@@ -686,10 +698,9 @@ private fun SearchOptions(
         Option(R.string.search_by_memo, R.string.search_by_memo_hint, ui.byMemo, onToggle = onToggleMemo)
         Heading(R.string.search_options_places)
         Option(R.string.search_inferred_places, R.string.search_inferred_places_hint, ui.inferredPlaces, onToggle = onToggleInferredPlaces)
-        if (comparable) {
-            Heading(R.string.search_options_models)
-            Option(R.string.search_compare, R.string.search_compare_hint, ui.compare, enabled = ui.byMeaning, onToggle = onToggleCompare)
-        }
+        if (models != null || comparable) Heading(R.string.search_options_models)
+        models?.let { Box(Modifier.padding(horizontal = IrohacoSpacing.l, vertical = IrohacoSpacing.s)) { it() } }
+        if (comparable) Option(R.string.search_compare, R.string.search_compare_hint, ui.compare, enabled = ui.byMeaning, onToggle = onToggleCompare)
     }
 }
 
@@ -853,7 +864,7 @@ private fun Banner(status: BadgeStatus, text: String, action: (@Composable () ->
 }
 
 @Composable
-private fun HitCell(hit: SearchHit, compared: List<String>?, labels: Map<String, String>, onOpen: (SearchHit) -> Unit) {
+private fun HitCell(hit: SearchHit, compared: List<String>?, labels: Map<String, String>, words: List<String>, onOpen: (SearchHit) -> Unit) {
     val item = hit.item
     val at = hit.timestampMs
     val context = LocalContext.current
@@ -905,9 +916,31 @@ private fun HitCell(hit: SearchHit, compared: List<String>?, labels: Map<String,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        hit.text?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2) }
+        val mark = SpanStyle(fontWeight = FontWeight.Bold, background = MaterialTheme.colorScheme.tertiaryContainer, color = MaterialTheme.colorScheme.onTertiaryContainer)
+        hit.text?.let { Text(highlighted(it, words, mark), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
     }
 }
+
+/** The matched text with the searched words marked, starting near the first one so it shows within two lines. */
+internal fun highlighted(matched: String, words: List<String>, mark: SpanStyle): AnnotatedString {
+    // OCR keeps each line of the sign; one line each would fill the two lines with little.
+    val text = matched.replace(Regex("\\s+"), " ")
+    val first = words.mapNotNull { w -> text.indexOf(w, ignoreCase = true).takeIf { it >= 0 } }.minOrNull()
+    val shown = if (first != null && first > LEAD) "…" + text.substring(first - LEAD / 2) else text
+    return buildAnnotatedString {
+        append(shown)
+        words.forEach { w ->
+            var i = shown.indexOf(w, ignoreCase = true)
+            while (i >= 0) {
+                addStyle(mark, i, i + w.length)
+                i = shown.indexOf(w, i + w.length, ignoreCase = true)
+            }
+        }
+    }
+}
+
+/** How far into the text a match may sit before the start is cut. */
+private const val LEAD = 16
 
 /** A cosine similarity as shown: two decimal places, never a percentage, since a good match can be far from 1. */
 private fun Float.twoPlaces() = "%.2f".format(this)
