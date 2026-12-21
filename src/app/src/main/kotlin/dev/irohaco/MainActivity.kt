@@ -426,6 +426,7 @@ class MainActivity : ComponentActivity() {
                             container.askLibrary, container.locationHistory, container.prepareShare, container.sharingSettings,
                             trashCloud = container::trashCloud,
                             accounts = container.shownSources.accounts,
+                            texts = container.textIndexStore,
                         )
                     },
                     onBack,

@@ -77,6 +77,9 @@ class RoomBackupStore(private val db: IrohacoDatabase) : BackupStore {
     private companion object {
         const val FORMAT_VERSION = 1
 
+        /** Text in photos as the user corrected it; what the OCR read is read again by indexing. */
+        const val CORRECTIONS = "engine_revision = '${RoomTextIndexStore.CORRECTED}'"
+
         /** Files the exported records point at. */
         const val USED_ASSETS = """
             SELECT asset_id FROM media_tags UNION SELECT asset_id FROM media_ratings UNION SELECT asset_id FROM album_items
@@ -84,6 +87,7 @@ class RoomBackupStore(private val db: IrohacoDatabase) : BackupStore {
             UNION SELECT r.asset_id FROM annotation_subjects sub JOIN video_segments g ON g.segment_id = sub.segment_id
               JOIN media_revisions r ON r.revision_id = g.revision_id
             UNION SELECT asset_id FROM location_evidence UNION SELECT supporting_asset_id FROM location_evidence_support
+            UNION SELECT asset_id FROM ocr_observations WHERE $CORRECTIONS
             UNION SELECT asset_id FROM metadata_override_sets UNION SELECT asset_id FROM asset_privacy_rules"""
 
         /** Memos with something the user wrote; text an AI wrote is made again rather than restored. */
@@ -112,6 +116,7 @@ class RoomBackupStore(private val db: IrohacoDatabase) : BackupStore {
             "semantic_annotation_revisions" to
                 """SELECT annotation_id || '|' || revision_no AS key, annotation_id, revision_no, author, text, modified_at
                 FROM semantic_annotation_revisions WHERE author = 'USER'""",
+            "ocr_corrections" to "SELECT asset_id AS key, asset_id, text FROM ocr_observations WHERE $CORRECTIONS",
             "location_evidence" to "SELECT evidence_id AS key, * FROM location_evidence",
             "location_evidence_support" to "SELECT evidence_id || '|' || supporting_asset_id AS key, * FROM location_evidence_support",
             "metadata_override_sets" to "SELECT override_id AS key, * FROM metadata_override_sets",

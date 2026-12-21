@@ -431,7 +431,7 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
 
     private val mediaIndexStore by lazy { RoomMediaIndexStore(database) }
 
-    private val textIndexStore by lazy { RoomTextIndexStore(database) }
+    val textIndexStore by lazy { RoomTextIndexStore(database) }
 
     /** Finds files by the text OCR read in them (M2-07); the search screen (M2-09) shows the matches. */
     val searchText by lazy { SearchText(textIndexStore) }

@@ -71,6 +71,28 @@ class RoomTextIndexStoreTest {
     }
 
     @Test
+    fun `a correction is shown and searched instead of what was read, and reading again keeps it`() = runTest {
+        setUp()
+        store.recordOcr("asset:a", "r1", "函館山ローブウェイ", "e")
+        store.correct("a", "函館山ロープウェイ")
+        store.recordOcr("asset:a", "r2", "函館山ローブウェイ 2", "e")
+        assertEquals("函館山ロープウェイ" to true, store.textIn("a") to store.isCorrected("a"))
+        assertEquals(listOf("函館山ロープウェイ"), store.search("函館", 10).map { it.text })
+        assertEquals(emptyList(), store.search("ローブ", 10))
+        store.correct("a", "")
+        assertEquals(null, store.textIn("a"))
+        assertEquals(emptyList(), store.search("函館", 10))
+        store.correct("a", null)
+        assertEquals("函館山ローブウェイ 2" to false, store.textIn("a") to store.isCorrected("a"))
+        assertEquals(listOf("a"), store.search("ローブ", 10).map { it.assetId })
+        // Undone after a newer photo has no text left.
+        store.correct("a", "駅")
+        store.recordOcr("asset:a", "r3", "", "e")
+        store.correct("a", null)
+        assertEquals(null, store.textIn("a"))
+    }
+
+    @Test
     fun `text of a file that is not available is not shown`() = runTest {
         setUp()
         store.recordOcr("asset:a", "r1", "秘密のメモ", "e")

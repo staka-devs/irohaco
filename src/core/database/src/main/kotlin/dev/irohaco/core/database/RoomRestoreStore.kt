@@ -95,7 +95,7 @@ class RoomRestoreStore(private val db: IrohacoDatabase) : RestoreStore {
         private var skipped = 0
         private val columns = mutableMapOf<String, Set<String>>()
 
-        fun run(): RestoreResult {
+        suspend fun run(): RestoreResult {
             val tags = parentsFirst("tags", "tag_id", "parent_tag_id") { row, parent ->
                 val name = row.values["name"]
                 one("SELECT tag_id FROM tags WHERE name = ? AND parent_tag_id IS ?", name, parent)
@@ -111,6 +111,7 @@ class RoomRestoreStore(private val db: IrohacoDatabase) : RestoreStore {
                 values + mapOf("album_id" to album, "asset_id" to asset(values["asset_id"]))
             }
             restoreMemos()
+            restoreCorrections()
             each("location_evidence") { it + ("asset_id" to asset(it["asset_id"])) }
             each("location_evidence_support") { values ->
                 values + mapOf(
@@ -144,6 +145,20 @@ class RoomRestoreStore(private val db: IrohacoDatabase) : RestoreStore {
                     ?.let { it + ("subject_id" to subjects[it["subject_id"]]) }
             }
             each("semantic_annotation_revisions") { values -> values.takeIf { it["annotation_id"] in memos } }
+        }
+
+        /** Corrected text of matched photos, into the search index too; one made on this device stays. */
+        private suspend fun restoreCorrections() {
+            val texts = RoomTextIndexStore(db)
+            for (row in tables["ocr_corrections"].orEmpty()) {
+                val local = asset(row.values["asset_id"])
+                if (local == null || texts.isCorrected(local)) {
+                    skipped++
+                } else {
+                    texts.correct(local, row.values["text"] as String)
+                    added.merge("ocr_corrections", 1, Int::plus)
+                }
+            }
         }
 
         /** Saved searches go under this device's search profile; without one yet they are left out. */

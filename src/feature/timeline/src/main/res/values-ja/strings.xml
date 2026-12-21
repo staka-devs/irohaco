@@ -292,6 +292,11 @@
     <string name="search_unranked_short">%1$s –</string>
     <string name="search_similarity">類似度 %1$s</string>
     <string name="search_by_memo">メモ</string>
+    <string name="photo_text">写っている文字</string>
+    <string name="photo_text_all">すべて表示</string>
+    <string name="photo_text_edit">文字を修正</string>
+    <string name="photo_text_corrected">修正済み。検索にもこの文字を使います。</string>
+    <string name="photo_text_revert">読み取った文字に戻す</string>
     <string name="memo_title">検索用メモ</string>
     <string name="memo_add">メモを追加</string>
     <string name="memo_actions">メモの操作</string>
