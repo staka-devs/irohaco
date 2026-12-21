@@ -45,7 +45,8 @@ enum class TopLevelDestination(@StringRes val label: Int, @DrawableRes val icon:
 @Composable
 fun IrohacoApp(
     initialDestination: TopLevelDestination = TopLevelDestination.PHOTOS,
-    destinationContent: @Composable (TopLevelDestination) -> Unit = { DestinationPlaceholder(it) },
+    /** A tab's content, and a way for it to move to another tab, such as from a search to the AI tab. */
+    destinationContent: @Composable (TopLevelDestination, go: (TopLevelDestination) -> Unit) -> Unit = { destination, _ -> DestinationPlaceholder(destination) },
 ) {
     var current by rememberSaveable { mutableStateOf(initialDestination) }
     val tabStates = rememberSaveableStateHolder()
@@ -68,7 +69,7 @@ fun IrohacoApp(
             }
         },
     ) {
-        tabStates.SaveableStateProvider(current.name) { destinationContent(current) }
+        tabStates.SaveableStateProvider(current.name) { destinationContent(current) { current = it } }
     }
 }
 

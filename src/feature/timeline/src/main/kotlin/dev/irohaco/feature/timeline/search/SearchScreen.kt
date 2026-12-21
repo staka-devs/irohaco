@@ -14,6 +14,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.rememberScrollState
@@ -44,7 +45,9 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -77,8 +80,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import coil3.request.ImageRequest
 import coil3.video.videoFrameMillis
-import dev.irohaco.core.application.AskLibrary
-import dev.irohaco.core.application.AskResult
 import dev.irohaco.core.application.Evidence
 import dev.irohaco.core.application.ManageCollections
 import dev.irohaco.core.application.SearchFilters
@@ -156,13 +157,6 @@ data class SearchUi(
     val inferredPlaces: Boolean = true,
     val searching: Boolean = false,
     val results: SearchResults? = null,
-    /** An answer from the results is being made (RAG-001); [answer] is what came of it, null before asking. */
-    val asking: Boolean = false,
-    val answer: AskResult? = null,
-    /** The answer so far while the model writes it. */
-    val partial: String = "",
-    /** What the model thought so far, before the answer. */
-    val thought: String = "",
     /** The answering model is reading the sentence, to set the conditions after the rules' quick reading. */
     val reading: Boolean = false,
 )
@@ -172,8 +166,6 @@ class SearchViewModel(
     collections: ManageCollections? = null,
     /** Opened from a photo's "find similar": the results are the photos like it, and there is no query. */
     private val similarTo: String? = null,
-    /** Answers the query from the results with a local model (RAG-001); null hides the button. */
-    private val askLibrary: AskLibrary? = null,
     /** Opened from a chat: searched at once with the conditions the chat read, which can then be changed. */
     initial: ReadQuery? = null,
     /** This device and the connected accounts, shared with the Photos tab's side sheet (ADR-0035). */
@@ -181,7 +173,8 @@ class SearchViewModel(
     /** Reads the bar's sentence with the answering model too; null leaves it to the rules. */
     private val chat: ChatWithLibrary? = null,
 ) : ViewModel() {
-    val canAsk = askLibrary != null && similarTo == null
+    /** The results can be asked about in the AI tab; a similar-photos page has no sentence to start from. */
+    val canAsk = chat != null && similarTo == null
 
     val spaces: StateFlow<List<SpaceChoice>> = search.spaces().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -192,20 +185,14 @@ class SearchViewModel(
     val ui: StateFlow<SearchUi> = _ui.asStateFlow()
 
     private var running: Job? = null
-    private var asking: Job? = null
     private var reading: Job? = null
 
-    /** Answers the query from the results shown now; a new search drops the answer. */
-    fun ask() {
+    /** The results shown now with the conditions they were searched with, for the AI tab to start from (RAG-001). */
+    fun found(): ChatWithLibrary.Found? {
         val ui = _ui.value
-        val hits = ui.results?.hits ?: return
-        val library = askLibrary ?: return
-        asking?.cancel()
-        _ui.update { it.copy(asking = true, answer = null, partial = "", thought = "") }
-        asking = viewModelScope.launch {
-            val answer = library.ask(ui.query, hits) { so -> _ui.update { it.copy(partial = so.text, thought = so.thought) } }
-            _ui.update { it.copy(asking = false, answer = answer, partial = "", thought = "") }
-        }
+        val hits = ui.results?.hits ?: return null
+        val read = ReadQuery(ui.rest, ui.filters.fromMs, ui.filters.untilMs, ui.kind, hasWords = ui.rest.isNotBlank(), place = ui.filters.place)
+        return ChatWithLibrary.Found(read, hits)
     }
 
     init {
@@ -250,7 +237,7 @@ class SearchViewModel(
     /**
      * The dates and the kind the query names become the conditions, which the user can still change (#203). The rules
      * read them at once; then the answering model reads the sentence, and its dates, kind, place and words replace
-     * the rules' when they differ. A sentence the model takes as a question is answered from the results.
+     * the rules' when they differ. Answers are left to the AI tab, where the results can be asked about.
      */
     fun search(query: String) {
         val read = QueryReader.read(query, ZonedDateTime.now())
@@ -275,10 +262,6 @@ class SearchViewModel(
             val now = _ui.value
             val next = now.copy(rest = read.rest, kind = read.kind, filters = now.filters.copy(fromMs = read.fromMs, untilMs = read.untilMs, place = read.place, area = null))
             if (next != now) change { next }
-            if (!model.show) {
-                running?.join()
-                ask()
-            }
         }
     }
 
@@ -315,8 +298,7 @@ class SearchViewModel(
     }
 
     private fun change(edit: (SearchUi) -> SearchUi) {
-        asking?.cancel()
-        _ui.update { edit(it).copy(asking = false, answer = null, partial = "", thought = "") }
+        _ui.update(edit)
         val ui = _ui.value
         running?.cancel()
         if (ui.query.isEmpty() && similarTo == null) {
@@ -331,8 +313,6 @@ class SearchViewModel(
                 search(ui.rest.ifEmpty { ui.query }, ui.spaceId, ui.byMeaning, ui.byText, ui.kind, ui.compare, ui.byMemo, ui.filters, ui.inferredPlaces)
             }
             _ui.update { it.copy(searching = false, results = results) }
-            // Loading a model takes half a minute; start while the user looks at the results.
-            if (canAsk && results.hits.isNotEmpty()) askLibrary?.warmUp()
         }
     }
 }
@@ -353,6 +333,8 @@ fun SearchScreen(
     onClose: (() -> Unit)? = null,
     /** Set when opened from a chat's question: the bar keeps its search and gets a way back to the chat. */
     onBackToChat: (() -> Unit)? = null,
+    /** Carries the sentence and its results to the AI tab, to ask about them there; null hides the button. */
+    onAskAbout: ((query: String, found: ChatWithLibrary.Found) -> Unit)? = null,
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val spaces by viewModel.spaces.collectAsStateWithLifecycle()
@@ -383,7 +365,7 @@ fun SearchScreen(
         onSpace = viewModel::pickSpace,
         onOpen = { hit -> hit.timestampMs?.let { onPlayAt(hit.item.assetId, it) } ?: onOpenMedia(hit.item.assetId) },
         onOpenSettings = onOpenSettings,
-        onAsk = if (viewModel.canAsk) viewModel::ask else null,
+        onAsk = onAskAbout?.takeIf { viewModel.canAsk }?.let { ask -> { viewModel.found()?.let { ask(ui.query, it) } } },
         onClose = onClose,
     )
 }
@@ -552,7 +534,13 @@ private fun SearchPage(
             }
             if (ui.searching) item(span = { GridItemSpan(maxLineSpan) }) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             if (onAsk != null && !ui.searching && ui.results?.hits.orEmpty().isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) { AnswerCard(ui.asking, ui.answer, onAsk, onOpen, onOpenSettings, ui.partial, thought = ui.thought) }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    OutlinedButton(onClick = onAsk) {
+                        Icon(painterResource(IrohacoIcons.SmartToy), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                        Text(stringResource(R.string.search_ask_about))
+                    }
+                }
             }
             val hits = ui.results?.hits.orEmpty()
             val compared = ui.results?.searched.orEmpty().takeIf { it.size > 1 }?.map { it.space.spaceId }

@@ -100,6 +100,13 @@ class AskViewModel(
         _conversation.value = null
     }
 
+    /** Starts a conversation from a search's results, as if they were asked for here, so the next question is about them. */
+    fun askAbout(query: String, found: ChatWithLibrary.Found) {
+        newConversation()
+        _turns.value = listOf(AskTurn(query, found = found, answering = false))
+        viewModelScope.launch { keep(_turns.value.last()) }
+    }
+
     fun open(id: String) {
         val history = history ?: return
         asking?.cancel()
