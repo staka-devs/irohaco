@@ -12,9 +12,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -68,18 +67,21 @@ internal fun TagFilterChips(tags: List<Tag>, chosen: Set<String>, onChange: (Set
     if (picking) {
         TagChooseDialog(stringResource(R.string.tags_filter), tags, chosen, onDone = { picking = false; onChange(it) }) { picking = false }
     }
-    tags.filter { it.tagId in chosen }.forEach { tag ->
-        InputChip(
-            selected = true,
-            onClick = { onChange(chosen - tag.tagId) },
-            label = { Text(tag.name) },
-            trailingIcon = { Icon(painterResource(IrohacoIcons.Close), stringResource(R.string.details_remove_tag, tag.name)) },
-        )
-    }
-    AssistChip(
+    // One chip like the other filters, however many tags are chosen; the dialog adds and removes them.
+    val names = tags.filter { it.tagId in chosen }.map { it.name }
+    FilterChip(
+        selected = names.isNotEmpty(),
         onClick = { picking = true },
-        label = { Text(stringResource(R.string.search_tag)) },
-        leadingIcon = { Icon(painterResource(IrohacoIcons.Add), contentDescription = null) },
+        label = {
+            Text(
+                when (names.size) {
+                    0 -> stringResource(R.string.search_tag)
+                    1 -> names.single()
+                    else -> stringResource(R.string.search_tags_more, names.first(), names.size - 1)
+                },
+            )
+        },
+        trailingIcon = { Icon(painterResource(IrohacoIcons.ExpandMore), null) },
     )
 }
 

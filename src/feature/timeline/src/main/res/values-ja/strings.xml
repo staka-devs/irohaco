@@ -86,6 +86,7 @@
     <string name="timeline_sort_title">並べ替え</string>
     <string name="timeline_filter">絞り込み</string>
     <string name="timeline_filter_clear">解除</string>
+    <string name="filter_clear_count">%d件を解除</string>
     <string name="timeline_filter_edit">変更</string>
     <string name="timeline_filter_off">%1$sの絞り込みを外す</string>
     <string name="timeline_filter_rating">評価</string>
@@ -328,6 +329,7 @@
     <string name="search_dates">日付</string>
     <string name="search_dates_apply">適用</string>
     <string name="search_tag">タグ</string>
+    <string name="search_tags_more">%1$s ほか%2$d件</string>
     <string name="search_similar_title">似た写真</string>
     <string name="viewer_find_similar">似た写真を探す</string>
     <string name="memo_at_scene">再生中のシーンに付ける</string>
