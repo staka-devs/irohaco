@@ -80,6 +80,7 @@ import dev.irohaco.core.designsystem.tokens.IrohacoSpacing
 import dev.irohaco.core.domain.MediaKind
 import dev.irohaco.feature.timeline.R
 import dev.irohaco.feature.timeline.search.AnswerCard
+import dev.irohaco.feature.timeline.search.boldMarked
 import dev.irohaco.feature.timeline.search.FoundCard
 
 /**
@@ -316,7 +317,7 @@ private fun LoadingPanel() {
 private fun Took(turn: AskTurn) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    val text = (turn.answer as? AskResult.Answered)?.text
+    val text = (turn.answer as? AskResult.Answered)?.let { boldMarked(it.text).text }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             stringResource(R.string.ask_took, "%.1f".format((turn.tookMs ?: 0) / 1000.0)),

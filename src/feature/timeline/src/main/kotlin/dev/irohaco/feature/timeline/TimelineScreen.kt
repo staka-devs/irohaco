@@ -211,6 +211,7 @@ fun TimelineScreen(
     val locationPin by viewModel.locationPin.collectAsStateWithLifecycle()
     val chosenColumns by viewModel.columns.collectAsStateWithLifecycle()
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
+    val reordering by viewModel.reordering.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { viewModel.refreshAccess() }
     LifecycleResumeEffect(Unit) {
@@ -391,6 +392,7 @@ fun TimelineScreen(
         tags = tags,
         accounts = accounts,
         onSource = viewModel::setPlace,
+        reordering = reordering,
         onQueryChange = viewModel::setQuery,
         scrollToTop = viewModel.scrollToTop,
         grouping = grouping,
@@ -499,9 +501,16 @@ internal fun TimelineContent(
     /** The connected accounts the side sheet lists under this device (ADR-0035). */
     accounts: List<CloudAccount> = emptyList(),
     onSource: (String) -> Unit = {},
+    /** The new order or filter is being read, with the old one still shown. */
+    reordering: Boolean = false,
 ) {
     var sorting by rememberSaveable { mutableStateOf(false) }
-    if (sorting) SortSheet(query, onQueryChange, onDismiss = { sorting = false }, grouping = grouping, onGrouping = onGrouping, tags = tags)
+    val locating = remember { Locating() }
+    val change = { next: TimelineQuery ->
+        locating.cancel()
+        onQueryChange(next)
+    }
+    if (sorting) SortSheet(query, change, onDismiss = { sorting = false }, grouping = grouping, onGrouping = onGrouping, tags = tags, locating = locating, reordering = reordering)
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val drawerScope = rememberCoroutineScope()
     BackHandler(enabled = drawer.isOpen) { drawerScope.launch { drawer.close() } }
@@ -601,34 +610,37 @@ internal fun TimelineContent(
                             PartialAccessBar(onRequestAccess)
                         }
                         // Kept while selecting too: hiding it would move the grid under the finger mid-drag.
-                        FilterRow(query, tags, onQueryChange, placeCounts = placeCounts)
-                        TimelineGrid(
-                            cells = cells,
-                            columns = columns,
-                            bottomPadding = padding.calculateBottomPadding(),
-                            columnsBy = { (columns + it).coerceIn(range) },
-                            onColumns = onColumns,
-                            onOpenMedia = onOpenMedia,
-                            selection = selection,
-                            onToggle = onToggle,
-                            onSelectRange = onSelectRange,
-                            onShare = onShare,
-                            onTrash = onTrash,
-                            onMove = onMove,
-                            onCopy = onCopy,
-                            onRename = onRename,
-                            onPlace = onPlace,
-                            onFavorite = onFavorite,
-                            onTag = onTag,
-                            onAlbum = onAlbum,
-                            scrollToTop = scrollToTop,
-                            grouping = grouping,
-                            locationPin = locationPin,
-                            selectedGroups = selectedGroups,
-                            onToggleGroup = onToggleGroup,
-                            labelAt = labelAt,
-                            layout = layout,
-                        )
+                        FilterRow(query, tags, change, placeCounts = placeCounts)
+                        Box {
+                            TimelineGrid(
+                                cells = cells,
+                                columns = columns,
+                                bottomPadding = padding.calculateBottomPadding(),
+                                columnsBy = { (columns + it).coerceIn(range) },
+                                onColumns = onColumns,
+                                onOpenMedia = onOpenMedia,
+                                selection = selection,
+                                onToggle = onToggle,
+                                onSelectRange = onSelectRange,
+                                onShare = onShare,
+                                onTrash = onTrash,
+                                onMove = onMove,
+                                onCopy = onCopy,
+                                onRename = onRename,
+                                onPlace = onPlace,
+                                onFavorite = onFavorite,
+                                onTag = onTag,
+                                onAlbum = onAlbum,
+                                scrollToTop = scrollToTop,
+                                grouping = grouping,
+                                locationPin = locationPin,
+                                selectedGroups = selectedGroups,
+                                onToggleGroup = onToggleGroup,
+                                labelAt = labelAt,
+                                layout = layout,
+                            )
+                            BusyBar(locating.busy || reordering, Modifier.align(Alignment.TopCenter))
+                        }
                     }
                 }
             }
@@ -1594,8 +1606,8 @@ private fun LoadingGrid(style: GridCellStyle, columns: Int, reducedMotion: Boole
     }
 }
 
-private const val LOADING_SWEEP_MS = 1400
-private const val LOADING_REST_MS = 400
+private const val LOADING_SWEEP_MS = 2800
+private const val LOADING_REST_MS = 800
 private const val LOADING_SLANT = 0.35f
 
 @IrohacoPreviews

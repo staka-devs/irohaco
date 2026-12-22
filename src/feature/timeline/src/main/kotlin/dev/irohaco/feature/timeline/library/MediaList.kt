@@ -19,11 +19,11 @@ sealed interface MediaList {
 
     data object Favorites : MediaList
 
-    /** A group on the map: the items whose file, or with [inferred] a guess, puts them in [bounds] (GAL-017). */
-    data class Area(val bounds: GeoBounds, val inferred: Boolean = false) : MediaList
+    /** A group on the map: the items whose file, or with [inferred] a guess, puts them in [bounds] in the [dates] the map shows (GAL-017). */
+    data class Area(val bounds: GeoBounds, val inferred: Boolean = false, val dates: Pair<Long, Long>? = null) : MediaList
 
-    /** A city or a prefecture on the map: the items whose place name, or with [inferred] a guessed one, is [name] (GAL-017). */
-    data class Place(val name: String, val inferred: Boolean = false) : MediaList
+    /** A city or a prefecture on the map: the items whose place name, or with [inferred] a guessed one, is [name], in the [dates] the map shows (GAL-017). */
+    data class Place(val name: String, val inferred: Boolean = false, val dates: Pair<Long, Long>? = null) : MediaList
 
     fun query(timeline: TimelineQuery): TimelineQuery {
         val base = timeline.copy(excludedFolders = emptySet(), hiddenSources = if (this is Folder) emptySet() else timeline.hiddenSources)
@@ -32,8 +32,11 @@ sealed interface MediaList {
             is Album -> base.copy(albumId = albumId)
             is Tag -> base.copy(tagIds = setOf(tagId))
             Favorites -> base.copy(favoritesOnly = true)
-            is Area -> timeline.copy(area = bounds, placesIncludeInferred = inferred)
-            is Place -> timeline.copy(place = name, placesIncludeInferred = inferred)
+            is Area -> timeline.taken(dates).copy(area = bounds, placesIncludeInferred = inferred)
+            is Place -> timeline.taken(dates).copy(place = name, placesIncludeInferred = inferred)
         }
     }
+
+    /** The map's days in place of the timeline's own, so the list holds what the map counted. */
+    private fun TimelineQuery.taken(dates: Pair<Long, Long>?) = copy(takenFromMs = dates?.first, takenUntilMs = dates?.second, onThisDay = null)
 }

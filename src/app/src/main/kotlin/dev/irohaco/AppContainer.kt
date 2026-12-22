@@ -136,6 +136,7 @@ import dev.irohaco.infrastructure.preferences.DataStoreAppearanceSettings
 import dev.irohaco.infrastructure.preferences.DataStoreIndexSettings
 import dev.irohaco.infrastructure.preferences.DataStoreLibrarySettings
 import dev.irohaco.infrastructure.preferences.DataStoreMapSettings
+import dev.irohaco.infrastructure.preferences.DataStoreSearchSettings
 import dev.irohaco.infrastructure.preferences.DataStoreSharingSettings
 import dev.irohaco.infrastructure.preferences.DataStoreTimelineSettings
 import kotlinx.coroutines.CancellationException
@@ -314,6 +315,8 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
     val browseTrash by lazy { BrowseTrash(AndroidTrashReader(appContext), RoomMediaPurge(database)) }
 
     val mapSettings by lazy { DataStoreMapSettings(settingsStore) }
+
+    val searchSettings by lazy { DataStoreSearchSettings(settingsStore) }
 
     private val locationStore by lazy { RoomLocationStore(database) }
 

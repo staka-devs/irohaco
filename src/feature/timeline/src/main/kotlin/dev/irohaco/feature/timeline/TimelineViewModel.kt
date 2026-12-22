@@ -119,12 +119,22 @@ class TimelineViewModel(
 
     val cells: Flow<PagingData<TimelineCell>> =
         Pager(PagingConfig(pageSize = PAGE_SIZE, enablePlaceholders = true, jumpThreshold = PAGE_SIZE * 4)) {
-            TimelineCellPagingSource(getPage, zone, _grouping.value, { kept = it; _layout.value = it }, layout = kept).also { source = it }
+            val asked = getPage.query.value
+            TimelineCellPagingSource(
+                getPage, zone, _grouping.value,
+                { kept = it; _layout.value = it; if (asked == getPage.query.value) _reordering.value = false },
+                asked, layout = kept,
+            ).also { source = it }
         }.flow
             .cachedIn(viewModelScope)
 
     /** The order and filter, shared with the viewer (GAL-006). */
     val query: StateFlow<TimelineQuery> = getPage.query.asStateFlow()
+
+    private val _reordering = MutableStateFlow(false)
+
+    /** From a new order or filter until it is read: a large library takes a while, with the old order still on screen. */
+    val reordering: StateFlow<Boolean> = _reordering.asStateFlow()
 
     private val _scrollToTop = Channel<Unit>(Channel.CONFLATED)
 
@@ -133,6 +143,7 @@ class TimelineViewModel(
 
     fun setQuery(query: TimelineQuery) {
         if (query == getPage.query.value) return
+        _reordering.value = true
         getPage.query.value = query
         reload()
         _scrollToTop.trySend(Unit)

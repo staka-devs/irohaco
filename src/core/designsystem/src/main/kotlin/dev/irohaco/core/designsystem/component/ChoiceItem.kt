@@ -5,7 +5,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -37,10 +36,10 @@ fun ChoiceItem(
     )
 }
 
-/** The highlight and the selection of [ChoiceItem]. */
+/** The highlight and the selection of [ChoiceItem]; corners of one size, as a full circle cuts into tall items' text. */
 @Composable
 fun Modifier.choice(selected: Boolean, enabled: Boolean = true, onClick: () -> Unit): Modifier =
-    padding(horizontal = IrohacoSpacing.s).clip(CircleShape).choiceHighlight(selected)
+    padding(horizontal = IrohacoSpacing.s).clip(MaterialTheme.shapes.extraLarge).choiceHighlight(selected)
         .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
 
 /** The highlight of [ChoiceItem] alone, square and full width, for menu items that take the tap themselves. */

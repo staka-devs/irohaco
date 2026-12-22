@@ -29,7 +29,7 @@ class RouteTest {
 
     @Test
     fun `album, tag and favorites routes round-trip`() {
-        listOf(MediaList.Album("al-1"), MediaList.Tag("t-1"), MediaList.Favorites, MediaList.Place("三好市, 徳島県", inferred = true), MediaList.Place("徳島県"), MediaList.Area(GeoBounds(34.0, 134.5, 34.1, 134.6), inferred = true), MediaList.Area(GeoBounds(-1.5, -2.0, 1.5, 2.0))).forEach { list ->
+        listOf(MediaList.Album("al-1"), MediaList.Tag("t-1"), MediaList.Favorites, MediaList.Place("三好市, 徳島県", inferred = true), MediaList.Place("徳島県"), MediaList.Place("徳島県", dates = 1L to 2L), MediaList.Area(GeoBounds(34.0, 134.5, 34.1, 134.6), dates = 1L to 2L), MediaList.Area(GeoBounds(34.0, 134.5, 34.1, 134.6), inferred = true), MediaList.Area(GeoBounds(-1.5, -2.0, 1.5, 2.0))).forEach { list ->
             assertTrue(Route.isList(Route.list(list)))
             assertEquals(list, Route.parseList(Route.list(list)))
             assertEquals(Route.Viewer("a-1", null, list), Route.parseViewer(Route.viewer("a-1", list)))
