@@ -177,7 +177,7 @@ class RoomAnnotationStore(private val db: IrohacoDatabase) : AnnotationStore {
     private val sql get() = db.openHelper.writableDatabase
 
     /** The index holds the current text of a searchable memo, and nothing of one left out of search. */
-    private fun refreshFts(annotationId: String) {
+    internal fun refreshFts(annotationId: String) {
         sql.execSQL("DELETE FROM annotation_fts WHERE docid = (SELECT rowid FROM semantic_annotations WHERE annotation_id = ?)", arrayOf(annotationId))
         sql.query("SELECT n.rowid, r.text FROM semantic_annotations n $CURRENT WHERE n.annotation_id = ? AND n.searchable = 1", arrayOf(annotationId)).use { c ->
             if (c.moveToFirst()) sql.execSQL("INSERT INTO annotation_fts(docid, terms) VALUES (?, ?)", arrayOf<Any>(c.getLong(0), TextGrams.terms(c.getString(1))))

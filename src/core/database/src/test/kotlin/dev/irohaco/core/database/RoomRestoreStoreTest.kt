@@ -104,6 +104,7 @@ class RoomRestoreStoreTest {
         assertEquals(listOf("new-pier|t-local"), query("SELECT asset_id || '|' || tag_id FROM media_tags") { it.getString(0) })
         assertEquals(listOf(2), query("SELECT rating FROM media_ratings") { it.getInt(0) })
         assertEquals(listOf("asset:new-pier|祖母の家"), query("SELECT n.subject_id || '|' || r.text FROM semantic_annotations n JOIN semantic_annotation_revisions r USING (annotation_id)") { it.getString(0) })
+        assertEquals(listOf("祖母の家"), RoomTextIndexStore(db).search("祖母", 10).map { it.text })
         assertEquals(mapOf("media_tags" to 1, "annotation_subjects" to 1, "semantic_annotations" to 1, "semantic_annotation_revisions" to 1), result.added)
         assertTrue(result.skipped >= 2) // the missing file's tag and the rating already here
         assertEquals(listOf("COMMITTED"), query("SELECT restore_state FROM restore_sessions") { it.getString(0) })
