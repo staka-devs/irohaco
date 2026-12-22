@@ -231,7 +231,7 @@ class MainActivity : ComponentActivity() {
         IrohacoApp { destination, go ->
             when (destination) {
                 TopLevelDestination.PHOTOS -> if (searching) SearchScreen(
-                    viewModel { SearchViewModel(container.searchMedia, container.manageCollections, sources = container.shownSources, chat = ChatWithLibrary(container.searchMedia, container.askLibrary)) },
+                    viewModel { SearchViewModel(container.searchMedia, container.manageCollections, sources = container.shownSources, chat = ChatWithLibrary(container.searchMedia, container.askLibrary), settings = container.searchSettings) },
                     onOpenMedia = { onOpenMedia(it, null) },
                     onPlayAt = onPlayAt,
                     onOpenSettings = onOpenSettings,
@@ -390,7 +390,7 @@ class MainActivity : ComponentActivity() {
             )
             Route.isPhotosFor(route) -> SearchScreen(
                 viewModel(key = route) {
-                    SearchViewModel(container.searchMedia, container.manageCollections, initial = Route.parsePhotosFor(route), sources = container.shownSources)
+                    SearchViewModel(container.searchMedia, container.manageCollections, initial = Route.parsePhotosFor(route), sources = container.shownSources, settings = container.searchSettings)
                 },
                 onOpenMedia = { open(Route.viewer(it)) },
                 onPlayAt = { assetId, ms -> open(Route.playVideoAt(assetId, ms)) },
@@ -545,7 +545,7 @@ object Route {
 
     /** The days a map or the photos with no place opened on. */
     fun parseDates(route: String): Pair<Long, Long>? =
-        route.split(SEP).drop(1).mapNotNull { it.toLongOrNull() }.takeIf { it.size == 2 }?.let { (from, until) -> from to until }
+        datesIn(route.split(SEP).drop(1))
 
     fun isLocationHistory(route: String) = route.substringBefore(SEP) == LOCATION_HISTORY
 
@@ -562,22 +562,27 @@ object Route {
         is MediaList.Album -> "a$SEP${list.albumId}"
         is MediaList.Tag -> "t$SEP${list.tagId}"
         MediaList.Favorites -> "v"
-        is MediaList.Area -> listOf("g", list.bounds.south, list.bounds.west, list.bounds.north, list.bounds.east, if (list.inferred) 1 else 0).joinToString("$SEP")
-        is MediaList.Place -> "p$SEP${if (list.inferred) 1 else 0}$SEP${list.name}"
+        is MediaList.Area -> listOf("g", list.bounds.south, list.bounds.west, list.bounds.north, list.bounds.east, if (list.inferred) 1 else 0).joinToString("$SEP") + encode(list.dates)
+        is MediaList.Place -> "p$SEP${if (list.inferred) 1 else 0}$SEP${list.name}" + encode(list.dates)
     }
+
+    private fun encode(dates: Pair<Long, Long>?) = dates?.let { (from, until) -> "$SEP$from$SEP$until" }.orEmpty()
+
+    private fun datesIn(parts: List<String>): Pair<Long, Long>? =
+        parts.mapNotNull { it.toLongOrNull() }.takeIf { it.size == 2 }?.let { (from, until) -> from to until }
 
     private fun decode(value: String): MediaList {
         if (value.startsWith("g$SEP")) {
             val parts = value.split(SEP).drop(1)
             val (south, west, north, east) = parts.take(4).map { it.toDouble() }
-            return MediaList.Area(GeoBounds(south, west, north, east), inferred = parts.getOrNull(4) == "1")
+            return MediaList.Area(GeoBounds(south, west, north, east), inferred = parts.getOrNull(4) == "1", dates = datesIn(parts.drop(5)))
         }
         val parts = value.split(SEP, limit = 3)
         return when (parts[0]) {
             "f" -> MediaList.Folder(FolderRef(parts[1], parts.getOrElse(2) { "" }))
             "a" -> MediaList.Album(parts[1])
             "t" -> MediaList.Tag(parts[1])
-            "p" -> MediaList.Place(parts[2], inferred = parts[1] == "1")
+            "p" -> parts[2].split(SEP).let { MediaList.Place(it[0], inferred = parts[1] == "1", dates = datesIn(it.drop(1))) }
             else -> MediaList.Favorites
         }
     }

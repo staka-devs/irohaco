@@ -101,6 +101,9 @@
     <string name="timeline_sort_name">ファイル名</string>
     <string name="timeline_sort_size">サイズ</string>
     <string name="timeline_sort_rating">評価</string>
+    <string name="timeline_sorting">並べ替えています</string>
+    <string name="timeline_sort_locating">現在地を調べています…</string>
+    <string name="timeline_sort_no_location">現在地が分かりませんでした。端末の位置情報と、アプリへの許可を確認してください</string>
     <string name="timeline_sort_distance_hint">現在地からの直線距離。場所のない写真は最後に並びます</string>
     <string name="timeline_sort_nearest">近い順</string>
     <string name="timeline_sort_farthest">遠い順</string>

@@ -28,7 +28,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import coil3.request.ImageRequest
 import coil3.video.videoFrameMillis
@@ -91,7 +96,7 @@ internal fun AnswerCard(
                         // The latest lines only, so the card does not grow with every thought.
                         if (thought.isNotEmpty()) Thought(thought.takeLast(THOUGHT_SHOWN), maxLines = 6)
                     } else {
-                        Text(partial, style = MaterialTheme.typography.bodyLarge)
+                        Text(boldMarked(partial), style = MaterialTheme.typography.bodyLarge)
                     }
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
@@ -135,7 +140,7 @@ internal fun AnswerCard(
                         }
                         if (open) Thought(answer.thought)
                     }
-                    Text(answer.text, style = MaterialTheme.typography.bodyLarge)
+                    Text(boldMarked(answer.text), style = MaterialTheme.typography.bodyLarge)
                     if (answer.citations.isNotEmpty()) {
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(IrohacoSpacing.s)) {
                             answer.citations.forEach { CitationCell(it, onOpen) }
@@ -224,6 +229,19 @@ private fun Steps(steps: List<ToolStep>) {
         }
     }
 }
+
+/** Models write **bold** as Markdown; it is shown bold, without its marks. */
+internal fun boldMarked(text: String): AnnotatedString = buildAnnotatedString {
+    var at = 0
+    BOLD.findAll(text).forEach { mark ->
+        append(text, at, mark.range.first)
+        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(mark.groupValues[1]) }
+        at = mark.range.last + 1
+    }
+    append(text, at, text.length)
+}
+
+private val BOLD = Regex("""\*\*(\S(?:.*?\S)?)\*\*""")
 
 /** The model's thoughts: faint and small, apart from the answer. */
 @Composable

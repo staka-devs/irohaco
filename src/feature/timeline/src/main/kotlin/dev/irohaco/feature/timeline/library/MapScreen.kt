@@ -163,7 +163,7 @@ fun MapScreen(
     val dates by viewModel.dates.collectAsStateWithLifecycle()
     val inferred by viewModel.inferred.collectAsStateWithLifecycle()
     val byPlace by viewModel.byPlace.collectAsStateWithLifecycle()
-    val shown = remember(points, dates) { dates?.let { (from, until) -> points.orEmpty().filter { it.takenMs in from..until } } ?: points.orEmpty() }
+    val shown = remember(points, dates) { dates?.let { (from, until) -> points.orEmpty().filter { it.takenMs in from until until } } ?: points.orEmpty() }
     var declined by remember { mutableStateOf(false) }
     // Once the map is agreed to, ask the OS for the GPS permission too: without it no location is read
     // at all (M1-32). Returning from the system dialog resumes the app, which re-runs IndexLocations.
@@ -186,7 +186,7 @@ fun MapScreen(
         // Shows the whole period again each time the days change.
         MapLibreClusterMap(
             shown,
-            { group -> onOpenArea(group.place?.let { MediaList.Place(it, inferred) } ?: MediaList.Area(group.bounds, inferred)) },
+            { group -> onOpenArea(group.place?.let { MediaList.Place(it, inferred, dates) } ?: MediaList.Area(group.bounds, inferred, dates)) },
             fitAgain = dates,
             byPlace = byPlace,
         )

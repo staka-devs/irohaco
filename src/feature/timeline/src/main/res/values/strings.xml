@@ -102,6 +102,9 @@
     <string name="timeline_sort_name">File name</string>
     <string name="timeline_sort_size">Size</string>
     <string name="timeline_sort_rating">Rating</string>
+    <string name="timeline_sorting">Sorting</string>
+    <string name="timeline_sort_locating">Finding where you are…</string>
+    <string name="timeline_sort_no_location">Could not find where you are. Check that location is on and allowed for this app</string>
     <string name="timeline_sort_distance_hint">Straight-line distance from where you are. Photos without a place come last</string>
     <string name="timeline_sort_nearest">Nearest first</string>
     <string name="timeline_sort_farthest">Farthest first</string>

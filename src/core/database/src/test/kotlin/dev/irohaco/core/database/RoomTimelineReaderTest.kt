@@ -146,6 +146,11 @@ class RoomTimelineReaderTest {
         assertEquals(listOf("near", "far", "guessed", "none"), order(fromTokyo))
         assertEquals(listOf("guessed", "near", "far", "none"), order(fromTokyo.copy(nearIncludesInferred = true)))
         assertEquals(listOf("far", "near", "none", "guessed"), order(fromTokyo.copy(descending = true))) // no place: last, id breaks the tie
+        // Once the labels are read, a page comes from that order, with the same files and distances.
+        val slow = reader.page(fromTokyo, 0, 10)
+        reader.labels(fromTokyo)
+        assertEquals(slow, reader.page(fromTokyo, 0, 10))
+        assertEquals(listOf(true, true, false, false), slow.map { it.distanceKm != null })
 
         // A place name or one of its parts narrows to the files there; a guessed place does not count.
         db.openHelper.writableDatabase.execSQL("UPDATE location_evidence SET place_text = '札幌市, 北海道' WHERE evidence_id = 'l1'")

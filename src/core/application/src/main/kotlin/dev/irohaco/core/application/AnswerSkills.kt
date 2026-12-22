@@ -36,6 +36,7 @@ val ANSWER_SKILLS = listOf(
     Skill(
         "counting", "the user asks how many or how often",
         "Call summarize_dates with the unit that fits, or summarize_places to count by place. Give the numbers they " +
-            "return; do not count search results yourself, as a search shows only some of the files.",
+            "return; do not count search results yourself, as a search shows only some of the files. With words, the tools " +
+            "return files that may show them: call look_at on them and tell the user how many of those do.",
     ),
 )

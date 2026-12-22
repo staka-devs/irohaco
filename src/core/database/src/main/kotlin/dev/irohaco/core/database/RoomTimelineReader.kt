@@ -58,7 +58,7 @@ class RoomTimelineReader(private val db: IrohacoDatabase) : TimelineReader, Medi
     }.distinctBy { it.assetId }
 
     override suspend fun count(query: TimelineQuery): Int =
-        db.timelineDao().count(SimpleSQLiteQuery("SELECT count(*) ${from(query)} ${where(query)}", arrayOf(*fromArgs(query), *args(query))))
+        db.timelineDao().count(SimpleSQLiteQuery("SELECT count(*) $FROM${album(query)} ${where(query)}", arrayOf(*fromArgs(query), *args(query))))
 
     // The order of the last query whose labels were read. Sorting the whole library takes most of a page's time, and
     // the grid reads the labels first, so its pages read that order's ids instead of sorting again at every jump.
@@ -81,8 +81,8 @@ class RoomTimelineReader(private val db: IrohacoDatabase) : TimelineReader, Medi
                     """SELECT a.asset_id AS assetId, a.media_kind AS mediaKind, s.content_uri AS contentUri, $TIME AS sortTimeMs, s.mime_type AS mimeType,
                               s.observed_duration_ms AS durationMs, s.display_name AS displayName, s.file_size_bytes AS sizeBytes,
                               COALESCE(r.rating, 0) AS rating, $HAS_LOCATION AS hasLocation, ${distanceColumn(query)} AS distance
-                       $FROM WHERE s.access_state = 'AVAILABLE' AND a.tombstoned_at IS NULL AND a.asset_id IN (${chunk.joinToString { "?" }})""",
-                    chunk.toTypedArray(),
+                       $FROM ${nearest(query, only = chunk.size)} WHERE s.access_state = 'AVAILABLE' AND a.tombstoned_at IS NULL AND a.asset_id IN (${chunk.joinToString { "?" }})""",
+                    (if (measured(query) != null) chunk + chunk else chunk).toTypedArray(),
                 ),
             )
         }.associateBy { it.assetId }
@@ -175,8 +175,10 @@ class RoomTimelineReader(private val db: IrohacoDatabase) : TimelineReader, Medi
         fun shownArgs(hidden: Set<String>): Array<Any> = (hidden - TimelineQuery.DEVICE).toTypedArray()
 
         /** An album joins its items for their order; the album id is the only placeholder here. */
-        fun from(query: TimelineQuery): String =
-            FROM + if (query.albumId != null) " JOIN album_items ai ON ai.asset_id = a.asset_id AND ai.album_id = ?" else ""
+        fun from(query: TimelineQuery): String = "$FROM${album(query)} ${nearest(query)}"
+
+        private fun album(query: TimelineQuery): String =
+            if (query.albumId != null) " JOIN album_items ai ON ai.asset_id = a.asset_id AND ai.album_id = ?" else ""
 
         fun fromArgs(query: TimelineQuery): Array<Any> = listOfNotNull(query.albumId).toTypedArray()
 
@@ -241,32 +243,36 @@ class RoomTimelineReader(private val db: IrohacoDatabase) : TimelineReader, Medi
                 TimelineSortKey.NAME -> "s.display_name COLLATE NOCASE"
                 TimelineSortKey.SIZE -> "s.file_size_bytes"
                 TimelineSortKey.RATING -> "COALESCE(r.rating, 0)"
-                TimelineSortKey.DISTANCE -> query.near?.let { distance(it, query.nearIncludesInferred, query.descending) } ?: TIME
+                // A file without a place sorts last either way.
+                TimelineSortKey.DISTANCE -> if (query.near != null) "COALESCE(n.d, ${if (query.descending) "-1" else "1e18"})" else TIME
             }
             val direction = if (query.descending) "DESC" else "ASC"
             return "$key $direction, a.asset_id $direction"
         }
 
-        /**
-         * The squared distance on a flat map, which orders places as the true distance does at the sizes a photo library
-         * spans; the numbers are the app's own, so they go into the SQL as text. A file without a place sorts last either way.
-         */
-        internal fun distance(near: GeoPoint, inferred: Boolean, descending: Boolean): String =
-            "COALESCE(${nearest(near, inferred)}, ${if (descending) "-1" else "1e18"})"
+        /** Where the distance order measures from; null in any other order. */
+        fun measured(query: TimelineQuery): GeoPoint? = query.near.takeIf { query.sortKey == TimelineSortKey.DISTANCE }
 
-        /** The squared flat distance, in degrees of latitude, to the nearest place the order may use; null without one. */
-        private fun nearest(near: GeoPoint, inferred: Boolean): String {
+        /**
+         * Joins as `n.d` the squared distance on a flat map, in degrees of latitude, from [TimelineQuery.near] to the nearest
+         * place the order may use; null without one. It orders places as the true distance does at the sizes a photo library
+         * spans, and the numbers are the app's own, so they go into the SQL as text. Worked out in one pass over the places,
+         * since once per file and again to sort them takes seconds in a large library. [only] is how many asset ids, given
+         * as placeholders, to stay within; null for every file.
+         */
+        fun nearest(query: TimelineQuery, only: Int? = null): String {
+            val near = measured(query) ?: return ""
             val scale = Math.cos(Math.toRadians(near.latitude))
             val lat = near.latitude.toString()
             val lon = near.longitude.toString()
-            val which = if (inferred) "(($SHOWN) OR $GUESS)" else "($SHOWN)"
-            return "(SELECT MIN((le.latitude - $lat) * (le.latitude - $lat) + (le.longitude - $lon) * (le.longitude - $lon) * $scale * $scale) " +
-                "FROM location_evidence le WHERE le.asset_id = a.asset_id AND le.latitude IS NOT NULL AND $which)"
+            val which = if (query.nearIncludesInferred) "(($SHOWN) OR $GUESS)" else "($SHOWN)"
+            val within = only?.let { " AND le.asset_id IN (${List(it) { "?" }.joinToString()})" }.orEmpty()
+            return "LEFT JOIN (SELECT le.asset_id AS id, MIN((le.latitude - $lat) * (le.latitude - $lat) + (le.longitude - $lon) * (le.longitude - $lon) * $scale * $scale) AS d " +
+                "FROM location_evidence le WHERE le.latitude IS NOT NULL AND $which$within GROUP BY le.asset_id) n ON n.id = a.asset_id"
         }
 
-        /** The distance column of a row: filled only when sorted by distance. */
-        fun distanceColumn(query: TimelineQuery): String =
-            query.near?.takeIf { query.sortKey == TimelineSortKey.DISTANCE }?.let { nearest(it, query.nearIncludesInferred) } ?: "NULL"
+        /** The distance column of a row, from [nearest]: filled only when sorted by distance. */
+        fun distanceColumn(query: TimelineQuery): String = if (measured(query) != null) "n.d" else "NULL"
 
         /** Degrees of latitude to km; SQLite on Android has no square root, so it is taken here. */
         fun km(squared: Double): Double = Math.sqrt(squared) * KM_PER_DEGREE

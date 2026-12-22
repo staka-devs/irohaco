@@ -102,6 +102,7 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.rememberCoroutineScope
 import dev.irohaco.core.contracts.EmbeddingSpace
+import dev.irohaco.core.contracts.SearchSettings
 import dev.irohaco.core.contracts.SpaceState
 import dev.irohaco.core.contracts.Tag
 import dev.irohaco.core.contracts.TimelineItem
@@ -130,6 +131,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -175,6 +177,8 @@ class SearchViewModel(
     private val sources: ShownSources? = null,
     /** Reads the bar's sentence with the answering model too; null leaves it to the rules. */
     private val chat: ChatWithLibrary? = null,
+    /** What the user keeps between searches; null starts from the defaults. */
+    private val settings: SearchSettings? = null,
 ) : ViewModel() {
     /** The results can be asked about in the AI tab; a similar-photos page has no sentence to start from. */
     val canAsk = chat != null && similarTo == null
@@ -203,6 +207,7 @@ class SearchViewModel(
         // The model reads every sentence searched here, so it loads with the screen instead of with the first search.
         if (canAsk) chat?.warmUp()
         if (similarTo != null) change { it }
+        viewModelScope.launch { if (settings?.byText?.first() == true) change { it.copy(byText = true) } }
         initial?.let { read ->
             change {
                 it.copy(
@@ -278,7 +283,11 @@ class SearchViewModel(
 
     fun toggleMeaning() = change { it.copy(byMeaning = !it.byMeaning) }
 
-    fun toggleText() = change { it.copy(byText = !it.byText) }
+    fun toggleText() {
+        change { it.copy(byText = !it.byText) }
+        val byText = _ui.value.byText
+        viewModelScope.launch { settings?.setByText(byText) }
+    }
 
     fun toggleMemo() = change { it.copy(byMemo = !it.byMemo) }
 

@@ -136,7 +136,7 @@ class LibraryTools(
     /** The files that match, best first: by meaning and text when there are words, else every one in the period and place. */
     private suspend fun matches(f: Filter): List<SearchHit> {
         val place = f.place?.let { search.placeNamed(it) ?: it }
-        if (f.words != null) return search(f.words, kind = f.kind, filters = SearchFilters(f.fromMs, f.untilMs, place = place)).hits
+        if (f.words != null) return likely(search(f.words, kind = f.kind, filters = SearchFilters(f.fromMs, f.untilMs, place = place)).hits)
         val hiddenNow = hidden()
         val query = TimelineQuery(kind = f.kind, takenFromMs = f.fromMs, takenUntilMs = f.untilMs, place = place)
         return timeline.page(query, 0, MAX_LISTED).filter { it.assetId !in hiddenNow }.map { SearchHit(it, null, emptySet(), null) }
@@ -156,7 +156,7 @@ class LibraryTools(
         return Output(ToolStep(SEARCH, subject(f), all.size), payloads, shown.map { it.item.assetId }.toSet()) { without, blocked ->
             val kept = shown.filter { it.item.assetId !in blocked }
             buildString {
-                append(if (all.size >= MAX_LISTED) "${all.size} or more match" else "${all.size} match").append(if (kept.size < all.size) "; the first ${kept.size}:" else ":").append('\n')
+                append(howMany(f, all.size)).append(if (kept.size < all.size) "; the first ${kept.size}:" else ":").append('\n')
                 kept.forEach { hit ->
                     append('[').append(number(hit)).append("] ").append(if (hit.item.kind == MediaKind.VIDEO) "video" else "photo")
                     hit.timestampMs?.let { append(", scene at ${it / 1000} s") }
@@ -172,6 +172,13 @@ class LibraryTools(
         }
     }
 
+    /** Words find likely files, so only a search without words gives a number to tell the user as it is. */
+    private fun howMany(f: Filter, n: Int) = when {
+        f.words != null && n > 0 -> "$n files that may show \"${f.words}\", closest first; look at them before saying how many do"
+        n >= MAX_LISTED -> "$n or more files"
+        else -> "$n files"
+    }
+
     private suspend fun summarizePlaces(a: Map<String, Any?>): Output {
         val f = filter(a)
         val all = matches(f)
@@ -181,7 +188,7 @@ class LibraryTools(
             if (EgressPayload.PLACE_NAME in without) return@Output "" to emptyList()
             val byPlace = all.mapNotNull { hit -> named[hit.item.assetId]?.let { it.placeName to hit.item.sortTimeMs } }.groupBy({ it.first }, { it.second })
             buildString {
-                append("${all.size} files; ${byPlace.values.sumOf { it.size }} have a place.\n")
+                append("${howMany(f, all.size)}; ${byPlace.values.sumOf { it.size }} have a place.\n")
                 byPlace.entries.sortedByDescending { it.value.size }.take(MAX_ROWS).forEach { (place, times) ->
                     append(place).append(": ").append(times.size).append(" files, ").append(date(times.min())).append(" to ").append(date(times.max())).append('\n')
                 }
@@ -203,7 +210,7 @@ class LibraryTools(
                 }
             }.eachCount().toSortedMap()
             buildString {
-                append("${all.size} files.\n")
+                append(howMany(f, all.size)).append(".\n")
                 counts.entries.toList().takeLast(MAX_ROWS).forEach { (period, n) -> append(period).append(": ").append(n).append('\n') }
             } to emptyList()
         }
@@ -331,6 +338,18 @@ class LibraryTools(
     private fun date(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
 
     companion object {
+        /**
+         * The hits worth telling the model about. A search by meaning ranks every file, however unlike, and a small model
+         * counts all it is given; so of those only the ones about as close as the closest stay, with all found by text or place.
+         * shortcut: one margin, measured with the on-device model (matches within 0.03, others 0.05 and more below); set it per model if another one spreads differently.
+         */
+        internal fun likely(hits: List<SearchHit>): List<SearchHit> {
+            val best = hits.flatMap { it.similarities.entries }.groupBy({ it.key }, { it.value }).mapValues { it.value.max() }
+            return hits.filter { hit -> (hit.evidence - Evidence.MEANING).isNotEmpty() || hit.similarities.any { (space, value) -> value >= best.getValue(space) - LIKELY_MARGIN } }
+        }
+
+        private const val LIKELY_MARGIN = 0.04f
+
         const val SEARCH = "search_media"
         const val PLACES = "summarize_places"
         const val DATES = "summarize_dates"

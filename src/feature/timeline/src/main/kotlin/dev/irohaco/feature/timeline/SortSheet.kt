@@ -1,5 +1,14 @@
 package dev.irohaco.feature.timeline
 
+import kotlinx.coroutines.delay
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.runtime.produceState
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.layout.Box
+import android.os.CancellationSignal
 import dev.irohaco.feature.timeline.R
 import dev.irohaco.core.domain.GeoPoint
 import androidx.compose.ui.unit.dp
@@ -70,17 +79,20 @@ internal fun SortSheet(
     grouping: DateGrouping = DateGrouping.DAY,
     onGrouping: (DateGrouping) -> Unit = {},
     tags: List<Tag> = emptyList(),
+    locating: Locating = remember { Locating() },
+    /** The new order is being read. */
+    reordering: Boolean = false,
 ) {
     val context = LocalContext.current
     // The distance order waits for where the device is; asking for the permission first when it is not granted.
     var waiting by remember { mutableStateOf<TimelineQuery?>(null) }
-    val locate = { next: TimelineQuery -> currentPlace(context) { here -> onChange(next.copy(near = here)) } }
+    val locate = { next: TimelineQuery -> locating.start(context) { here -> onChange(next.copy(near = here)) } }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        waiting?.let { if (granted) locate(it) }
+        waiting?.let { if (granted) locate(it) else locating.failed = true }
         waiting = null
     }
     IrohacoBottomSheet(onDismiss = onDismiss) {
-        SortContent(query, onChange, grouping, onGrouping, tags) { next ->
+        SortContent(query, onChange, grouping, onGrouping, tags, locating, busy = locating.busy || reordering) { next ->
             if (context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
                 locate(next)
             } else {
@@ -92,18 +104,65 @@ internal fun SortSheet(
 }
 
 /**
- * Where the device is now, read once on the device and passed to [onPlace]; nothing when it cannot tell. The place is
- * only used to order the grid and is not kept or sent anywhere.
+ * Asks the device where it is, for the distance order. The place is only used to order the grid and is not kept or sent
+ * anywhere. The screen holds this, so it goes on, and shows, after the sheet is closed.
  */
-@SuppressLint("MissingPermission") // checked by the caller
-private fun currentPlace(context: Context, onPlace: (GeoPoint) -> Unit) {
-    val manager = context.getSystemService(LocationManager::class.java) ?: return
-    val provider = listOf(LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
-        .firstOrNull { manager.hasProvider(it) && manager.isProviderEnabled(it) } ?: return
-    manager.getCurrentLocation(provider, null, context.mainExecutor) { found ->
-        (found ?: manager.getLastKnownLocation(provider))?.let { onPlace(GeoPoint(it.latitude, it.longitude)) }
+internal class Locating {
+    private var signal by mutableStateOf<CancellationSignal?>(null)
+
+    val busy: Boolean get() = signal != null
+
+    /** The device could not tell, or may not. */
+    var failed by mutableStateOf(false)
+
+    /** Another choice made meanwhile stands. */
+    fun cancel() {
+        signal?.cancel()
+        signal = null
+        failed = false
+    }
+
+    @SuppressLint("MissingPermission") // checked by the caller
+    fun start(context: Context, onPlace: (GeoPoint) -> Unit) {
+        cancel()
+        val manager = context.getSystemService(LocationManager::class.java)
+        val provider = listOf(LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
+            .firstOrNull { manager.hasProvider(it) && manager.isProviderEnabled(it) }
+        if (provider == null) {
+            failed = true
+            return
+        }
+        // Asking anew can take half a minute; where the device was a few minutes ago orders photos as well.
+        val last = manager.getLastKnownLocation(provider)
+        if (last != null && last.elapsedRealtimeAgeMillis < RECENT_MS) {
+            onPlace(GeoPoint(last.latitude, last.longitude))
+            return
+        }
+        val asked = CancellationSignal().also { signal = it }
+        manager.getCurrentLocation(provider, asked, context.mainExecutor) { found ->
+            if (signal != asked) return@getCurrentLocation
+            signal = null
+            (found ?: last)?.let { onPlace(GeoPoint(it.latitude, it.longitude)) } ?: run { failed = true }
+        }
+    }
+
+    private companion object {
+        const val RECENT_MS = 10 * 60_000L
     }
 }
+
+/** A line that moves while [busy], once that has lasted long enough to notice. */
+@Composable
+internal fun BusyBar(busy: Boolean, modifier: Modifier = Modifier) {
+    val shown by produceState(false, busy) {
+        if (busy) delay(BUSY_DELAY_MS)
+        value = busy
+    }
+    val description = stringResource(R.string.timeline_sorting)
+    if (shown) LinearProgressIndicator(modifier.fillMaxWidth().semantics { contentDescription = description })
+}
+
+private const val BUSY_DELAY_MS = 300L
 
 /** The keys to sort by, and the labels of each one's two directions: descending first. */
 private val KEYS = listOf(
@@ -132,15 +191,20 @@ internal fun SortContent(
     grouping: DateGrouping = DateGrouping.DAY,
     onGrouping: (DateGrouping) -> Unit = {},
     tags: List<Tag> = emptyList(),
+    locating: Locating = remember { Locating() },
+    busy: Boolean = false,
     /** Sorts by distance once the device's place is known; [TimelineQuery.near] is filled in by the caller. */
     onDistance: (TimelineQuery) -> Unit = onChange,
 ) {
     Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState())) {
-        Text(
-            stringResource(R.string.timeline_sort_title),
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(start = IrohacoSpacing.l, end = IrohacoSpacing.l, top = IrohacoSpacing.l, bottom = IrohacoSpacing.s),
-        )
+        Box(Modifier.fillMaxWidth()) {
+            Text(
+                stringResource(R.string.timeline_sort_title),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(start = IrohacoSpacing.l, end = IrohacoSpacing.l, top = IrohacoSpacing.l, bottom = IrohacoSpacing.s),
+            )
+            BusyBar(busy, Modifier.align(Alignment.BottomCenter))
+        }
         // Each key once, as a choice; the chosen one shows its two directions under it, and by date the unit of the headers.
         Column(Modifier.selectableGroup().padding(bottom = IrohacoSpacing.l)) {
             KEYS.forEach { choice ->
@@ -154,7 +218,14 @@ internal fun SortContent(
                             if (choice.key == TimelineSortKey.DISTANCE) onDistance(next) else onChange(next)
                         }
                     },
-                    supportingContent = if (choice.key == TimelineSortKey.DISTANCE) ({ Text(stringResource(R.string.timeline_sort_distance_hint)) }) else null,
+                    supportingContent = if (choice.key == TimelineSortKey.DISTANCE) ({
+                        val hint = when {
+                            locating.busy -> R.string.timeline_sort_locating
+                            locating.failed -> R.string.timeline_sort_no_location
+                            else -> R.string.timeline_sort_distance_hint
+                        }
+                        Text(stringResource(hint), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    }) else null,
                 )
                 if (selected) {
                     Column(Modifier.padding(start = SUB_INDENT, end = IrohacoSpacing.l, bottom = IrohacoSpacing.s), verticalArrangement = Arrangement.spacedBy(IrohacoSpacing.s)) {
