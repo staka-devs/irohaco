@@ -30,6 +30,12 @@ jobs:
           java-version: '21'
       - uses: android-actions/setup-android@v4
       - uses: gradle/actions/setup-gradle@v6
+      # Robolectric fetches its Android jars from Maven Central while the tests run, outside Gradle's cache, and is refused now and then.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-
       # verifyRoborazziDebug makes the unit tests compare screenshots with src/test/screenshots.
       - run: ./gradlew build lint verifyRoborazziDebug --console=plain
       - uses: actions/upload-artifact@v7

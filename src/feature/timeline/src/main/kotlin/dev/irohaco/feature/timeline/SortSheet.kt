@@ -1,13 +1,8 @@
 package dev.irohaco.feature.timeline
 
-import kotlinx.coroutines.delay
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.runtime.produceState
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.foundation.layout.Box
 import android.os.CancellationSignal
 import dev.irohaco.feature.timeline.R
 import dev.irohaco.core.domain.GeoPoint
@@ -25,13 +20,7 @@ import android.annotation.SuppressLint
 import android.Manifest
 import androidx.compose.foundation.layout.Arrangement
 import dev.irohaco.core.designsystem.component.ChoiceItem
-import dev.irohaco.core.designsystem.icon.IrohacoIcons
-import androidx.compose.ui.res.painterResource
-import androidx.compose.material3.InputChip
-import androidx.compose.material3.Icon
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
@@ -39,23 +28,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -67,9 +51,6 @@ import dev.irohaco.core.designsystem.component.IrohacoBottomSheet
 import dev.irohaco.core.designsystem.preview.IrohacoPreviews
 import dev.irohaco.core.designsystem.theme.IrohacoTheme
 import dev.irohaco.core.designsystem.tokens.IrohacoSpacing
-import dev.irohaco.core.domain.MediaKind
-import dev.irohaco.feature.timeline.search.DateRangeDialog
-import dev.irohaco.feature.timeline.search.dateRangeLabel
 
 @Composable
 internal fun SortSheet(
@@ -151,19 +132,6 @@ internal class Locating {
     }
 }
 
-/** A line that moves while [busy], once that has lasted long enough to notice. */
-@Composable
-internal fun BusyBar(busy: Boolean, modifier: Modifier = Modifier) {
-    val shown by produceState(false, busy) {
-        if (busy) delay(BUSY_DELAY_MS)
-        value = busy
-    }
-    val description = stringResource(R.string.timeline_sorting)
-    if (shown) LinearProgressIndicator(modifier.fillMaxWidth().semantics { contentDescription = description })
-}
-
-private const val BUSY_DELAY_MS = 300L
-
 /** The keys to sort by, and the labels of each one's two directions: descending first. */
 private val KEYS = listOf(
     SortKeyChoice(TimelineSortKey.TAKEN, R.string.timeline_sort_taken, R.string.timeline_sort_newest, R.string.timeline_sort_oldest, descendingFirst = true),
@@ -192,23 +160,22 @@ internal fun SortContent(
     onGrouping: (DateGrouping) -> Unit = {},
     tags: List<Tag> = emptyList(),
     locating: Locating = remember { Locating() },
+    /** The order chosen is not on screen yet: light crosses its item. */
     busy: Boolean = false,
     /** Sorts by distance once the device's place is known; [TimelineQuery.near] is filled in by the caller. */
     onDistance: (TimelineQuery) -> Unit = onChange,
 ) {
     Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState())) {
-        Box(Modifier.fillMaxWidth()) {
-            Text(
-                stringResource(R.string.timeline_sort_title),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(start = IrohacoSpacing.l, end = IrohacoSpacing.l, top = IrohacoSpacing.l, bottom = IrohacoSpacing.s),
-            )
-            BusyBar(busy, Modifier.align(Alignment.BottomCenter))
-        }
+        Text(
+            stringResource(R.string.timeline_sort_title),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(start = IrohacoSpacing.l, end = IrohacoSpacing.l, top = IrohacoSpacing.l, bottom = IrohacoSpacing.s),
+        )
         // Each key once, as a choice; the chosen one shows its two directions under it, and by date the unit of the headers.
         Column(Modifier.selectableGroup().padding(bottom = IrohacoSpacing.l)) {
             KEYS.forEach { choice ->
-                val selected = query.sortKey == choice.key
+                // The distance shows as chosen at once, though the order waits for where the device is.
+                val selected = choice.key == if (locating.busy) TimelineSortKey.DISTANCE else query.sortKey
                 ChoiceItem(
                     stringResource(choice.label),
                     selected,
@@ -218,16 +185,18 @@ internal fun SortContent(
                             if (choice.key == TimelineSortKey.DISTANCE) onDistance(next) else onChange(next)
                         }
                     },
+                    busy = busy && selected,
                     supportingContent = if (choice.key == TimelineSortKey.DISTANCE) ({
                         val hint = when {
                             locating.busy -> R.string.timeline_sort_locating
                             locating.failed -> R.string.timeline_sort_no_location
+                            busy && selected -> R.string.timeline_sorting
                             else -> R.string.timeline_sort_distance_hint
                         }
                         Text(stringResource(hint), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     }) else null,
                 )
-                if (selected) {
+                if (selected && !locating.busy) {
                     Column(Modifier.padding(start = SUB_INDENT, end = IrohacoSpacing.l, bottom = IrohacoSpacing.s), verticalArrangement = Arrangement.spacedBy(IrohacoSpacing.s)) {
                         val directions = if (choice.descendingFirst) listOf(true to choice.descending, false to choice.ascending) else listOf(false to choice.ascending, true to choice.descending)
                         Connected(directions.map { it.second }, directions.indexOfFirst { it.first == query.descending }) { onChange(query.copy(descending = directions[it].first)) }
