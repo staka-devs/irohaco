@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -91,6 +90,8 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
+    index: IndexingViewModel,
+    backup: BackupViewModel,
     onBack: () -> Unit,
     /** Opens the screen that imports the location history and checks its places (#174). */
     onOpenLocationHistory: () -> Unit = {},
@@ -111,21 +112,21 @@ fun SettingsScreen(
     val excludedFolders by viewModel.excludedFolders.collectAsStateWithLifecycle()
     val modelStates by viewModel.modelStates.collectAsStateWithLifecycle()
     val importResult by viewModel.importResult.collectAsStateWithLifecycle()
-    val indexing by viewModel.indexing.collectAsStateWithLifecycle()
+    val indexing by index.indexing.collectAsStateWithLifecycle()
     val optionsLookup by viewModel.optionsLookup.collectAsStateWithLifecycle()
     val modelList by viewModel.modelList.collectAsStateWithLifecycle()
     val keyIssue by viewModel.keyIssue.collectAsStateWithLifecycle()
-    val indexFolders by viewModel.indexFolders.collectAsStateWithLifecycle()
-    val indexTarget by viewModel.indexTarget.collectAsStateWithLifecycle()
-    val lowCoverageVideos by viewModel.lowCoverageVideos.collectAsStateWithLifecycle()
-    val pendingCount by viewModel.pendingCount.collectAsStateWithLifecycle()
-    val pendingByPlace by viewModel.pendingByPlace.collectAsStateWithLifecycle()
-    val unreadableCount by viewModel.unreadableCount.collectAsStateWithLifecycle()
-    val autoIndex by viewModel.autoIndex.collectAsStateWithLifecycle()
-    val chargingOnly by viewModel.chargingOnly.collectAsStateWithLifecycle()
-    val needsRebuild by viewModel.needsRebuild.collectAsStateWithLifecycle()
-    val preparing by viewModel.preparing.collectAsStateWithLifecycle()
-    val startFailed by viewModel.startFailed.collectAsStateWithLifecycle()
+    val indexFolders by index.indexFolders.collectAsStateWithLifecycle()
+    val indexTarget by index.indexTarget.collectAsStateWithLifecycle()
+    val lowCoverageVideos by index.lowCoverageVideos.collectAsStateWithLifecycle()
+    val pendingCount by index.pendingCount.collectAsStateWithLifecycle()
+    val pendingByPlace by index.pendingByPlace.collectAsStateWithLifecycle()
+    val unreadableCount by index.unreadableCount.collectAsStateWithLifecycle()
+    val autoIndex by index.autoIndex.collectAsStateWithLifecycle()
+    val chargingOnly by index.chargingOnly.collectAsStateWithLifecycle()
+    val needsRebuild by index.needsRebuild.collectAsStateWithLifecycle()
+    val preparing by index.preparing.collectAsStateWithLifecycle()
+    val startFailed by index.startFailed.collectAsStateWithLifecycle()
     val remoteConnections by viewModel.remoteConnections.collectAsStateWithLifecycle()
     val egressGrants by viewModel.egressGrants.collectAsStateWithLifecycle()
     val modelTest by viewModel.modelTest.collectAsStateWithLifecycle()
@@ -135,16 +136,16 @@ fun SettingsScreen(
     val embeddingModel by viewModel.embeddingModel.collectAsStateWithLifecycle()
     val remoteImageModels by viewModel.remoteImageModels.collectAsStateWithLifecycle()
     val imageModel by viewModel.imageModel.collectAsStateWithLifecycle()
-    val pendingSend by viewModel.pendingSend.collectAsStateWithLifecycle()
-    val exportTarget by viewModel.exportTarget.collectAsStateWithLifecycle()
-    val exportState by viewModel.exportState.collectAsStateWithLifecycle()
-    val restoreSource by viewModel.restoreSource.collectAsStateWithLifecycle()
-    val restoreState by viewModel.restoreState.collectAsStateWithLifecycle()
+    val pendingSend by index.pendingSend.collectAsStateWithLifecycle()
+    val exportTarget by backup.exportTarget.collectAsStateWithLifecycle()
+    val exportState by backup.exportState.collectAsStateWithLifecycle()
+    val restoreSource by backup.restoreSource.collectAsStateWithLifecycle()
+    val restoreState by backup.restoreState.collectAsStateWithLifecycle()
     val pickRestore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let { viewModel.pickRestoreSource(it.toString()) }
+        uri?.let { backup.pickRestoreSource(it.toString()) }
     }
     val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        uri?.let { viewModel.pickExportTarget(it.toString()) }
+        uri?.let { backup.pickExportTarget(it.toString()) }
     }
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     val pickModel = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { viewModel.importModel(it.toString()) } }
@@ -158,32 +159,32 @@ fun SettingsScreen(
                 modelReady = embeddingModel != null || viewModel.modelCatalog.any { modelStates[it.id] is ModelInstallState.Installed },
                 folders = indexFolders,
                 target = indexTarget,
-                onTarget = viewModel::setIndexTarget,
+                onTarget = index::setIndexTarget,
                 lowCoverageVideos = lowCoverageVideos,
                 pendingCount = pendingCount,
                 pendingByPlace = pendingByPlace,
                 unreadableCount = unreadableCount,
                 autoIndex = autoIndex,
-                onAutoIndex = viewModel::setAutoIndex,
+                onAutoIndex = index::setAutoIndex,
                 chargingOnly = chargingOnly,
-                onChargingOnly = viewModel::setChargingOnly,
+                onChargingOnly = index::setChargingOnly,
                 needsRebuild = needsRebuild,
                 onStart = { folders, quality ->
                     // The job runs either way; without the permission only its progress notification is hidden.
                     notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    viewModel.startIndex(folders, quality)
+                    index.startIndex(folders, quality)
                 },
-                onPause = viewModel::pauseIndex,
-                onResume = viewModel::resumeIndex,
-                onCancel = viewModel::cancelIndex,
-                onRetry = viewModel::retryIndex,
+                onPause = index::pauseIndex,
+                onResume = index::resumeIndex,
+                onCancel = index::cancelIndex,
+                onRetry = index::retryIndex,
                 preparing = preparing,
-                onCancelPreparing = viewModel::cancelPreparing,
+                onCancelPreparing = index::cancelPreparing,
                 startFailed = startFailed,
-                onDismissStartFailed = viewModel::dismissStartFailed,
+                onDismissStartFailed = index::dismissStartFailed,
                 pendingSend = pendingSend?.outgoing,
-                onConfirmSend = viewModel::confirmSend,
-                onDismissSend = viewModel::dismissSend,
+                onConfirmSend = index::confirmSend,
+                onDismissSend = index::dismissSend,
             )
             AiSettings(
                 models = viewModel.modelCatalog,
@@ -239,14 +240,14 @@ fun SettingsScreen(
                 state = exportState,
                 target = exportTarget,
                 onPick = { pickBackup.launch("irohaco-${java.time.LocalDate.now()}.irohaco") },
-                onExport = viewModel::export,
-                onDismiss = viewModel::dismissExport,
+                onExport = backup::export,
+                onDismiss = backup::dismissExport,
                 restore = restoreState,
                 restoreSource = restoreSource,
                 onPickRestore = { pickRestore.launch(arrayOf("*/*")) },
-                onOpenRestore = viewModel::openRestore,
-                onApplyRestore = viewModel::applyRestore,
-                onDismissRestore = viewModel::dismissRestore,
+                onOpenRestore = backup::openRestore,
+                onApplyRestore = backup::applyRestore,
+                onDismissRestore = backup::dismissRestore,
             )
         },
         privacy = {

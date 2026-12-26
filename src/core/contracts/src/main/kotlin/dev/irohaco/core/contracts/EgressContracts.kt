@@ -49,6 +49,22 @@ fun agentFolder(address: String): String? {
     return path
 }
 
+/** [LOCAL_AGENT]: a port on this device an agent listens on, which only the agent's format takes. */
+enum class UrlKind { HTTPS, PLAIN_HTTP, LOCAL_AGENT, INVALID }
+
+/** Plain http sends the key and the photos unencrypted, so the screen warns before adding it (PRD §10). */
+fun urlKind(url: String): UrlKind {
+    val uri = runCatching { URI(url.trim()) }.getOrNull()?.takeUnless { it.host.isNullOrEmpty() } ?: return UrlKind.INVALID
+    return when (uri.scheme?.lowercase()) {
+        "https" -> UrlKind.HTTPS
+        "http" -> UrlKind.PLAIN_HTTP
+        "tcp" -> if (uri.port > 0 && uri.host.trim('[', ']') in LOOPBACK && agentFolder(url) != null) UrlKind.LOCAL_AGENT else UrlKind.INVALID
+        else -> UrlKind.INVALID
+    }
+}
+
+private val LOOPBACK = setOf("127.0.0.1", "localhost", "::1")
+
 /** A connection to a model outside the device; the local runtime is not one. [name] is what the user calls the service. */
 data class RemoteConnection(val id: String, val protocol: RemoteProtocol, val baseUrl: String, val name: String? = null) {
     /** What the screens call the service: the user's name for it, else the company a well-known address belongs to, else its host. */

@@ -59,6 +59,8 @@ import dev.irohaco.feature.settings.SettingsScreen
 import dev.irohaco.feature.settings.CloudAccountsSection
 import dev.irohaco.feature.settings.CloudAccountsViewModel
 import androidx.browser.customtabs.CustomTabsIntent
+import dev.irohaco.feature.settings.BackupViewModel
+import dev.irohaco.feature.settings.IndexingViewModel
 import dev.irohaco.feature.settings.SettingsViewModel
 import dev.irohaco.feature.timeline.TimelineScreen
 import dev.irohaco.feature.timeline.TimelineViewModel
@@ -79,7 +81,6 @@ import dev.irohaco.feature.timeline.library.TrashViewModel
 import dev.irohaco.feature.timeline.search.SearchScreen
 import dev.irohaco.feature.timeline.search.SearchViewModel
 import dev.irohaco.core.contracts.FolderRef
-import dev.irohaco.core.database.RoomCatalogStore
 import dev.irohaco.core.domain.GeoBounds
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
@@ -312,12 +313,16 @@ class MainActivity : ComponentActivity() {
                 viewModel {
                     SettingsViewModel(
                         container.themeColorSettings, container.sharingSettings, container.mapSettings, container.browseLibrary,
-                        container.manageModels, container::downloadModel, container.indexJobs, container.planMediaIndex,
-                        container.indexSettings, container.searchByMeaning.spaces(), container.aiBackendChoice, container.askLibrary, container.timelineSettings,
-                        container.manageEgress, container.embeddingModelSettings, container.exportBackup, container.restoreBackup, container.modelMarks,
-                        container.makeImages, container.keySignIn,
-                    ) { IndexingService.start(applicationContext, it) }
+                        container.manageModels, container::downloadModel, container.aiBackendChoice, container.askLibrary, container.timelineSettings,
+                        container.manageEgress, container.embeddingModelSettings, container.modelMarks, container.makeImages, container.keySignIn,
+                    )
                 },
+                viewModel {
+                    IndexingViewModel(container.browseLibrary, container.indexJobs, container.planMediaIndex, container.indexSettings, container.searchByMeaning.spaces()) {
+                        IndexingService.start(applicationContext, it)
+                    }
+                },
+                viewModel { BackupViewModel(container.exportBackup, container.restoreBackup) },
                 onBack,
                 onOpenLocationHistory = { open(Route.locationHistory(emptyList())) },
                 licenses = { resources.openRawResource(R.raw.aboutlibraries).bufferedReader().use { it.readText() } },
@@ -449,7 +454,7 @@ class MainActivity : ComponentActivity() {
         val id = runCatching { ContentUris.parseId(uri) }.getOrNull()?.takeIf { it >= 0 } ?: return
         lifecycleScope.launch {
             container.syncCatalog() // the camera saved it a moment ago, after the last sync
-            RoomCatalogStore(container.database).assetOf(id)?.let { handedOver.value = Route.viewer(it) }
+            container.assetOf(id)?.let { handedOver.value = Route.viewer(it) }
         }
     }
 

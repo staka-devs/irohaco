@@ -83,20 +83,15 @@
         <item quantity="one">Copied %d item</item>
         <item quantity="other">Copied %d items</item>
     </plurals>
-    <string name="timeline_sort">Sort and filter</string>
     <string name="timeline_sort_title">Sort</string>
-    <string name="timeline_filter">Filter</string>
     <string name="timeline_filter_clear">Clear</string>
     <string name="filter_clear_count">Clear %d</string>
-    <string name="timeline_filter_edit">Change</string>
-    <string name="timeline_filter_off">Stop narrowing by %1$s</string>
     <string name="timeline_filter_rating">Rating</string>
     <string name="timeline_filter_rating_at_least">%1$s or more</string>
     <string name="timeline_filter_place">Place</string>
     <string name="timeline_filter_located">With a place</string>
     <string name="timeline_filter_unlocated">Without a place</string>
     <string name="timeline_filter_favorites">Favorites</string>
-    <string name="timeline_sort_filtered">Sort and filter (filtered)</string>
     <string name="timeline_sort_taken">Date taken</string>
     <string name="timeline_sort_distance">Distance</string>
     <string name="timeline_sort_name">File name</string>
@@ -114,9 +109,6 @@
     <string name="timeline_sort_name_desc">Z to A</string>
     <string name="timeline_sort_largest">Largest first</string>
     <string name="timeline_sort_smallest">Smallest first</string>
-    <string name="timeline_kind_all">All</string>
-    <string name="timeline_kind_photos">Photos</string>
-    <string name="timeline_kind_videos">Videos</string>
     <string name="library_title">Library</string>
     <string name="library_empty">No photos or videos yet</string>
     <string name="library_internal">Internal storage</string>

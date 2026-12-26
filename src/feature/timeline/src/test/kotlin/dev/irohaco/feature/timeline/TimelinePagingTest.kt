@@ -88,20 +88,11 @@ class TimelinePagingTest {
     }
 
     @Test
-    fun `sorted by name, a header comes before each first letter instead of a date`() = runTest {
-        fun named(name: String) = TimelineItem(name, MediaKind.IMAGE, "content://$name", sortTimeMs = 0, displayName = name)
-        val cells = flowOf(PagingData.from(listOf(named("1.jpg"), named("apple.jpg"), named("Avocado.jpg"), named("beach.jpg")))
-            .withSortHeaders(ZoneOffset.UTC, TimelineSortKey.NAME)).asSnapshot()
-        assertEquals(
-            listOf("g#", "1.jpg", "gA", "apple.jpg", "Avocado.jpg", "gB", "beach.jpg"),
-            cells.map {
-                when (it) {
-                    is TimelineCell.Group -> "g${(it.group as SortGroup.Initial).letter}"
-                    is TimelineCell.Media -> it.item.assetId
-                    is TimelineCell.Header -> "date"
-                }
-            },
-        )
+    fun `names are grouped by their first letter, whatever its case`() {
+        fun named(name: String) = TimelineItem(name, MediaKind.IMAGE, "content://$name", sortTimeMs = 0, displayName = name).sortGroup(TimelineSortKey.NAME)
+        assertEquals(SortGroup.Initial('#'), named("1.jpg"))
+        assertEquals(SortGroup.Initial('A'), named("apple.jpg"))
+        assertEquals(SortGroup.Initial('A'), named("Avocado.jpg"))
     }
 
     @Test

@@ -17,7 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import dev.irohaco.core.application.AskHistory
 import dev.irohaco.core.contracts.AskConversation
 import dev.irohaco.core.designsystem.component.IrohacoBottomSheet
@@ -48,8 +47,6 @@ import dev.irohaco.core.application.AskLibrary
 import dev.irohaco.core.application.AskResult
 import dev.irohaco.core.application.ChatWithLibrary
 import dev.irohaco.core.application.ModelLoad
-import dev.irohaco.feature.timeline.viewer.ModelPicker
-import androidx.compose.foundation.layout.Arrangement
 import dev.irohaco.core.application.ReadQuery
 import dev.irohaco.core.application.SearchHit
 import dev.irohaco.core.designsystem.icon.IrohacoIcons
@@ -63,7 +60,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -73,8 +69,8 @@ import kotlinx.coroutines.launch
 /** Free questions about the library, answered from the photos and scenes the AI finds for each (#202). */
 class AskViewModel(
     private val chat: ChatWithLibrary,
-    private val library: AskLibrary? = null,
-    private val history: AskHistory? = null,
+    private val library: AskLibrary,
+    private val history: AskHistory,
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
     private val _turns = MutableStateFlow<List<AskTurn>>(emptyList())
@@ -92,7 +88,7 @@ class AskViewModel(
 
     /** The kept conversations, the last asked in first (#302). */
     val conversations: StateFlow<List<AskConversation>> =
-        (history?.conversations() ?: flowOf(emptyList())).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        history.conversations().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun newConversation() {
         asking?.cancel()
@@ -108,7 +104,6 @@ class AskViewModel(
     }
 
     fun open(id: String) {
-        val history = history ?: return
         asking?.cancel()
         viewModelScope.launch {
             _turns.value = history.open(id).map { AskTurn(it.question, answer = it.answer, found = it.found, answering = it.answer != null, read = it.read) }
@@ -117,7 +112,6 @@ class AskViewModel(
     }
 
     fun delete(id: String) {
-        val history = history ?: return
         viewModelScope.launch {
             history.delete(id)
             if (id == _conversation.value) newConversation()
@@ -126,7 +120,6 @@ class AskViewModel(
 
     /** Keeps a turn that has the photos it asked for or its answer; a failed one is asked again rather than kept. */
     private suspend fun keep(turn: AskTurn) {
-        val history = history ?: return
         val answer = turn.answer as? AskResult.Answered
         if (turn.found == null && answer == null) return
         val id = _conversation.value ?: history.newConversationId().also { _conversation.value = it }
@@ -137,7 +130,7 @@ class AskViewModel(
     fun warmUp() = chat.warmUp()
 
     /** Whether the device's model is loading, for the screen to say so and hold questions until it is ready. */
-    val load: StateFlow<ModelLoad> = library?.load ?: MutableStateFlow(ModelLoad.READY)
+    val load: StateFlow<ModelLoad> = library.load
 
     /** Stops the answer being written; what was written so far stays, and the turn is not kept. */
     fun stop() {
@@ -151,15 +144,14 @@ class AskViewModel(
 
     /** The models that can answer, switched above the question field. */
     val models: StateFlow<AnswerChoices?> =
-        (library?.choices ?: flowOf(null)).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        library.choices.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The thinking depth the next questions ask for; null for the model's own. */
     fun chooseEffort(value: String?) {
-        library?.chooseEffort(value)
+        library.chooseEffort(value)
     }
 
     fun choose(id: String) {
-        val library = library ?: return
         viewModelScope.launch {
             library.choose(id)
             library.warmUp()

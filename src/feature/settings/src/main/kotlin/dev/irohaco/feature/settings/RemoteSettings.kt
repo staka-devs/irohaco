@@ -5,7 +5,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -14,14 +13,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -40,21 +34,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.material3.ListItemDefaults
+import dev.irohaco.core.contracts.urlKind
+import dev.irohaco.core.contracts.UrlKind
 import dev.irohaco.core.application.ManageEgress
-import dev.irohaco.core.application.RemoteAnswering
-import dev.irohaco.core.application.RemoteEmbedding
-import dev.irohaco.core.application.ManageEgress.UrlKind
 import dev.irohaco.core.contracts.EgressGrant
 import dev.irohaco.core.contracts.EgressPayload
-import dev.irohaco.core.contracts.GenerationParameter
 import dev.irohaco.core.contracts.ModelCapability
 import dev.irohaco.core.contracts.RemoteConnection
-import dev.irohaco.core.contracts.RemoteModel
 import dev.irohaco.core.contracts.RemoteProtocol
 import dev.irohaco.core.contracts.TaskType
 import dev.irohaco.core.designsystem.component.ChoiceItem
 import dev.irohaco.core.designsystem.component.label
-import dev.irohaco.core.designsystem.component.remoteFailureText
 import dev.irohaco.core.designsystem.icon.IrohacoIcons
 import dev.irohaco.core.designsystem.preview.IrohacoPreviews
 import dev.irohaco.core.designsystem.theme.IrohacoTheme
@@ -159,7 +150,7 @@ internal fun RemoteSettings(
                 Column {
                     Text(allowed.ifEmpty { listOf(stringResource(R.string.settings_remote_sends_nothing)) }.joinToString("\n"))
                     // Every send to a plain-http address goes out unencrypted, so the list keeps saying so (PRD §10).
-                    if (ManageEgress.urlKind(connection.baseUrl) == UrlKind.PLAIN_HTTP) Text(addressText(connection), color = addressColor(connection))
+                    if (urlKind(connection.baseUrl) == UrlKind.PLAIN_HTTP) Text(addressText(connection), color = addressColor(connection))
                 }
             },
             trailingContent = { Icon(painterResource(IrohacoIcons.ChevronRight), contentDescription = null) },
@@ -174,11 +165,11 @@ internal fun RemoteSettings(
 
 @Composable
 private fun addressText(connection: RemoteConnection): String =
-    if (ManageEgress.urlKind(connection.baseUrl) == UrlKind.PLAIN_HTTP) stringResource(R.string.settings_remote_http_label, connection.baseUrl) else connection.baseUrl
+    if (urlKind(connection.baseUrl) == UrlKind.PLAIN_HTTP) stringResource(R.string.settings_remote_http_label, connection.baseUrl) else connection.baseUrl
 
 @Composable
 private fun addressColor(connection: RemoteConnection): Color =
-    if (ManageEgress.urlKind(connection.baseUrl) == UrlKind.PLAIN_HTTP) MaterialTheme.colorScheme.error else Color.Unspecified
+    if (urlKind(connection.baseUrl) == UrlKind.PLAIN_HTTP) MaterialTheme.colorScheme.error else Color.Unspecified
 
 /** What the connection test found, in a line. */
 @Composable
@@ -198,7 +189,6 @@ private fun AddConnectionDialog(onDismiss: () -> Unit, onAdd: (RemoteProtocol, S
     // Not saved: the key stays out of the saved instance state.
     var key by remember { mutableStateOf("") }
     var plainAccepted by rememberSaveable { mutableStateOf(false) }
-    val kind = ManageEgress.urlKind(url)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.settings_remote_add)) },
@@ -212,35 +202,7 @@ private fun AddConnectionDialog(onDismiss: () -> Unit, onAdd: (RemoteProtocol, S
                         })
                     }
                 }
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it; plainAccepted = false },
-                    label = { Text(stringResource(R.string.settings_remote_url)) },
-                    isError = kind == UrlKind.INVALID,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (kind == UrlKind.PLAIN_HTTP) {
-                    Text(stringResource(R.string.settings_remote_http_warning), color = MaterialTheme.colorScheme.error)
-                    ListItem(
-                        leadingContent = { Checkbox(checked = plainAccepted, onCheckedChange = null) },
-                        modifier = Modifier.toggleable(plainAccepted, role = Role.Checkbox) { plainAccepted = it },
-                    ) { Text(stringResource(R.string.settings_remote_http_accept)) }
-                }
-                if (protocol.needsKey) {
-                    OutlinedTextField(
-                        value = key,
-                        onValueChange = { key = it },
-                        label = { Text(stringResource(R.string.settings_remote_key)) },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                } else {
-                    Text(stringResource(R.string.settings_remote_agent_hint), style = MaterialTheme.typography.bodySmall)
-                }
+                ConnectionFields(protocol, url, { url = it; plainAccepted = false }, plainAccepted, { plainAccepted = it }, key, { key = it })
                 Text(stringResource(R.string.settings_remote_billing), style = MaterialTheme.typography.bodySmall)
             }
         },
@@ -252,6 +214,50 @@ private fun AddConnectionDialog(onDismiss: () -> Unit, onAdd: (RemoteProtocol, S
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.settings_ai_cancel)) } },
     )
+}
+
+/** Where a new connection goes and its API key: plain http is warned about and has to be accepted, and an agent on this device takes no key. */
+@Composable
+internal fun ConnectionFields(
+    protocol: RemoteProtocol,
+    url: String,
+    onUrl: (String) -> Unit,
+    plainAccepted: Boolean,
+    onPlainAccepted: (Boolean) -> Unit,
+    key: String,
+    onKey: (String) -> Unit,
+) {
+    val kind = urlKind(url)
+    OutlinedTextField(
+        value = url,
+        onValueChange = onUrl,
+        label = { Text(stringResource(R.string.settings_remote_url)) },
+        isError = kind == UrlKind.INVALID,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    if (kind == UrlKind.PLAIN_HTTP) {
+        Text(stringResource(R.string.settings_remote_http_warning), color = MaterialTheme.colorScheme.error)
+        ListItem(
+            leadingContent = { Checkbox(checked = plainAccepted, onCheckedChange = null) },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            modifier = Modifier.toggleable(plainAccepted, role = Role.Checkbox, onValueChange = onPlainAccepted),
+        ) { Text(stringResource(R.string.settings_remote_http_accept)) }
+    }
+    if (protocol.needsKey) {
+        OutlinedTextField(
+            value = key,
+            onValueChange = onKey,
+            label = { Text(stringResource(R.string.settings_remote_key)) },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    } else {
+        Text(stringResource(R.string.settings_remote_agent_hint), style = MaterialTheme.typography.bodySmall)
+    }
 }
 
 private val TASK_LABELS = mapOf(

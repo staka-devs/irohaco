@@ -92,10 +92,6 @@ data class TimelineQuery(
     /** The place filters (with or without a place, a place name, a part of the map) also use places guessed for files without GPS. */
     val placesIncludeInferred: Boolean = false,
 ) {
-    /** The user narrowed what is shown, beyond the order and the hidden folders. */
-    val filtered: Boolean
-        get() = kind != null || favoritesOnly || tagIds.isNotEmpty() || takenFromMs != null || takenUntilMs != null || onThisDay != null || minRating != null || located != null || place != null || area != null
-
     /** The same order, with every filter the user can set in the sheet taken off. */
     fun unfiltered() = copy(kind = null, favoritesOnly = false, tagIds = emptySet(), takenFromMs = null, takenUntilMs = null, onThisDay = null, minRating = null, located = null, place = null, area = null)
 

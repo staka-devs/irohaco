@@ -83,7 +83,6 @@ flowchart TB
   designsystem --> contracts
   database --> contracts
   infrastructure --> contracts
-  remoteai --> application
 ```
 
 | モジュール | 役割 |
@@ -146,7 +145,7 @@ enum class MediaKind { IMAGE, VIDEO }
 enum class AssetAvailability { AVAILABLE, OFFLINE, INACCESSIBLE, MISSING_CANDIDATE }
 
 data class MediaAsset(
-    val assetId: AssetId,                 // app-side UUID/ULID
+    val assetId: String,                  // app-side UUID/ULID
     val kind: MediaKind,
     val contentUri: String?,              // 現在のContent URI。永続IDにしない
     val volumeName: String?,
@@ -171,7 +170,7 @@ data class MediaAsset(
 ```kotlin
 data class VideoSegment(
     val segmentId: String,
-    val assetId: AssetId,
+    val assetId: String,
     val startMs: Long,                    // inclusive
     val endMs: Long,                      // exclusive
     val representativeFrameMs: Long,
@@ -205,7 +204,7 @@ enum class AnnotationKind { CONTEXT, VISUAL_DESCRIPTION, KEYWORDS, AI_CAPTION }
 
 data class SemanticAnnotation(
     val annotationId: String,
-    val assetId: AssetId,
+    val assetId: String,
     val segmentId: String?,               // video segment-specific or null
     val text: String,
     val kind: AnnotationKind,
@@ -219,7 +218,7 @@ enum class LocationStatus { CONFIRMED, CANDIDATE, REJECTED, UNKNOWN }
 
 data class LocationEvidence(
     val evidenceId: String,
-    val assetId: AssetId,
+    val assetId: String,
     val source: LocationSource,
     val status: LocationStatus,
     val latitude: Double?,

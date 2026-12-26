@@ -1,6 +1,5 @@
 package dev.irohaco.infrastructure.remote
 
-import dev.irohaco.core.application.remoteFailure
 import dev.irohaco.core.contracts.RemoteCallException
 import dev.irohaco.core.contracts.RemoteFailure
 import org.json.JSONObject

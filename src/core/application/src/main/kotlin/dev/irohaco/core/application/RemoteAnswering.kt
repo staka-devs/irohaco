@@ -60,21 +60,20 @@ class RemoteAnswering(
      * the request settings the user saved for [model], with [extra] over them for this question.
      */
     suspend fun open(model: RemoteModel, payloads: Set<EgressPayload>, assetIds: Set<String>, extra: Map<String, String> = emptyMap()): AnswerSession {
-        val connection = checkNotNull(store.connection(model.connectionId)) { "The connection is gone" }
-        val key = checkNotNull(store.credentialRef(connection.id)?.let(credentials::read)) { "The API key is gone" }
-        val values = parameters?.parameters?.first()?.get(model.profileId).orEmpty() + extra
-        return sessions.open(connection, key, model.copy(parameters = values)) { policy.authorize(TaskType.RAG, model.profileId, payloads, assetIds) }
+        val (connection, key) = store.connect(model.connectionId, credentials)
+        return sessions.open(connection, key, model.with(extra)) { policy.authorize(TaskType.RAG, model.profileId, payloads, assetIds) }
     }
+
+    /** The request settings the user saved for the model, with [extra] over them. */
+    private suspend fun RemoteModel.with(extra: Map<String, String>) = copy(parameters = this@RemoteAnswering.parameters?.parameters?.first()?.get(profileId).orEmpty() + extra)
 
     /**
      * The model with tools, or null when its format has none (ADR-0034). [authorize] runs before every step, with all
      * that the conversation carries by then.
      */
     suspend fun openTools(model: RemoteModel, extra: Map<String, String>, authorize: suspend () -> EgressDecision): ToolSession? {
-        val connection = checkNotNull(store.connection(model.connectionId)) { "The connection is gone" }
-        val key = checkNotNull(store.credentialRef(connection.id)?.let(credentials::read)) { "The API key is gone" }
-        val values = parameters?.parameters?.first()?.get(model.profileId).orEmpty() + extra
-        return sessions.openTools(connection, key, model.copy(parameters = values), authorize)
+        val (connection, key) = store.connect(model.connectionId, credentials)
+        return sessions.openTools(connection, key, model.with(extra), authorize)
     }
 
     companion object {

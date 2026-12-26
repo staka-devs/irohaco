@@ -1,7 +1,6 @@
 package dev.irohaco.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -11,11 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,13 +51,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.irohaco.core.application.ManageEgress
-import dev.irohaco.core.application.ManageEgress.UrlKind
 import dev.irohaco.core.application.RemoteAnswering
-import dev.irohaco.core.application.RemoteEmbedding
 import dev.irohaco.core.contracts.GenerationParameter
 import android.text.format.Formatter
 import androidx.compose.ui.platform.LocalContext
@@ -159,7 +153,6 @@ internal fun AddRemoteModelScreen(
     var endpoint by rememberSaveable { mutableStateOf("") }
     val running = test is SettingsViewModel.ModelTest.Running
     val added = test is SettingsViewModel.ModelTest.Added
-    val kind = ManageEgress.urlKind(url)
     val connectionReady = chosen != null || ManageEgress.fits(protocol, url, key, plainAccepted)
     val uriHandler = LocalUriHandler.current
     // The sign-in page opens in the browser, and the key it issues fills the field when the browser comes back.
@@ -232,36 +225,7 @@ internal fun AddRemoteModelScreen(
                             ChoiceRow(entry == protocol, true, entry.displayName) { protocol = entry; url = entry.defaultBaseUrl }
                         }
                     }
-                    OutlinedTextField(
-                        value = url,
-                        onValueChange = { url = it; plainAccepted = false },
-                        label = { Text(stringResource(R.string.settings_remote_url)) },
-                        isError = kind == UrlKind.INVALID,
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    if (kind == UrlKind.PLAIN_HTTP) {
-                        Text(stringResource(R.string.settings_remote_http_warning), color = MaterialTheme.colorScheme.error)
-                        ListItem(
-                            leadingContent = { Checkbox(checked = plainAccepted, onCheckedChange = null) },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            modifier = Modifier.toggleable(plainAccepted, role = Role.Checkbox) { plainAccepted = it },
-                        ) { Text(stringResource(R.string.settings_remote_http_accept)) }
-                    }
-                    if (protocol.needsKey) {
-                        OutlinedTextField(
-                            value = key,
-                            onValueChange = { key = it },
-                            label = { Text(stringResource(R.string.settings_remote_key)) },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    } else {
-                        Text(stringResource(R.string.settings_remote_agent_hint), style = MaterialTheme.typography.bodySmall)
-                    }
+                    ConnectionFields(protocol, url, { url = it; plainAccepted = false }, plainAccepted, { plainAccepted = it }, key, { key = it })
                     if (protocol in OPENROUTER_FORMATS) {
                         OutlinedButton(onClick = { url = OPENROUTER_URL; onIssueKey() }) { Text(stringResource(R.string.settings_remote_openrouter_sign_in)) }
                         if (keyIssue == SettingsViewModel.KeyIssue.Failed) Text(stringResource(R.string.settings_remote_openrouter_failed), color = MaterialTheme.colorScheme.error)

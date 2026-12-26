@@ -377,6 +377,9 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
         )
     }
 
+    /** The asset of a photo another app hands over by its MediaStore id. */
+    suspend fun assetOf(mediaStoreId: Long): String? = RoomCatalogStore(database).assetOf(mediaStoreId)
+
     /** Background work that outlives a screen, such as freeing the model when it sits unused. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 

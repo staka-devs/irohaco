@@ -1,7 +1,7 @@
 package dev.irohaco.infrastructure.remote
 
-import dev.irohaco.core.application.ManageEgress
-import dev.irohaco.core.application.redactSecrets
+import dev.irohaco.core.contracts.urlKind
+import dev.irohaco.core.contracts.UrlKind
 import dev.irohaco.core.contracts.AnswerSession
 import dev.irohaco.core.contracts.EgressDecision
 import dev.irohaco.core.contracts.EgressDeniedException
@@ -219,7 +219,7 @@ internal class AcpConnection private constructor(private val socket: Socket, val
          * this device's own port, and a plain working folder ([agentFolder]); nothing is sent otherwise.
          */
         fun open(address: String, timeoutMs: Int): AcpConnection = io {
-            if (ManageEgress.urlKind(address) != ManageEgress.UrlKind.LOCAL_AGENT) {
+            if (urlKind(address) != UrlKind.LOCAL_AGENT) {
                 throw RemoteCallException(RemoteFailure.Failed(0, "Not an agent's port on this device with a plain working folder"))
             }
             val uri = URI(address.trim())

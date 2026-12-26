@@ -1,6 +1,6 @@
 package dev.irohaco.infrastructure.remote
 
-import dev.irohaco.core.application.redirectParams
+import dev.irohaco.core.contracts.redirectParams
 import dev.irohaco.core.contracts.KeySignIn
 import dev.irohaco.core.contracts.RemoteCallException
 import dev.irohaco.core.contracts.RemoteFailure

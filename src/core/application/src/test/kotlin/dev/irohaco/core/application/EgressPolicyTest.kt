@@ -1,5 +1,7 @@
 package dev.irohaco.core.application
 
+import dev.irohaco.core.contracts.urlKind
+import dev.irohaco.core.contracts.UrlKind
 import dev.irohaco.core.contracts.CapabilityProbe
 import dev.irohaco.core.contracts.ConnectionStore
 import dev.irohaco.core.contracts.CredentialStore
@@ -150,10 +152,10 @@ class EgressPolicyTest {
 
     @Test
     fun `only http and https URLs with a host are taken, and plain http is told apart`() = runTest {
-        assertEquals(ManageEgress.UrlKind.HTTPS, ManageEgress.urlKind("https://api.openai.com/v1"))
-        assertEquals(ManageEgress.UrlKind.PLAIN_HTTP, ManageEgress.urlKind("http://192.168.1.20:8080/v1"))
-        assertEquals(ManageEgress.UrlKind.INVALID, ManageEgress.urlKind("ftp://example.com"))
-        assertEquals(ManageEgress.UrlKind.INVALID, ManageEgress.urlKind("api.openai.com"))
+        assertEquals(UrlKind.HTTPS, urlKind("https://api.openai.com/v1"))
+        assertEquals(UrlKind.PLAIN_HTTP, urlKind("http://192.168.1.20:8080/v1"))
+        assertEquals(UrlKind.INVALID, urlKind("ftp://example.com"))
+        assertEquals(UrlKind.INVALID, urlKind("api.openai.com"))
         assertFailsWith<IllegalArgumentException> { manage.add(RemoteProtocol.OPENAI_CHAT, "not a url", "k") }
         assertFailsWith<IllegalArgumentException> { manage.add(RemoteProtocol.OPENAI_CHAT, "https://api.openai.com/v1", " ") }
     }
@@ -161,9 +163,9 @@ class EgressPolicyTest {
     @Test
     fun `an agent is reached only on this device's own port and keeps no key, and only the agent's format takes that address`() = runTest {
         val agent = "tcp://127.0.0.1:8765/data/data/com.termux/files/home"
-        assertEquals(ManageEgress.UrlKind.LOCAL_AGENT, ManageEgress.urlKind(agent))
-        assertEquals(ManageEgress.UrlKind.INVALID, ManageEgress.urlKind("tcp://192.168.1.20:8765"))
-        assertEquals(ManageEgress.UrlKind.INVALID, ManageEgress.urlKind("tcp://127.0.0.1"))
+        assertEquals(UrlKind.LOCAL_AGENT, urlKind(agent))
+        assertEquals(UrlKind.INVALID, urlKind("tcp://192.168.1.20:8765"))
+        assertEquals(UrlKind.INVALID, urlKind("tcp://127.0.0.1"))
         assertTrue(ManageEgress.fits(RemoteProtocol.ACP, agent, "", plainAccepted = false))
         assertFalse(ManageEgress.fits(RemoteProtocol.OPENAI_CHAT, agent, "k", plainAccepted = true))
         assertFalse(ManageEgress.fits(RemoteProtocol.ACP, "https://api.openai.com/v1", "k", plainAccepted = true))
@@ -181,7 +183,7 @@ class EgressPolicyTest {
             "/home?x=1", "/home#x",
         ).forEach { path ->
             assertNull(agentFolder("tcp://127.0.0.1:8765$path"), path)
-            assertEquals(ManageEgress.UrlKind.INVALID, ManageEgress.urlKind("tcp://127.0.0.1:8765$path"), path)
+            assertEquals(UrlKind.INVALID, urlKind("tcp://127.0.0.1:8765$path"), path)
         }
         assertFailsWith<IllegalArgumentException> { manage.add(RemoteProtocol.ACP, "tcp://127.0.0.1:8765/home/../../", "") }
     }

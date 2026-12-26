@@ -20,10 +20,10 @@ import dev.irohaco.core.contracts.RemoteModel
 import dev.irohaco.core.contracts.RemoteModelStore
 import dev.irohaco.core.contracts.RemoteProtocol
 import dev.irohaco.core.contracts.TaskType
-import dev.irohaco.core.contracts.agentFolder
+import dev.irohaco.core.contracts.UrlKind
+import dev.irohaco.core.contracts.urlKind
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import java.net.URI
 
 /**
  * Sending is allowed only when every payload has its own grant for the task and no asset is kept back
@@ -117,8 +117,7 @@ class ManageEgress(
      */
     suspend fun addModel(connectionId: String, modelId: String, displayName: String): Set<ModelCapability> {
         require(modelId.isNotBlank()) { "No model ID" }
-        val connection = checkNotNull(modelStore.connection(connectionId)) { "No such connection" }
-        val key = checkNotNull(modelStore.credentialRef(connectionId)?.let(credentials::read)) { "The API key is gone" }
+        val (connection, key) = modelStore.connect(connectionId, credentials)
         val found = probe.probe(connection, key, modelId.trim())
         modelStore.addModel(RemoteModel(newId(), connectionId, modelId.trim(), displayName.trim().ifEmpty { modelId.trim() }, found.capabilities, found.dimension))
         return found.capabilities
@@ -129,21 +128,7 @@ class ManageEgress(
         parameters?.set(profileId, emptyMap())
     }
 
-    /** [LOCAL_AGENT]: a port on this device an agent listens on, which only the agent's format takes. */
-    enum class UrlKind { HTTPS, PLAIN_HTTP, LOCAL_AGENT, INVALID }
-
     companion object {
-        /** Plain http sends the key and the photos unencrypted, so the screen warns before adding it (PRD §10). */
-        fun urlKind(url: String): UrlKind {
-            val uri = runCatching { URI(url.trim()) }.getOrNull()?.takeUnless { it.host.isNullOrEmpty() } ?: return UrlKind.INVALID
-            return when (uri.scheme?.lowercase()) {
-                "https" -> UrlKind.HTTPS
-                "http" -> UrlKind.PLAIN_HTTP
-                "tcp" -> if (uri.port > 0 && uri.host.trim('[', ']') in LOOPBACK && agentFolder(url) != null) UrlKind.LOCAL_AGENT else UrlKind.INVALID
-                else -> UrlKind.INVALID
-            }
-        }
-
         /** Whether a new connection can be added: an agent's local port without a key, or a service's web address with one. */
         fun fits(protocol: RemoteProtocol, url: String, apiKey: String, plainAccepted: Boolean): Boolean = when (urlKind(url)) {
             UrlKind.LOCAL_AGENT -> !protocol.needsKey
@@ -151,8 +136,6 @@ class ManageEgress(
             UrlKind.PLAIN_HTTP -> protocol.needsKey && apiKey.isNotBlank() && plainAccepted
             UrlKind.INVALID -> false
         }
-
-        private val LOOPBACK = setOf("127.0.0.1", "localhost", "::1")
 
         /**
          * The jobs a connection's API format can do, each with what it may be sent: an embedding format searches and
@@ -171,7 +154,6 @@ class ManageEgress(
         private val IMAGE_TASKS = setOf(TaskType.IMAGE_GENERATE, TaskType.IMAGE_EDIT)
 
         /** What each task could send; a place leaves only as its town name, never as coordinates. */
-
         val offered: Map<TaskType, List<EgressPayload>> = mapOf(
             TaskType.SEARCH_QUERY to listOf(EgressPayload.QUERY_TEXT),
             TaskType.IMAGE_INDEX to listOf(EgressPayload.IMAGE_PIXELS, EgressPayload.OCR_TEXT, EgressPayload.USER_ANNOTATIONS),

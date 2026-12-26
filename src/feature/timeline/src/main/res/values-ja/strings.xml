@@ -82,20 +82,15 @@
         <item quantity="one">%d件をコピーしました</item>
         <item quantity="other">%d件をコピーしました</item>
     </plurals>
-    <string name="timeline_sort">並べ替えと絞り込み</string>
     <string name="timeline_sort_title">並べ替え</string>
-    <string name="timeline_filter">絞り込み</string>
     <string name="timeline_filter_clear">解除</string>
     <string name="filter_clear_count">%d件を解除</string>
-    <string name="timeline_filter_edit">変更</string>
-    <string name="timeline_filter_off">%1$sの絞り込みを外す</string>
     <string name="timeline_filter_rating">評価</string>
     <string name="timeline_filter_rating_at_least">%1$s以上</string>
     <string name="timeline_filter_place">場所</string>
     <string name="timeline_filter_located">場所あり</string>
     <string name="timeline_filter_unlocated">場所なし</string>
     <string name="timeline_filter_favorites">お気に入り</string>
-    <string name="timeline_sort_filtered">並べ替えと絞り込み(絞り込み中)</string>
     <string name="timeline_sort_taken">撮影日時</string>
     <string name="timeline_sort_distance">距離</string>
     <string name="timeline_sort_name">ファイル名</string>
@@ -113,9 +108,6 @@
     <string name="timeline_sort_name_desc">Z→A</string>
     <string name="timeline_sort_largest">大きい順</string>
     <string name="timeline_sort_smallest">小さい順</string>
-    <string name="timeline_kind_all">すべて</string>
-    <string name="timeline_kind_photos">写真</string>
-    <string name="timeline_kind_videos">動画</string>
     <string name="library_title">ライブラリ</string>
     <string name="library_empty">写真と動画はまだありません</string>
     <string name="library_internal">内蔵ストレージ</string>

@@ -53,8 +53,7 @@ class RemoteEmbedding(
         /** The session names only text or pixels; [payload] says what that text or picture is. */
         private suspend fun send(task: TaskType, payload: EgressPayload, assetId: String?, call: (EmbeddingSession) -> FloatArray): FloatArray =
             withContext(io) {
-                val connection = checkNotNull(store.connection(model.connectionId)) { "The connection is gone" }
-                val key = checkNotNull(store.credentialRef(connection.id)?.let(credentials::read)) { "The API key is gone" }
+                val (connection, key) = store.connect(model.connectionId, credentials)
                 val session = sessions.open(connection, key, model) { policy.authorize(task, model.profileId, setOf(payload), setOfNotNull(assetId)) }
                 session.use(call)
             }

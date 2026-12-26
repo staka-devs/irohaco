@@ -4,18 +4,12 @@ import dev.irohaco.core.contracts.ListedModel
 import dev.irohaco.core.contracts.ModelInfo
 import dev.irohaco.core.contracts.ModelKind
 import dev.irohaco.core.contracts.ModelOptions
-import dev.irohaco.core.contracts.RemoteCallException
-import dev.irohaco.core.contracts.RemoteFailure
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.SocketTimeoutException
 import java.net.URI
-import java.net.URL
 
 /**
  * The public list of models at models.dev, read only when the user asks for a model's options: one GET of the
@@ -26,28 +20,9 @@ class ModelsDev(private val url: String = URL_, private val timeoutMs: Int = TIM
     private val cached = Mutex()
     private var read: JSONObject? = null
 
-    internal suspend fun list(): JSONObject = cached.withLock { read ?: withContext(Dispatchers.IO) { JSONObject(get()) }.also { read = it } }
+    internal suspend fun list(): JSONObject = cached.withLock { read ?: withContext(Dispatchers.IO) { JSONObject(get(url, emptyMap(), "", timeoutMs) { it.readText() }) }.also { read = it } }
 
     override suspend fun options(baseUrl: String, modelId: String): ModelOptions? = find(list(), baseUrl, modelId)
-
-    private fun get(): String {
-        val connection = URL(url).openConnection() as HttpURLConnection
-        try {
-            connection.connectTimeout = timeoutMs
-            connection.readTimeout = timeoutMs
-            val status = connection.responseCode
-            if (status !in 200..299) throw RemoteCallException(RemoteFailure.Failed(status, ""))
-            return connection.inputStream.bufferedReader().use { it.readText() }
-        } catch (e: SocketTimeoutException) {
-            throw RemoteCallException(RemoteFailure.Timeout)
-        } catch (e: RemoteCallException) {
-            throw e
-        } catch (e: IOException) {
-            throw RemoteCallException(RemoteFailure.Unreachable)
-        } finally {
-            connection.disconnect()
-        }
-    }
 
     companion object {
         private const val URL_ = "https://models.dev/api.json"

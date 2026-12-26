@@ -1,4 +1,4 @@
-package dev.irohaco.core.application
+package dev.irohaco.infrastructure.remote
 
 import dev.irohaco.core.contracts.RemoteFailure
 
@@ -6,7 +6,7 @@ import dev.irohaco.core.contracts.RemoteFailure
  * Sorts a failed response into what the screens tell the user (API-008). [retryAfter] is the header as
  * sent, in seconds; [body] is the error body, cut short and with [secrets] taken out before it is kept.
  */
-fun remoteFailure(status: Int, retryAfter: String?, body: String, secrets: Collection<String> = emptyList()): RemoteFailure {
+internal fun remoteFailure(status: Int, retryAfter: String?, body: String, secrets: Collection<String> = emptyList()): RemoteFailure {
     // An empty account answers 429 (OpenAI), 400 (Anthropic) or 402; waiting does not help, so it is not a rate limit.
     val quota = QUOTA.containsMatchIn(body)
     return when {
@@ -19,7 +19,7 @@ fun remoteFailure(status: Int, retryAfter: String?, body: String, secrets: Colle
 }
 
 /** [text] with API keys taken out: the ones the app holds, and anything shaped like a key or its header (PRD §10). */
-fun redactSecrets(text: String, secrets: Collection<String> = emptyList()): String {
+internal fun redactSecrets(text: String, secrets: Collection<String> = emptyList()): String {
     val known = secrets.filter { it.length >= MIN_SECRET }.fold(text) { out, secret -> out.replace(secret, MASK) }
     return SHAPES.fold(known) { out, shape -> shape.replace(out) { it.groupValues[1] + MASK } }
 }
