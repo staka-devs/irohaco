@@ -75,29 +75,28 @@ import dev.irohaco.core.contracts.TimelineQuery
 import dev.irohaco.feature.timeline.SourcesSheet
 import dev.irohaco.feature.timeline.icon
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class LibraryViewModel(
     private val browse: BrowseLibrary,
-    reconcile: ReconcileIdentity? = null,
+    reconcile: ReconcileIdentity,
     /** The connected accounts, one of which the side sheet can show instead of this device (ADR-0035). */
-    private val sources: ShownSources? = null,
+    private val sources: ShownSources,
 ) : ViewModel() {
-    val accounts: StateFlow<List<CloudAccount>> = (sources?.accounts ?: flowOf(emptyList()))
+    val accounts: StateFlow<List<CloudAccount>> = sources.accounts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** This device or one account's volume id, the same place as the other tabs. */
-    val place: StateFlow<String> = (sources?.place ?: flowOf(TimelineQuery.DEVICE))
+    val place: StateFlow<String> = sources.place
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TimelineQuery.DEVICE)
 
     fun setPlace(place: String) {
-        viewModelScope.launch { sources?.setPlace(place) }
+        viewModelScope.launch { sources.setPlace(place) }
     }
 
-    val candidateCount: StateFlow<Int> = (reconcile?.pending()?.map { it.size } ?: flowOf(0))
+    val candidateCount: StateFlow<Int> = reconcile.pending().map { it.size }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     /** Null until the first read, so the screen does not flash "no folders". */

@@ -101,7 +101,7 @@ internal class TimelinePagingSource(
  * the first day of its group; the cells keep their own day for their descriptions.
  */
 internal fun PagingData<TimelineItem>.withDateHeaders(zone: ZoneId, grouping: DateGrouping = DateGrouping.DAY): PagingData<TimelineCell> =
-    mediaCells(zone)
+    map { TimelineCell.Media(it, Instant.ofEpochMilli(it.sortTimeMs).atZone(zone).toLocalDate()) }
         .insertSeparators { before: TimelineCell.Media?, after: TimelineCell.Media? ->
             val group = after?.date?.groupStart(grouping)
             if (group != null && group != before?.date?.groupStart(grouping)) TimelineCell.Header(group) else null
@@ -119,17 +119,6 @@ internal fun groupEnd(start: LocalDate, grouping: DateGrouping): LocalDate = whe
     DateGrouping.MONTH -> start.plusMonths(1)
     DateGrouping.DAY -> start.plusDays(1)
 }
-
-/** Sorted by name, size or rating: a header before each group of that key, not of dates (M1-36). */
-internal fun PagingData<TimelineItem>.withSortHeaders(zone: ZoneId, key: TimelineSortKey): PagingData<TimelineCell> =
-    mediaCells(zone, key)
-        .insertSeparators { before: TimelineCell.Media?, after: TimelineCell.Media? ->
-            val group = after?.group
-            if (group != null && group != before?.group) TimelineCell.Group(group) else null
-        }
-
-private fun PagingData<TimelineItem>.mediaCells(zone: ZoneId, key: TimelineSortKey = TimelineSortKey.TAKEN): PagingData<TimelineCell.Media> =
-    map { TimelineCell.Media(it, Instant.ofEpochMilli(it.sortTimeMs).atZone(zone).toLocalDate(), it.sortGroup(key)) }
 
 /**
  * Where the headers fall among all cells, worked out from the whole order's labels before any page
@@ -238,7 +227,7 @@ internal fun cellLayout(groups: List<Any>): CellLayout {
     return CellLayout(at.toIntArray(), headers, groups.size)
 }
 
-/** The group a label falls in, the same one [withDateHeaders] and [withSortHeaders] give its item. */
+/** The group a label falls in, the same one [withDateHeaders] and [sortGroup] give its item. */
 internal fun TimelineLabel.group(zone: ZoneId, grouping: DateGrouping): Any = when (this) {
     is TimelineLabel.Taken -> Instant.ofEpochMilli(epochMs).atZone(zone).toLocalDate().groupStart(grouping)
     is TimelineLabel.Name -> SortGroup.Initial(firstChar.takeIf { it.isLetter() } ?: '#')

@@ -85,35 +85,35 @@ class ViewerViewModel(
     assetId: String,
     startPositionMs: Long? = null,
     private val newPlayer: () -> Player,
-    private val getDetails: GetMediaDetails? = null,
+    private val getDetails: GetMediaDetails,
     /** The list the viewer was opened from: the timeline's choice, or one folder of the library. */
     private val query: TimelineQuery = getPage.query.value,
-    private val mark: MarkMedia? = null,
-    private val collections: ManageCollections? = null,
-    private val formatProbe: MediaFormatProbe? = null,
-    private val map: BrowseMap? = null,
-    private val annotations: ManageAnnotations? = null,
-    private val metadata: EditMetadata? = null,
-    private val writer: WriteMetadataToFile? = null,
-    /** Answers questions about the page on screen with a local model (#201); null hides "Ask AI". */
-    private val ask: AskLibrary? = null,
-    /** Places from the location history for files without GPS (#213); null shows none. */
-    private val history: LocationHistory? = null,
-    share: PrepareShare? = null,
-    sharingSettings: SharingSettings? = null,
+    private val mark: MarkMedia,
+    private val collections: ManageCollections,
+    private val formatProbe: MediaFormatProbe,
+    private val map: BrowseMap,
+    private val annotations: ManageAnnotations,
+    private val metadata: EditMetadata,
+    private val writer: WriteMetadataToFile,
+    /** Answers questions about the page on screen (#201). */
+    private val ask: AskLibrary,
+    /** Places from the location history for files without GPS (#213). */
+    private val history: LocationHistory,
+    share: PrepareShare,
+    sharingSettings: SharingSettings,
     /** Moves cloud photos to their services' trash and lists the accounts again (ADR-0035). */
-    private val trashCloud: suspend (List<String>) -> Unit = {},
+    private val trashCloud: suspend (List<String>) -> Unit,
     /** The connected accounts, to name the service whose trash a cloud photo goes to. */
-    accounts: Flow<List<CloudAccount>> = flowOf(emptyList()),
+    accounts: Flow<List<CloudAccount>>,
     /** The text read in photos and videos, and the user's corrections of it. */
-    private val texts: TextIndexStore? = null,
+    private val texts: TextIndexStore,
 ) : ViewModel() {
     val accounts: StateFlow<List<CloudAccount>> = accounts.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Whether the online map may show, so the location editor can offer the map and the place search (ADR-0011). */
-    val mapAllowed: StateFlow<Boolean> = (map?.allowed ?: flowOf(false)).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val mapAllowed: StateFlow<Boolean> = map.allowed.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    suspend fun findPlaces(query: String): List<NamedPlace> = map?.findPlaces(query).orEmpty()
+    suspend fun findPlaces(query: String): List<NamedPlace> = map.findPlaces(query)
 
     /** Shares with the user's GPS policy, as the timeline does (PRD MET-003). */
     val sharing = ShareSupport(share, sharingSettings)
@@ -127,13 +127,13 @@ class ViewerViewModel(
     /** RAW, HDR or Motion Photo of the page on screen, for its label (PRD GAL-009). */
     @OptIn(ExperimentalCoroutinesApi::class)
     val format: StateFlow<MediaFormat> = currentItem
-        .flatMapLatest { item -> flow { emit(if (item == null || formatProbe == null) MediaFormat() else formatProbe.probe(item.contentUri, item.kind)) } }
+        .flatMapLatest { item -> flow { emit(if (item == null) MediaFormat() else formatProbe.probe(item.contentUri, item.kind)) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MediaFormat())
 
     /** The user's edits of the page on screen, kept in the DB (PRD MET-002). */
     @OptIn(ExperimentalCoroutinesApi::class)
     val edits: StateFlow<MetadataEdits> = current
-        .flatMapLatest { id -> if (id == null || metadata == null) flowOf(MetadataEdits()) else metadata.edits(id) }
+        .flatMapLatest { id -> if (id == null) flowOf(MetadataEdits()) else metadata.edits(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MetadataEdits())
 
     /** GPS of the page on screen, read the same way as the details sheet (PRD GAL-013), unless the user edited it. */
@@ -142,13 +142,13 @@ class ViewerViewModel(
         .flatMapLatest { item ->
             flow {
                 emit(
-                    if (item == null || getDetails == null) {
+                    if (item == null) {
                         Detail.Missing
                     } else {
                         when (val result = getDetails(item)) {
                             is MediaDetailsResult.Read -> {
                                 fileRead = item.assetId to result.details
-                                metadata?.compareWithFile(item.assetId, result.details)
+                                metadata.compareWithFile(item.assetId, result.details)
                                 result.details.location
                             }
                             MediaDetailsResult.FileUnavailable -> Detail.Missing
@@ -170,46 +170,46 @@ class ViewerViewModel(
     @OptIn(ExperimentalCoroutinesApi::class)
     val placeName: StateFlow<String?> = combine(currentItem, location) { item, location -> item to location }
         .flatMapLatest { (item, location) ->
-            flow { emit(if (item == null || map == null || location !is Detail.Value) null else map.placeName(item.assetId, location.value)) }
+            flow { emit(if (item == null || location !is Detail.Value) null else map.placeName(item.assetId, location.value)) }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The undecided place from the location history of the page on screen (#213). */
     @OptIn(ExperimentalCoroutinesApi::class)
     val historyPlace: StateFlow<HistoryReview?> = current
-        .flatMapLatest { id -> if (id == null || history == null) flowOf(null) else history.candidate(id) }
+        .flatMapLatest { id -> if (id == null) flowOf(null) else history.candidate(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun decideHistoryPlace(review: HistoryReview, confirmed: Boolean) {
-        viewModelScope.launch { history?.decide(listOf(review), confirmed) }
+        viewModelScope.launch { history.decide(listOf(review), confirmed) }
     }
 
     /** Favorite and rating of the page on screen (PRD GAL-007). */
     @OptIn(ExperimentalCoroutinesApi::class)
     val marks: StateFlow<AssetMarks> = current
-        .flatMapLatest { id -> if (id == null || mark == null) flowOf(AssetMarks()) else mark.marks(id) }
+        .flatMapLatest { id -> if (id == null) flowOf(AssetMarks()) else mark.marks(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AssetMarks())
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val tags: StateFlow<List<Tag>> = current
-        .flatMapLatest { id -> if (id == null || collections == null) flowOf(emptyList()) else collections.tagsOf(id) }
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else collections.tagsOf(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val allTags: StateFlow<List<Tag>> =
-        (collections?.tags() ?: flowOf(emptyList())).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        collections.tags().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun addTag(item: TimelineItem, name: String) {
-        viewModelScope.launch { collections?.addTag(listOf(item), name) }
+        viewModelScope.launch { collections.addTag(listOf(item), name) }
     }
 
     fun removeTag(item: TimelineItem, tagId: String) {
-        viewModelScope.launch { collections?.removeTag(item.assetId, tagId) }
+        viewModelScope.launch { collections.removeTag(item.assetId, tagId) }
     }
 
     /** Search memos of the page on screen (ANN-001). */
     @OptIn(ExperimentalCoroutinesApi::class)
     val memos: StateFlow<List<Annotation>> = current
-        .flatMapLatest { id -> if (id == null || annotations == null) flowOf(emptyList()) else annotations.annotations(id) }
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else annotations.annotations(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** The text in a page, null when there is none, and whether the user [corrected] it. */
@@ -220,13 +220,13 @@ class ViewerViewModel(
     /** Text read in the page on screen, as the user corrected it. */
     @OptIn(ExperimentalCoroutinesApi::class)
     val shownText: StateFlow<ShownText> = combine(current, textEdits) { id, _ -> id }
-        .mapLatest { id -> if (id == null || texts == null) ShownText() else ShownText(texts.textIn(id), texts.isCorrected(id)) }
+        .mapLatest { id -> if (id == null) ShownText() else ShownText(texts.textIn(id), texts.isCorrected(id)) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ShownText())
 
     /** null goes back to what was read. */
     fun correctText(item: TimelineItem, text: String?) {
         viewModelScope.launch {
-            texts?.correct(item.assetId, text)
+            texts.correct(item.assetId, text)
             textEdits.value++
         }
     }
@@ -242,63 +242,59 @@ class ViewerViewModel(
         val at = playing.value?.takeIf { it.first == item.assetId }?.second?.currentPosition ?: 0
         viewModelScope.launch {
             if (!atScene) {
-                annotations?.add(item.assetId, kind, text)
-            } else if (annotations?.addToScene(item.assetId, at, kind, text) == false) {
+                annotations.add(item.assetId, kind, text)
+            } else if (!annotations.addToScene(item.assetId, at, kind, text)) {
                 _sceneNotIndexed.tryEmit(Unit)
             }
         }
     }
 
     fun editMemo(annotationId: String, text: String) {
-        viewModelScope.launch { annotations?.edit(annotationId, text) }
+        viewModelScope.launch { annotations.edit(annotationId, text) }
     }
 
     fun setMemoSearchable(annotationId: String, searchable: Boolean) {
-        viewModelScope.launch { annotations?.setSearchable(annotationId, searchable) }
+        viewModelScope.launch { annotations.setSearchable(annotationId, searchable) }
     }
 
     fun deleteMemo(annotationId: String) {
-        viewModelScope.launch { annotations?.delete(annotationId) }
+        viewModelScope.launch { annotations.delete(annotationId) }
     }
 
-    suspend fun memoHistory(annotationId: String): List<AnnotationRevision> = annotations?.history(annotationId).orEmpty()
+    suspend fun memoHistory(annotationId: String): List<AnnotationRevision> = annotations.history(annotationId)
 
     fun showing(item: TimelineItem?) {
         if (item?.assetId != currentItem.value?.assetId) closeAsk()
         currentItem.value = item
     }
 
-    val canAsk = ask != null
-
     private val _turns = MutableStateFlow<List<AskTurn>>(emptyList())
     val turns: StateFlow<List<AskTurn>> = _turns.asStateFlow()
 
     /** The models that can answer, switched from the question sheet. */
     val answerModels: StateFlow<AnswerChoices?> =
-        (ask?.choices ?: flowOf(null)).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        ask.choices.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The thinking depth the next questions ask for; null for the model's own. */
     fun chooseAnswerEffort(value: String?) {
-        ask?.chooseEffort(value)
+        ask.chooseEffort(value)
     }
 
     fun chooseAnswerModel(id: String) {
-        val library = ask ?: return
         viewModelScope.launch {
-            library.choose(id)
-            library.warmUp()
+            ask.choose(id)
+            ask.warmUp()
         }
     }
     private var asking: Job? = null
 
     /** Loads the model while the user types the first question. */
     fun openAsk() {
-        ask?.warmUp()
+        ask.warmUp()
     }
 
     /** Asks about the photo, or the video's scene playing now; the answered turns before it go along. */
     fun askAbout(item: TimelineItem, question: String) {
-        val library = ask ?: return
         if (question.isBlank()) return
         val frameMs = playing.value?.takeIf { it.first == item.assetId }?.second?.currentPosition
         val earlier = _turns.value.mapNotNull { turn -> (turn.answer as? AskResult.Answered)?.let { turn.question to it.text } }
@@ -306,7 +302,7 @@ class ViewerViewModel(
         _turns.update { turns -> turns.filterNot { it.answer is AskResult.Failed || it.answer is AskResult.NeedsConsent } + AskTurn(question.trim()) }
         asking?.cancel()
         asking = viewModelScope.launch {
-            val answer = library.askAbout(
+            val answer = ask.askAbout(
                 question, item, frameMs, memos.value.map { it.current.text }, edits.value.takenAtMs ?: item.sortTimeMs, placeName.value, earlier,
             ) { so -> _turns.update { it.dropLast(1) + it.last().copy(partial = so.text, thought = so.thought) } }
             _turns.update { it.dropLast(1) + it.last().copy(answer = answer, partial = "", thought = "") }
@@ -319,14 +315,13 @@ class ViewerViewModel(
     }
 
     fun setFavorite(item: TimelineItem, favorite: Boolean) {
-        viewModelScope.launch { mark?.setFavorite(listOf(item), favorite) }
+        viewModelScope.launch { mark.setFavorite(listOf(item), favorite) }
     }
 
     // The page's file as last read, so a new edit records the value it was made against (ADR-0007).
     private var fileRead: Pair<String, MediaDetails>? = null
 
     private fun applyEdit(item: TimelineItem, change: suspend EditMetadata.() -> Unit) {
-        val metadata = metadata ?: return
         viewModelScope.launch {
             metadata.change()
             fileRead?.takeIf { it.first == item.assetId }?.let { metadata.compareWithFile(item.assetId, it.second) }
@@ -347,13 +342,13 @@ class ViewerViewModel(
     data class FileWrite(val toFile: Boolean = false, val toCopy: Boolean = false)
 
     val fileWrite: StateFlow<FileWrite> = combine(currentItem, format) { item, format ->
-        FileWrite(item != null && writer?.canWriteFile(item, format) == true, item != null && writer?.canSaveCopy(item) == true)
+        FileWrite(item != null && writer.canWriteFile(item, format) == true, item != null && writer.canSaveCopy(item) == true)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FileWrite())
 
     /** The write of the page on screen whose file did not read back as written, for the user to restore or keep (AC-008). */
     @OptIn(ExperimentalCoroutinesApi::class)
     val writeToCheck: StateFlow<String?> = current
-        .flatMapLatest { id -> if (id == null || writer == null) flowOf(null) else writer.recoveryRequired(id) }
+        .flatMapLatest { id -> if (id == null) flowOf(null) else writer.recoveryRequired(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _cloudTrashed = MutableSharedFlow<CloudTrashed>(extraBufferCapacity = 1)
@@ -383,16 +378,14 @@ class ViewerViewModel(
     }
 
     fun keepFile(operationId: String) {
-        viewModelScope.launch { writer?.keepFile(operationId) }
+        viewModelScope.launch { writer.keepFile(operationId) }
     }
 
     fun saveCopy(item: TimelineItem, removeLocation: Boolean) {
-        val writer = writer ?: return
         viewModelScope.launch { _fileOutcomes.emit(if (writer.saveCopy(item, removeLocation)) FileOutcome.COPY_SAVED else FileOutcome.COPY_NOT_SAVED) }
     }
 
     private fun changeFile(item: TimelineItem, change: suspend WriteMetadataToFile.() -> FileOutcome) {
-        val writer = writer ?: return
         viewModelScope.launch {
             _fileOutcomes.emit(writer.change())
             fileWrites.value++
@@ -401,7 +394,7 @@ class ViewerViewModel(
     }
 
     fun setRating(item: TimelineItem, rating: Int?) {
-        viewModelScope.launch { mark?.setRating(item.assetId, rating) }
+        viewModelScope.launch { mark.setRating(item.assetId, rating) }
     }
 
     sealed interface Start {
@@ -449,9 +442,8 @@ class ViewerViewModel(
 
     /** Reads the file each time, so a newly granted location permission shows up (PRD MET-001). */
     fun showDetails(item: TimelineItem) {
-        val reader = getDetails ?: return
         _details.value = Details.Loading
-        viewModelScope.launch { _details.value = Details.Shown(reader(item)) }
+        viewModelScope.launch { _details.value = Details.Shown(getDetails(item)) }
     }
 
     fun hideDetails() {

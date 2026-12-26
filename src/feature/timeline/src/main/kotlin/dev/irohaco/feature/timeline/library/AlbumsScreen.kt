@@ -62,13 +62,10 @@ import dev.irohaco.feature.timeline.R
 import dev.irohaco.feature.timeline.SourcesSheet
 import dev.irohaco.feature.timeline.TagSearch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -76,29 +73,27 @@ import kotlinx.coroutines.launch
 class AlbumsViewModel(
     getPage: GetTimelinePage,
     private val collections: ManageCollections,
-    /** The place the cards count, shared with the other tabs (ADR-0035); null counts everywhere. */
-    private val sources: ShownSources? = null,
+    /** The place the cards count, shared with the other tabs (ADR-0035). */
+    private val sources: ShownSources,
 ) : ViewModel() {
-    val accounts: StateFlow<List<CloudAccount>> = (sources?.accounts ?: flowOf(emptyList()))
+    val accounts: StateFlow<List<CloudAccount>> = sources.accounts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val place: StateFlow<String> = (sources?.place ?: flowOf(TimelineQuery.DEVICE))
+    val place: StateFlow<String> = sources.place
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TimelineQuery.DEVICE)
 
     fun setPlace(place: String) {
-        viewModelScope.launch { sources?.setPlace(place) }
+        viewModelScope.launch { sources.setPlace(place) }
     }
 
-    private val shownPlace: Flow<String?> = sources?.place ?: flowOf(null)
-
-    val albums: StateFlow<List<Album>> = shownPlace.flatMapLatest { collections.albums(it) }
+    val albums: StateFlow<List<Album>> = sources.place.flatMapLatest { collections.albums(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val tags: StateFlow<List<Tag>> = shownPlace.flatMapLatest { collections.tags(it) }
+    val tags: StateFlow<List<Tag>> = sources.place.flatMapLatest { collections.tags(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** The favorites as an album card: count and the first item as cover. */
-    val favorites: StateFlow<Album?> = combine(getPage.changes(), sources?.hidden ?: flowOf(emptySet())) { _, hidden ->
+    val favorites: StateFlow<Album?> = combine(getPage.changes(), sources.hidden) { _, hidden ->
         val query = MediaList.Favorites.query(TimelineQuery(hiddenSources = hidden))
         Album(FAVORITES, "", getPage.count(query), getPage(0, 1, query).firstOrNull()?.contentUri)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

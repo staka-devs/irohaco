@@ -1,5 +1,6 @@
 package dev.irohaco.core.application
 
+import dev.irohaco.core.contracts.redirectParams
 import dev.irohaco.core.contracts.CloudAccess
 import dev.irohaco.core.contracts.CloudAccount
 import dev.irohaco.core.contracts.CloudAccountStore
@@ -10,8 +11,6 @@ import dev.irohaco.core.contracts.CloudTokenStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import java.net.URI
-import java.net.URLDecoder
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -123,14 +122,3 @@ class CloudAccounts(
         fun challengeOf(verifier: String): String = B64.encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
     }
 }
-
-/** The parameters of a redirect, from its query and its fragment (pCloud's token comes in the fragment). */
-fun redirectParams(redirect: String): Map<String, String> {
-    val uri = runCatching { URI(redirect) }.getOrNull() ?: return emptyMap()
-    return listOfNotNull(uri.rawQuery, uri.rawFragment)
-        .flatMap { it.split('&') }
-        .filter { '=' in it }
-        .associate { pair -> pair.substringBefore('=').decode() to pair.substringAfter('=').decode() }
-}
-
-private fun String.decode() = URLDecoder.decode(this, Charsets.UTF_8)

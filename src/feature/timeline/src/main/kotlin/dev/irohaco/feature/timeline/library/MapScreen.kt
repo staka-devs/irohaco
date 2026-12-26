@@ -358,6 +358,31 @@ internal fun MapContent(
 internal const val OPEN_FREE_MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty"
 private val MARKER_SIZE = 56.dp
 
+/** A map view that starts, pauses and ends with the screen. */
+@Composable
+internal fun rememberMapView(): MapView {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val mapView = remember { MapLibre.getInstance(context); MapView(context).apply { onCreate(null) } }
+    DisposableEffect(lifecycle, mapView) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> mapView.onStart()
+                Lifecycle.Event.ON_RESUME -> mapView.onResume()
+                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                Lifecycle.Event.ON_STOP -> mapView.onStop()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            mapView.onDestroy()
+        }
+    }
+    return mapView
+}
+
 /**
  * The map library draws only the map; each group is a photo marker laid over it in Compose (M1-29)
  * and placed through the map's projection, so it follows every pan and zoom. Without [onOpenArea] a marker zooms to
@@ -376,31 +401,13 @@ internal fun MapLibreClusterMap(
     /** Groups by prefecture and city as the zoom changes, instead of by distance. */
     byPlace: Boolean = false,
 ) {
-    val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val mapView = remember { MapLibre.getInstance(context); MapView(context).apply { onCreate(null) } }
+    val mapView = rememberMapView()
     val openArea by rememberUpdatedState(onOpenArea)
     val viewed by rememberUpdatedState(onView)
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var view by remember { mutableStateOf<LatLngBounds?>(null) } // the area in view when the camera last stopped
     var zoom by remember { mutableDoubleStateOf(2.0) }
     var moved by remember { mutableIntStateOf(0) } // bumped on every camera move, so the markers re-project
-    DisposableEffect(lifecycle, mapView) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_START -> mapView.onStart()
-                Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
-                Lifecycle.Event.ON_STOP -> mapView.onStop()
-                else -> Unit
-            }
-        }
-        lifecycle.addObserver(observer)
-        onDispose {
-            lifecycle.removeObserver(observer)
-            mapView.onDestroy()
-        }
-    }
     LaunchedEffect(mapView) {
         mapView.getMapAsync { m ->
             m.setStyle(Style.Builder().fromUri(OPEN_FREE_MAP_STYLE)) {

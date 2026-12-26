@@ -19,14 +19,11 @@ import java.time.Instant
 import java.time.LocalDate
 import dev.irohaco.core.contracts.Tag
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import dev.irohaco.core.application.OrganizeMedia
 import dev.irohaco.core.application.PrepareShare
 import dev.irohaco.core.contracts.FileOperationResult
 import dev.irohaco.core.contracts.FolderRef
-import dev.irohaco.core.contracts.ShareCandidate
-import dev.irohaco.core.contracts.ShareLocationPolicy
 import dev.irohaco.core.contracts.SharingSettings
 import dev.irohaco.core.contracts.TimelineItem
 import dev.irohaco.core.contracts.TimelineQuery
@@ -36,7 +33,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -50,26 +46,26 @@ class TimelineViewModel(
     /** Syncs the catalog after this screen changed files, so the grid shows the result. */
     private val onLibraryChanged: suspend () -> Unit,
     /** Folders hidden from the timeline (GAL-002); the viewer opened from here hides them too. */
-    excludedFolders: Flow<Set<FolderRef>> = emptyFlow(),
-    private val mark: MarkMedia? = null,
-    private val collections: ManageCollections? = null,
-    private val settings: TimelineSettings? = null,
-    private val share: PrepareShare? = null,
-    private val sharingSettings: SharingSettings? = null,
+    excludedFolders: Flow<Set<FolderRef>>,
+    private val mark: MarkMedia,
+    private val collections: ManageCollections,
+    private val settings: TimelineSettings,
+    private val share: PrepareShare,
+    private val sharingSettings: SharingSettings,
     private val zone: ZoneId = ZoneId.systemDefault(),
     /** The places photos were taken at, with their numbers of files, for the place filter. */
-    val placeCounts: suspend (includeInferred: Boolean) -> Map<String, Int> = { emptyMap() },
+    val placeCounts: suspend (includeInferred: Boolean) -> Map<String, Int>,
     /** This device and the connected accounts, which the side sheet shows or hides (ADR-0035). */
-    private val sources: ShownSources? = null,
+    private val sources: ShownSources,
     /** Moves cloud photos to their services' trash and lists the accounts again (ADR-0035). */
-    private val trashCloud: suspend (List<String>) -> Unit = {},
+    private val trashCloud: suspend (List<String>) -> Unit,
 ) : ViewModel() {
     /** The connected accounts, listed in the side sheet under this device. */
-    val accounts: StateFlow<List<CloudAccount>> = (sources?.accounts ?: flowOf(emptyList()))
+    val accounts: StateFlow<List<CloudAccount>> = sources.accounts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun setPlace(place: String) {
-        viewModelScope.launch { sources?.setPlace(place) }
+        viewModelScope.launch { sources.setPlace(place) }
     }
 
     private var source: TimelineCellPagingSource? = null
@@ -85,27 +81,27 @@ class TimelineViewModel(
     val dateGrouping: StateFlow<DateGrouping> = _grouping.asStateFlow()
 
     fun setDateGrouping(grouping: DateGrouping) {
-        viewModelScope.launch { settings?.setDateGrouping(grouping) }
+        viewModelScope.launch { settings.setDateGrouping(grouping) }
     }
 
     /** Whether to tell the user once that pinching changes the number of columns. */
-    val showPinchHint: StateFlow<Boolean> = (settings?.pinchHintShown?.map { !it } ?: flowOf(false))
+    val showPinchHint: StateFlow<Boolean> = settings.pinchHintShown.map { !it }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     /** The columns the user last chose, kept across launches; null until they first change them. */
-    val columns: StateFlow<Int?> = (settings?.timelineColumns ?: flowOf(null))
+    val columns: StateFlow<Int?> = settings.timelineColumns
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun setColumns(columns: Int) {
-        viewModelScope.launch { settings?.setTimelineColumns(columns) }
+        viewModelScope.launch { settings.setTimelineColumns(columns) }
     }
 
     /** Whether the grid pins photos and videos that have a place, from the settings. */
-    val locationPin: StateFlow<Boolean> = (settings?.locationPin ?: flowOf(true))
+    val locationPin: StateFlow<Boolean> = settings.locationPin
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
     fun pinchHintShown() {
-        viewModelScope.launch { settings?.setPinchHintShown() }
+        viewModelScope.launch { settings.setPinchHintShown() }
     }
 
     // The layout of the current order, kept across the new sources a jump makes, so a jump does not sort the library again.
@@ -156,7 +152,7 @@ class TimelineViewModel(
     init {
         viewModelScope.launch { getPage.changes().collect { reload() } }
         viewModelScope.launch {
-            settings?.dateGrouping?.collect {
+            settings.dateGrouping.collect {
                 _grouping.value = it
                 reload()
             }
@@ -196,7 +192,7 @@ class TimelineViewModel(
     // After the selection exists, as a new choice of places clears it.
     init {
         viewModelScope.launch {
-            sources?.hidden?.collect { hidden ->
+            sources.hidden.collect { hidden ->
                 if (hidden == getPage.query.value.hiddenSources) return@collect
                 getPage.query.update { it.copy(hiddenSources = hidden) }
                 reload()
@@ -277,27 +273,26 @@ class TimelineViewModel(
     /** Adds the selection to the favorites, or removes it when every item already is one. */
     fun setFavorite(items: List<TimelineItem>, favorite: Boolean) {
         viewModelScope.launch {
-            mark?.setFavorite(items, favorite)
+            mark.setFavorite(items, favorite)
             clearSelection()
         }
     }
 
     val tags: StateFlow<List<Tag>> =
-        (collections?.tags() ?: flowOf(emptyList())).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        collections.tags().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val albums: StateFlow<List<Album>> =
-        (collections?.albums() ?: flowOf(emptyList())).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        collections.albums().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun addTag(items: List<TimelineItem>, name: String) {
         viewModelScope.launch {
-            collections?.addTag(items, name)
+            collections.addTag(items, name)
             clearSelection()
         }
     }
 
     fun addToAlbum(items: List<TimelineItem>, albumId: String?, newTitle: String? = null) {
         viewModelScope.launch {
-            val collections = collections ?: return@launch
             val id = albumId ?: collections.createAlbum(newTitle ?: return@launch)
             collections.addToAlbum(id, items)
             clearSelection()

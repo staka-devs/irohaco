@@ -15,20 +15,26 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.PriorityQueue
 
+/** Joins what an embedding target [t] is of: a frame, or a memo on a file or a scene; [TARGET_ASSET] is then its file. */
+internal const val TARGET_JOINS =
+    """LEFT JOIN sampled_frames f ON f.frame_id = t.frame_id
+         LEFT JOIN video_segments g ON g.segment_id = f.segment_id
+         LEFT JOIN media_revisions r ON r.revision_id = g.revision_id
+         LEFT JOIN semantic_annotations n ON n.annotation_id = t.annotation_id
+         LEFT JOIN annotation_subjects sub ON sub.subject_id = n.subject_id
+         LEFT JOIN video_segments sg ON sg.segment_id = sub.segment_id
+         LEFT JOIN media_revisions sr ON sr.revision_id = sg.revision_id"""
+
+internal const val TARGET_ASSET = "COALESCE(t.asset_id, r.asset_id, sub.asset_id, sr.asset_id)"
+
 /**
  * A vector's file: the asset itself, the video whose frame it is, or the file a search memo is on. A
  * file's vectors count at its current revision; a memo's at the memo's, while it is searchable (AC-007).
  */
 private const val VECTOR_FILES =
     """FROM embedding_vectors v JOIN embedding_targets t ON t.target_id = v.target_id
-         LEFT JOIN sampled_frames f ON f.frame_id = t.frame_id
-         LEFT JOIN video_segments g ON g.segment_id = f.segment_id
-         LEFT JOIN media_revisions r ON r.revision_id = g.revision_id
-         LEFT JOIN semantic_annotations n ON n.annotation_id = t.annotation_id
-         LEFT JOIN annotation_subjects sub ON sub.subject_id = n.subject_id
-         LEFT JOIN video_segments sg ON sg.segment_id = sub.segment_id
-         LEFT JOIN media_revisions sr ON sr.revision_id = sg.revision_id
-         JOIN media_assets a ON a.asset_id = COALESCE(t.asset_id, r.asset_id, sub.asset_id, sr.asset_id)
+         $TARGET_JOINS
+         JOIN media_assets a ON a.asset_id = $TARGET_ASSET
        WHERE v.space_id = :spaceId AND a.tombstoned_at IS NULL AND $REVISION IS NOT NULL
          AND CASE WHEN t.annotation_id IS NULL THEN v.source_revision_digest = $REVISION
                   ELSE n.searchable = 1 AND v.source_revision_digest = $MEMO_REVISION END"""

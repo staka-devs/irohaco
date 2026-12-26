@@ -1,7 +1,7 @@
-package dev.irohaco.core.application
+package dev.irohaco.infrastructure.remote
 
 import dev.irohaco.core.contracts.RemoteFailure
-import kotlin.test.Test
+import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 

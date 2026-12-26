@@ -12,7 +12,6 @@ android {
 
 dependencies {
     implementation(project(":core:contracts"))
-    implementation(project(":core:application")) // remoteFailure sorts the error responses
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric) // org.json is the platform's; Robolectric gives the tests a real one

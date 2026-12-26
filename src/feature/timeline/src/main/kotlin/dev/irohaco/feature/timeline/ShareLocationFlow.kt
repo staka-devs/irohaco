@@ -21,17 +21,16 @@ import dev.irohaco.core.contracts.TimelineItem
 import dev.irohaco.core.designsystem.preview.IrohacoPreviews
 import dev.irohaco.core.designsystem.theme.IrohacoTheme
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 /** The user's GPS policy and the checks every screen that shares goes through (PRD GAL-005, MET-003). */
-class ShareSupport(private val share: PrepareShare?, settings: SharingSettings?) {
-    val policy: Flow<ShareLocationPolicy> = settings?.shareLocationPolicy ?: flowOf(ShareLocationPolicy.ASK)
+class ShareSupport(private val share: PrepareShare, settings: SharingSettings) {
+    val policy: Flow<ShareLocationPolicy> = settings.shareLocationPolicy
 
-    suspend fun check(items: List<TimelineItem>): List<ShareCandidate> = share?.check(items) ?: items.map { ShareCandidate(it, hasLocation = false) }
+    suspend fun check(items: List<TimelineItem>): List<ShareCandidate> = share.check(items)
 
     suspend fun prepare(candidates: List<ShareCandidate>, stripLocation: Boolean): List<TimelineItem> =
-        share?.prepare(candidates, stripLocation) ?: candidates.map { it.item }
+        share.prepare(candidates, stripLocation)
 }
 
 /**

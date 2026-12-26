@@ -1,5 +1,7 @@
 package dev.irohaco.core.contracts
 
+import java.net.URLDecoder
+import java.net.URI
 import kotlinx.coroutines.flow.Flow
 
 /** A cloud storage whose photos the app lists, reads and changes only when the user asks (ADR-0035); the name is storage_volumes.volume_kind. */
@@ -159,3 +161,14 @@ fun interface MediaSaver {
     /** [ALREADY_THERE][SaveResult.ALREADY_THERE] when the folder has a file of that name and size. */
     suspend fun save(folder: String, fileName: String, mimeType: String, file: java.io.File): SaveResult
 }
+
+/** The parameters of a redirect, from its query and its fragment (pCloud's token comes in the fragment). */
+fun redirectParams(redirect: String): Map<String, String> {
+    val uri = runCatching { URI(redirect) }.getOrNull() ?: return emptyMap()
+    return listOfNotNull(uri.rawQuery, uri.rawFragment)
+        .flatMap { it.split('&') }
+        .filter { '=' in it }
+        .associate { pair -> pair.substringBefore('=').decode() to pair.substringAfter('=').decode() }
+}
+
+private fun String.decode() = URLDecoder.decode(this, Charsets.UTF_8)

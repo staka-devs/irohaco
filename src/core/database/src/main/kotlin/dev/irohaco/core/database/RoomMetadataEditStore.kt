@@ -59,9 +59,6 @@ interface MetadataDao {
     @Query("SELECT override_id FROM metadata_override_sets WHERE asset_id = :assetId AND namespace = '$NAMESPACE' AND tag_name = :tag")
     suspend fun overrideId(assetId: String, tag: String): String?
 
-    @Query("SELECT local_revision_no FROM metadata_override_sets WHERE override_id = :overrideId")
-    suspend fun localRevision(overrideId: String): Int
-
     @Query("DELETE FROM metadata_override_values WHERE override_id = :overrideId")
     suspend fun deleteValues(overrideId: String)
 

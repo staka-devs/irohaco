@@ -371,7 +371,7 @@ fun MediaViewerScreen(
                 onShare = { item -> share(listOf(item)) },
                 onFindSimilar = { onFindSimilar(it.assetId) },
                 onEditWithAi = onEditWithAi,
-                onAsk = if (viewModel.canAsk) { item -> askingAbout = item; viewModel.openAsk() } else null,
+                onAsk = { item -> askingAbout = item; viewModel.openAsk() },
                 // Without the online map allowed (ADR-0011) the device's map app opens, as before.
                 onShowOnMap = { item -> if (mapAllowed) mapOf = item else point?.let { context.startActivity(mapIntent(it)) } },
                 onTrash = onTrash@{ item ->

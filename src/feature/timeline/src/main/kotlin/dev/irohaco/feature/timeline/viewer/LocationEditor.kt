@@ -26,7 +26,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -46,9 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.irohaco.feature.timeline.library.rememberMapView
 import dev.irohaco.core.contracts.FieldEdit
 import dev.irohaco.core.contracts.NamedPlace
 import dev.irohaco.core.designsystem.icon.IrohacoIcons
@@ -57,11 +53,9 @@ import dev.irohaco.core.domain.GeoPoint
 import dev.irohaco.feature.timeline.R
 import dev.irohaco.feature.timeline.library.OPEN_FREE_MAP_STYLE
 import kotlinx.coroutines.launch
-import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import java.util.Locale
 
@@ -159,30 +153,10 @@ private fun PlaceSearch(findPlaces: suspend (String) -> List<NamedPlace>, onPick
 /** A map whose centre is the place: the user moves the map under a fixed pin, as map apps let one pick a spot. */
 @Composable
 private fun PickerMap(center: GeoPoint?, jump: Int, onCenter: (GeoPoint) -> Unit, modifier: Modifier) {
-    val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val mapView = remember { MapLibre.getInstance(context); MapView(context).apply { onCreate(null) } }
+    val mapView = rememberMapView()
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     // Whether the camera moves because the user drags it, set and read by the map's listeners.
     val byUser = remember { booleanArrayOf(false) }
-    DisposableEffect(lifecycle, mapView) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_START -> mapView.onStart()
-                Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
-                Lifecycle.Event.ON_STOP -> mapView.onStop()
-                else -> Unit
-            }
-        }
-        lifecycle.addObserver(observer)
-        mapView.onStart()
-        mapView.onResume()
-        onDispose {
-            lifecycle.removeObserver(observer)
-            mapView.onDestroy()
-        }
-    }
     LaunchedEffect(mapView) {
         mapView.getMapAsync { m ->
             m.setStyle(Style.Builder().fromUri(OPEN_FREE_MAP_STYLE)) {

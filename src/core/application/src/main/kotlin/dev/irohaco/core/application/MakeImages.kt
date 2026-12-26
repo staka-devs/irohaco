@@ -100,7 +100,7 @@ class MakeImages(
             val authorize = suspend { policy.authorize(task, model.profileId, payloads, assets) }
             val decision = authorize()
             if (decision is EgressDecision.Denied) return Result.Failed(EgressDeniedException(decision))
-            val key = checkNotNull(store.credentialRef(connection.id)?.let(credentials::read)) { "The API key is gone" }
+            val (_, key) = store.connect(connection.id, credentials)
             val values = parameters?.parameters?.first()?.get(model.profileId).orEmpty()
             val pictures = when (source) {
                 null -> emptyList()
