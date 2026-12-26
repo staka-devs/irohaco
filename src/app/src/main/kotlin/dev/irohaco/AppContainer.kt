@@ -198,10 +198,7 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
     /** Brings the connected accounts' photos into the catalog with the device's (ADR-0035). */
     val syncCloudCatalog by lazy {
         SyncCloudCatalog(cloudAccounts, cloudLibrary, RoomCatalogStore(database), { UUID.randomUUID().toString() }, System::currentTimeMillis) { service, e ->
-            // Only the kind of failure, the service's code and pCloud's fixed error text: an HTTP body can hold file names.
-            val code = e.message?.let { Regex("answered (-?\\d+)(: .*)?").find(it) }
-            val text = code?.groupValues?.get(2)?.takeIf { code.groupValues[1].length == 4 }.orEmpty()
-            Log.w("Irohaco", "$service listing failed: ${e.javaClass.simpleName} ${code?.groupValues?.get(1).orEmpty()}$text")
+            Log.w("Irohaco", "$service listing failed: ${e.javaClass.simpleName} ${answered(e)}")
         }
     }
 
@@ -544,8 +541,7 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
         try {
             cloudMedia.trash(contentUris)
         } catch (e: Exception) {
-            // The message is the service's answer, such as a missing scope; it holds no token or file name.
-            if (e !is CancellationException) Log.w("Irohaco", "Cloud trash failed: ${e.javaClass.name}: ${e.message}")
+            if (e !is CancellationException) Log.w("Irohaco", "Cloud trash failed: ${e.javaClass.name} ${answered(e)}")
             throw e
         } finally {
             withContext(NonCancellable) { syncCloudCatalog(force = true) }
@@ -568,4 +564,10 @@ class AppContainer(context: Context, private val databaseName: String = IrohacoD
             Log.w("Irohaco", "Catalog sync failed: ${e.javaClass.name}") // the message can hold a content URI or path
         }
     }
+}
+
+/** What may be logged of a cloud failure: the service's code and pCloud's fixed error text; an HTTP body can hold file names. */
+private fun answered(e: Throwable): String {
+    val code = e.message?.let { Regex("answered (-?\\d+)(: .*)?").find(it) } ?: return ""
+    return code.groupValues[1] + code.groupValues[2].takeIf { code.groupValues[1].length == 4 }.orEmpty()
 }

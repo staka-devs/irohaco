@@ -45,9 +45,12 @@ class OpenRouterKeySignInTest {
         val key = signIn.signIn { url ->
             page = url
             val callback = URLDecoder.decode(URI(url).rawQuery.split('&').first { it.startsWith("callback_url=") }.substringAfter('='), "UTF-8")
+            val state = URI(url).rawQuery.split('&').first { it.startsWith("state=") }
             thread {
                 assertEquals(404, get("$callback/favicon.ico").responseCode)
-                back = get("$callback?code=abc%2B1").getHeaderField("Location")
+                assertEquals(404, get("$callback?code=forged").responseCode)
+                assertEquals(404, get("$callback?code=forged&state=guess").responseCode)
+                back = get("$callback?code=abc%2B1&$state").getHeaderField("Location")
             }
         }
 

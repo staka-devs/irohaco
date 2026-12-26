@@ -19,11 +19,13 @@ internal fun <T> post(url: String, headers: Map<String, String>, body: JSONObjec
 
 /**
  * One POST to a remote model, or a GET without a [body]. A status outside 2xx, a timeout or no route is thrown as
- * [RemoteCallException] with [apiKey] hidden from the message (API-008); nothing is retried.
+ * [RemoteCallException] with [apiKey] hidden from the message (API-008); nothing is retried. A redirect is such a status
+ * too: following it would send the key to an address the user never added.
  */
 private fun <T> send(url: String, headers: Map<String, String>, body: JSONObject?, apiKey: String, timeoutMs: Int, read: (BufferedReader) -> T): T {
     val connection = URL(url).openConnection() as HttpURLConnection
     try {
+        connection.instanceFollowRedirects = false
         connection.connectTimeout = timeoutMs
         connection.readTimeout = timeoutMs
         headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }

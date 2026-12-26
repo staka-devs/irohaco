@@ -70,6 +70,26 @@ class AndroidShareFilesTest {
     }
 
     @Test
+    fun `stripping removes the GPS an editor or a drone wrote in XMP too, and leaves the rest`() = runTest {
+        val (original, contentUri) = originalWithGps()
+        ExifInterface(original.path).apply {
+            setAttribute(
+                ExifInterface.TAG_XMP,
+                """<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+                <rdf:Description xmlns:exif="http://ns.adobe.com/exif/1.0/" xmlns:drone-dji="http://www.dji.com/drone-dji/1.0/" xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/"
+                exif:GPSLatitude="35,30.0N" drone-dji:GpsLongitude='+139.75' photoshop:Headline="Pier"><exif:GPSLongitude>139,45.0E</exif:GPSLongitude></rdf:Description></rdf:RDF></x:xmpmeta>""",
+            )
+            saveAttributes()
+        }
+        assertTrue("35,30.0N" in original.readBytes().decodeToString())
+
+        val shared = resolveFile(assertNotNull(AndroidShareFiles(context).prepareCopy(contentUri, keepLocation = false)))
+        val bytes = shared.readBytes().decodeToString()
+        listOf("35,30.0N", "139.75", "139,45.0E", "GPSL").forEach { assertTrue(it !in bytes, it) }
+        assertEquals(dev.irohaco.core.domain.Detail.Value("Pier"), parseXmp(ExifInterface(shared.path).getAttributeBytes(ExifInterface.TAG_XMP)!!.decodeToString()).headline)
+    }
+
+    @Test
     fun `keeping the location preserves it in the copy, when the permission is granted`() = runTest {
         grantLocationPermission()
         val (_, contentUri) = originalWithGps()
