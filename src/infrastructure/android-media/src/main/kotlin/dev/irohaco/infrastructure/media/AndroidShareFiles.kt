@@ -37,7 +37,7 @@ class AndroidShareFiles(private val context: Context) : ShareFiles {
                 true
             } ?: false
             if (!copied) return@withContext null
-            if (!keepLocation) stripGps(file)
+            if (!keepLocation) ExifInterface(file.path).apply { removeLocation() }.saveAttributes()
             FileProvider.getUriForFile(context, AUTHORITY, file).toString()
         } catch (e: IOException) {
             file.delete()
@@ -49,12 +49,6 @@ class AndroidShareFiles(private val context: Context) : ShareFiles {
             file.delete() // ExifInterface throws these on a malformed file; the copy is unusable then
             null
         }
-    }
-
-    private fun stripGps(file: File) {
-        val exif = ExifInterface(file.path)
-        GPS_TAGS.forEach { exif.setAttribute(it, null) }
-        exif.saveAttributes()
     }
 
     override suspend fun cleanUp() = withContext(Dispatchers.IO) {

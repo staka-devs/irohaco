@@ -38,7 +38,7 @@ benchmark = "1.5.0"
 uiautomator = "2.4.1"
 maplibre = "13.7.1"
 # M4-06: Argon2id for the backup key (ADR-0010).
-bouncycastle = "1.81"
+bouncycastle = "1.87"
 # M4-07: third-party licenses, collected at build time (ADR-0033).
 aboutLibraries = "15.3.0"
 

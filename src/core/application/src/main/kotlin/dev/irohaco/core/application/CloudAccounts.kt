@@ -125,7 +125,7 @@ class CloudAccounts(
 }
 
 /** The parameters of a redirect, from its query and its fragment (pCloud's token comes in the fragment). */
-internal fun redirectParams(redirect: String): Map<String, String> {
+fun redirectParams(redirect: String): Map<String, String> {
     val uri = runCatching { URI(redirect) }.getOrNull() ?: return emptyMap()
     return listOfNotNull(uri.rawQuery, uri.rawFragment)
         .flatMap { it.split('&') }

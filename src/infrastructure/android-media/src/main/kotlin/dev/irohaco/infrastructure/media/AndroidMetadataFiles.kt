@@ -147,13 +147,13 @@ class AndroidMetadataFiles(
                 }
                 MetadataField.LOCATION -> {
                     // The old point's altitude, time and direction do not belong to a new one.
-                    GPS_TAGS.forEach { exif.setAttribute(it, null) }
+                    exif.removeLocation()
                     text?.let(::geoPointOfMetadataText)?.let { exif.setLatLong(it.latitude, it.longitude) }
                 }
                 MetadataField.DESCRIPTION -> exif.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, text)
             }
         }
-        if (removeLocation) GPS_TAGS.forEach { exif.setAttribute(it, null) }
+        if (removeLocation) exif.removeLocation()
         exif.saveAttributes()
     }
 
@@ -216,8 +216,24 @@ internal fun startOfScan(jpeg: ByteArray): Int {
     return -1
 }
 
+/**
+ * Takes out where the photo was taken (MET-003): the EXIF tags, and the copies editors and drones keep in XMP, such as
+ * `exif:GPSLatitude` or `drone-dji:GpsLongitude`. Those are blanked in place, so the packet stays as long as it was.
+ */
+internal fun ExifInterface.removeLocation() {
+    GPS_TAGS.forEach { setAttribute(it, null) }
+    val xmp = getAttributeBytes(ExifInterface.TAG_XMP)?.decodeToString() ?: return
+    val blanked = XMP_GPS.replace(xmp) { " ".repeat(it.value.length) }
+    if (blanked != xmp) setAttribute(ExifInterface.TAG_XMP, blanked)
+}
+
+private val XMP_GPS = Regex(
+    """[\w.-]+:GPS\w*\s*=\s*(?:"[^"]*"|'[^']*')|<([\w.-]+:GPS\w*)\b[^>]*(?:/>|>.*?</\1\s*>)""",
+    setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+)
+
 /** Every EXIF tag that tells where a photo was taken (MET-003). */
-internal val GPS_TAGS = arrayOf(
+private val GPS_TAGS = arrayOf(
     ExifInterface.TAG_GPS_LATITUDE, ExifInterface.TAG_GPS_LATITUDE_REF,
     ExifInterface.TAG_GPS_LONGITUDE, ExifInterface.TAG_GPS_LONGITUDE_REF,
     ExifInterface.TAG_GPS_ALTITUDE, ExifInterface.TAG_GPS_ALTITUDE_REF,

@@ -77,6 +77,15 @@ class RemoteAnswerSessionTest {
     }
 
     @Test
+    fun `a redirect is not followed, so the key stays with the address the user added`() = runTest {
+        status = 302
+        replyHeaders = mapOf("Location" to "$baseUrl/elsewhere")
+        val failure = assertFailsWith<RemoteCallException> { session(RemoteProtocol.ANTHROPIC_MESSAGES).answer("Be brief.", listOf(jpeg), "Where?") }.failure
+        assertEquals(302, (failure as RemoteFailure.Failed).status)
+        assertEquals("/v1/messages", requests.single().path)
+    }
+
+    @Test
     fun `chat completions streams the reply as it grows`() = runTest {
         reply = sse(
             null to """{"choices":[{"delta":{"role":"assistant"}}]}""",
