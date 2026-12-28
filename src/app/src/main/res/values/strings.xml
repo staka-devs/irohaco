@@ -10,6 +10,6 @@
     <string name="indexing_channel">Indexing</string>
     <string name="indexing_title">Building the search index</string>
     <string name="model_download_channel">Model downloads</string>
-    <string name="model_download_title">Downloading the AI model</string>
+    <string name="model_download_title">Downloading AI model</string>
     <string name="indexing_progress">%1$d of %2$d</string>
 </resources>

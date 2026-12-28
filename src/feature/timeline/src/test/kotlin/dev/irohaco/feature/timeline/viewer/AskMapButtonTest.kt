@@ -39,13 +39,13 @@ class AskMapButtonTest {
     fun `a period opens on the map`() {
         var shown: Pair<Long, Long>? = null
         show(ReadQuery("", fromMs = 10, untilMs = 20)) { from, until -> shown = from to until }
-        rule.onNodeWithText("Show on the map").performClick()
+        rule.onNodeWithText("Show on map").performClick()
         assertEquals(10L to 20L, shown)
     }
 
     @Test
     fun `no period, no map`() {
         show(ReadQuery("kyoto")) { _, _ -> }
-        rule.onAllNodesWithText("Show on the map").assertCountEquals(0)
+        rule.onAllNodesWithText("Show on map").assertCountEquals(0)
     }
 }
