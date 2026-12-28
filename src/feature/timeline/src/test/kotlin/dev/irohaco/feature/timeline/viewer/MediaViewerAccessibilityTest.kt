@@ -10,7 +10,7 @@ import dev.irohaco.core.contracts.TimelineItem
 import dev.irohaco.core.designsystem.theme.IrohacoTheme
 import dev.irohaco.core.domain.MediaKind
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Rule
 import org.junit.Test
@@ -32,7 +32,7 @@ class MediaViewerAccessibilityTest {
     private fun show() {
         rule.setContent {
             IrohacoTheme(dynamicColor = false) {
-                val paged = remember { flowOf(PagingData.from(items)) }.collectAsLazyPagingItems()
+                val paged = remember { MutableStateFlow(PagingData.from(items)) }.collectAsLazyPagingItems()
                 MediaViewerContent(items = paged, startIndex = 0, onBack = {})
             }
         }
@@ -68,8 +68,8 @@ class MediaViewerAccessibilityTest {
     fun `zooming in offers the way back`() {
         show()
         perform("Zoom in")
-        assertEquals(listOf("Next photo", "Back to full view"), labels())
-        perform("Back to full view")
+        assertEquals(listOf("Next photo", "Reset zoom"), labels())
+        perform("Reset zoom")
         assertEquals(listOf("Next photo", "Zoom in"), labels())
     }
 }

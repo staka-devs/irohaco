@@ -13,7 +13,7 @@ import dev.irohaco.core.contracts.TimelineItem
 import dev.irohaco.core.designsystem.theme.IrohacoTheme
 import dev.irohaco.core.domain.MediaKind
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Rule
 import org.junit.Test
@@ -24,7 +24,7 @@ import kotlin.test.assertEquals
 /** The viewer's "more" menu (PRD GAL-013). */
 @RunWith(RobolectricTestRunner::class)
 class MediaViewerMenuTest {
-    // Paging hands the page over through effects; run them at once, as the v1 rule did, or the page comes late under load.
+    // Paging shows a shared flow's value at once (hence MutableStateFlow below); a plain flow arrives late, unseen by waitForIdle.
     @OptIn(ExperimentalCoroutinesApi::class)
     @get:Rule val rule = createComposeRule(effectContext = UnconfinedTestDispatcher())
 
@@ -35,7 +35,7 @@ class MediaViewerMenuTest {
     private fun showMenu(hasLocation: Boolean) {
         rule.setContent {
             IrohacoTheme(dynamicColor = false) {
-                val items = remember { flowOf(PagingData.from(listOf(item))) }.collectAsLazyPagingItems()
+                val items = remember { MutableStateFlow(PagingData.from(listOf(item))) }.collectAsLazyPagingItems()
                 MediaViewerContent(
                     items = items,
                     startIndex = 0,

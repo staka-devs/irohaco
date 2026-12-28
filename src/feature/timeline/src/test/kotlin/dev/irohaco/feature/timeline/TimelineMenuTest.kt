@@ -48,7 +48,7 @@ class TimelineMenuTest {
                 TimelineContent(MediaLibraryAccess(LibraryAccess.FULL, LibraryAccess.FULL), cells, {}, {}, onSearch = { opened++ })
             }
         }
-        rule.onNodeWithText("Search by things, text or a sentence").performClick()
+        rule.onNodeWithText("Search photos and videos").performClick()
         assertEquals(1, opened)
     }
 }
